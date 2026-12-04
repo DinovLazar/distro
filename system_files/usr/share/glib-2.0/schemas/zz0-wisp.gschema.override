@@ -1,0 +1,4 @@
+# Wisp defaults for GNOME. Users can still change these in Extensions or gsettings.
+# Phase 2.02: turn on the Wisp spotlight (Super key) for every user.
+[org.gnome.shell]
+enabled-extensions=['wisp-spotlight@dinovlazar.github.io']

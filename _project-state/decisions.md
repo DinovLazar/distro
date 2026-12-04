@@ -194,3 +194,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
   The yes or no is asked in the allow/deny popup above the taskbar dots (D-2.01-3).
 - **Alternatives considered:** Fixed Balanced for everyone; ask before every action; mostly free.
 - **Consequences:** Answers Q9. Phase 2.05 builds this on top of Hermes's approval system.
+
+### D-2.02-1 · 2026-12-05 · Super: one tap opens the spotlight, a double tap opens GNOME's overview
+- **Status:** Accepted (user)
+- **Context:** Q29. GNOME uses Super for its Activities overview; the spotlight needs Super too. Claude offered four options: keep the overview on other entry points (Claude's recommendation), tap vs. double tap, fold the overview into the spotlight, or remove it.
+- **Decision:** The user's words: "1 tap opens the spotlight where you can search a app along with files and agent prompt wile 2 tabs opens the GNOME overview". The apps view stays on GNOME's own Super+A. The Activities button, hot corner and touchpad swipe are unchanged.
+- **Alternatives considered:** Overview moved off Super; overview inside the spotlight; overview removed.
+- **Consequences:** The spotlight opens at once on the first tap; a second tap within 350 ms swaps it for the overview, so there is no delay. The extension blocks GNOME's own Super handler while it is on and gives it back when it is turned off.
+
+### D-2.02-2 · 2026-12-05 · Spotlight results work like Apple's: autofill, suggestions below, "Ask Will" always last
+- **Status:** Accepted (user)
+- **Context:** Q17: how the spotlight tells an app or file from a prompt. Claude recommended "matches first; a sentence of 3+ words or no match goes to Will; Ctrl+Enter always goes to Will". The user answered in words.
+- **Decision:** Suggestions sit under the bar. The picked suggestion autofills in gray after the typed text ("fire" + "fox — Open app"). Tab, the arrow keys or the mouse pick another one, and typing just continues. The last row is always "Ask Will" (user: "allways have the last suggestion under all the others be send to will"). A sentence of 3+ words with no matching name starts with "Ask Will" picked; Ctrl+Enter always sends to Will. An app that is not installed gets an "Ask Will to install" row. Right arrow or End takes the autofill into the bar.
+- **Alternatives considered:** Matches always first; Will always first; a prefix for Will.
+- **Consequences:** Answers Q17. Apps come from GNOME's app index and files from the Files app's search provider, the same sources as the overview.

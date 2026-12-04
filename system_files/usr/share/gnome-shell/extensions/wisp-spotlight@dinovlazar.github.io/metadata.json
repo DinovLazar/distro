@@ -1,0 +1,8 @@
+{
+  "uuid": "wisp-spotlight@dinovlazar.github.io",
+  "name": "Wisp Spotlight",
+  "description": "Tap Super to search apps and files or ask Will. Double-tap Super for the GNOME overview.",
+  "shell-version": ["51"],
+  "url": "https://github.com/DinovLazar/distro",
+  "version-name": "0.1"
+}

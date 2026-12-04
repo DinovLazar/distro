@@ -1,0 +1,153 @@
+// Talks to Will's engine (Hermes Agent's local API server, D-2.01-2).
+// Phase 2.02 prototype: start a run, follow its event stream, report back.
+//
+// The engine listens on 127.0.0.1 (default port 8642) and needs a bearer key.
+// For now both are read from ~/.hermes/.env (API_SERVER_KEY, API_SERVER_PORT).
+
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+import Soup from 'gi://Soup?version=3.0';
+
+Gio._promisify(Soup.Session.prototype, 'send_async');
+Gio._promisify(Soup.Session.prototype, 'send_and_read_async');
+Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async');
+
+const DEFAULT_PORT = 8642;
+
+function readEnvFile() {
+    const path = GLib.build_filenamev([GLib.get_home_dir(), '.hermes', '.env']);
+    const env = {};
+    try {
+        const [, bytes] = GLib.file_get_contents(path);
+        const text = new TextDecoder().decode(bytes);
+        for (const raw of text.split('\n')) {
+            const line = raw.trim();
+            if (!line || line.startsWith('#') || !line.includes('='))
+                continue;
+            const i = line.indexOf('=');
+            let value = line.slice(i + 1).trim();
+            if ((value.startsWith('"') && value.endsWith('"')) ||
+                (value.startsWith("'") && value.endsWith("'")))
+                value = value.slice(1, -1);
+            env[line.slice(0, i).trim()] = value;
+        }
+    } catch {
+        // No engine settings yet.
+    }
+    return env;
+}
+
+export class EngineError extends Error {
+    constructor(kind, message) {
+        super(message);
+        this.kind = kind; // 'not-set-up' | 'offline' | 'failed'
+    }
+}
+
+export class Engine {
+    constructor() {
+        this._session = new Soup.Session({timeout: 0, idle_timeout: 30});
+        this._cancellable = new Gio.Cancellable();
+    }
+
+    destroy() {
+        this._cancellable.cancel();
+        this._session.abort();
+    }
+
+    _config() {
+        const env = readEnvFile();
+        const key = env.API_SERVER_KEY;
+        if (!key || env.API_SERVER_ENABLED?.toLowerCase() !== 'true')
+            throw new EngineError('not-set-up', 'Will is not set up yet.');
+        const port = Number(env.API_SERVER_PORT) || DEFAULT_PORT;
+        return {base: `http://127.0.0.1:${port}`, key};
+    }
+
+    _message(method, url, key, body = null) {
+        const msg = Soup.Message.new(method, url);
+        msg.request_headers.append('Authorization', `Bearer ${key}`);
+        if (body !== null) {
+            const bytes = new GLib.Bytes(new TextEncoder().encode(JSON.stringify(body)));
+            msg.set_request_body_from_bytes('application/json', bytes);
+        }
+        return msg;
+    }
+
+    /**
+     * Start a chat with Will.
+     *
+     * @param {string} prompt - what the user typed
+     * @param {object} handlers - onDelta(text), onTool(name), onDone(output), onError(EngineError)
+     * @returns {Promise<string>} the run id
+     */
+    async startChat(prompt, handlers = {}) {
+        const {base, key} = this._config();
+        const msg = this._message('POST', `${base}/v1/runs`, key, {input: prompt});
+
+        let bytes;
+        try {
+            bytes = await this._session.send_and_read_async(
+                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        } catch (e) {
+            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+        }
+        if (msg.get_status() !== Soup.Status.OK && msg.get_status() !== 202)
+            throw new EngineError('failed', `Will's engine answered ${msg.get_status()}.`);
+
+        const reply = JSON.parse(new TextDecoder().decode(bytes.get_data()));
+        const runId = reply.run_id;
+        this._follow(base, key, runId, handlers).catch(e => {
+            if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                handlers.onError?.(new EngineError('failed', e.message));
+        });
+        return runId;
+    }
+
+    async _follow(base, key, runId, handlers) {
+        const msg = this._message('GET', `${base}/v1/runs/${runId}/events`, key);
+        msg.request_headers.append('Accept', 'text/event-stream');
+        const stream = await this._session.send_async(
+            msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        const lines = new Gio.DataInputStream({base_stream: stream});
+        const decoder = new TextDecoder();
+
+        for (;;) {
+            // eslint-disable-next-line no-await-in-loop
+            const [line] = await lines.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable);
+            if (line === null)
+                break;
+            const text = decoder.decode(line);
+            if (!text.startsWith('data:'))
+                continue; // ids, keep-alive comments, blank lines
+            let event;
+            try {
+                event = JSON.parse(text.slice(5).trim());
+            } catch {
+                continue;
+            }
+            switch (event.event) {
+            case 'message.delta':
+                handlers.onDelta?.(event.delta ?? '');
+                break;
+            case 'tool.started':
+                handlers.onTool?.(event.tool ?? '');
+                break;
+            case 'approval.request':
+                // Allow/deny popups are Phase 2.05.
+                handlers.onApproval?.(event);
+                break;
+            case 'run.completed':
+                handlers.onDone?.(event.output ?? '');
+                lines.close(null);
+                return;
+            case 'run.failed':
+            case 'run.interrupted':
+            case 'run.cancelled':
+                handlers.onError?.(new EngineError('failed', event.error ?? event.event));
+                lines.close(null);
+                return;
+            }
+        }
+    }
+}

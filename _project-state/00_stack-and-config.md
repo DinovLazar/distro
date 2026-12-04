@@ -76,3 +76,11 @@ The only home for the stack: base system, build tooling, components and their ex
 | Spotlight, taskbar dots, widget, approval popups | GNOME Shell extension (GJS) | D-2.01-3 |
 | AI providers | API keys: Anthropic, OpenAI, Google Gemini, OpenRouter. Sign in with ChatGPT. Local: Ollama and OpenAI-compatible servers. Claude Pro/Max via the official Claude Code program (installed by the user) | D-2.01-1 |
 | Agent autonomy | Careful / Balanced / Free, Balanced default | D-2.01-4 |
+
+## 2026-12-05 — Spotlight (Phase 2.02)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Spotlight | GNOME Shell extension `wisp-spotlight@dinovlazar.github.io` v0.1 (GJS, ES modules), `shell-version` 51, in `/usr/share/gnome-shell/extensions/`, turned on for every user by `zz0-wisp.gschema.override` | D-2.02-1, D-2.02-2 |
+| Engine link | Hermes Agent's local API server (`127.0.0.1:8642`, bearer key, `POST /v1/runs` + SSE `/v1/runs/{id}/events`), read from `~/.hermes/.env`. Prototype tested 2026-12-04 against Hermes main `4173608` (2026.9.24, Python 3.14). Hermes is not in the image yet | D-2.01-2 |
+| File search | GNOME Files' search provider (localsearch), the overview's own source | D-2.02-2 |
