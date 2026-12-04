@@ -6,6 +6,7 @@
 |---|---|
 | Name and wordmark | **Wisp**. The wordmark is lowercase `wisp` set in Inter Bold. Files: `design/logo/wisp-lockup-*.png` |
 | Logo | **Prompt mark**: a chevron with a round blue cursor, free-form with no box. Files: `design/logo/` |
+| Character and agent | **Will**, a low-poly fox made of light, is the AI agent (D-7.02-7, D-7.02-8). Rules, PNGs and animated loops: `design/character/` |
 | ASCII logo (fastfetch/neofetch) | Three versions in `design/ascii/`: blocks, braille and classic, with fastfetch-ready copies (D-7.02-6) |
 | Colours | Light theme: neutral inks and surfaces with one accent, `#4F6BFF`. Tokens: `design/tokens/`. Dark theme `[PLACEHOLDER]` |
 | Fonts | Inter for the UI, JetBrains Mono for code and the terminal. Both are SIL OFL 1.1 |

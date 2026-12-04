@@ -141,6 +141,20 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Keep KDE Plasma and customise it heavily. Rejected by the user for now.
 - **Consequences:** No GNOME customisation until the user asks. GNOME already uses Super for its own overview, and it does not allow the kind of free-floating overlay window KDE did, so the Super search bar, the taskbar dots and the widget will most likely be built as a GNOME Shell extension, which has to be kept working across GNOME releases (open question Q27).
 
+### D-7.02-7 · 2026-12-04 · The Wisp fox becomes the official character, named Will
+- **Status:** Accepted (user)
+- **Context:** The low-poly fox and fox-and-moon wallpapers showed a fox watching the blue dot ("fox fire" is an old name for will-o'-the-wisps). The user asked for the fox to become Wisp's character, like the Firefox fox or Ubuntu's animals, with a story, an identity and PNGs. Claude showed names on a card.
+- **Decision:** The fox is named **Will**, from "will-o'-the-wisp". The story, personality, voice and look rules are in `design/character/README.md`.
+- **Alternatives considered:** Fen (Claude's recommendation), Pip, Kit.
+- **Consequences:** Every fox piece follows the rules in `design/character/`. Where Will appears in the UI is still a set of proposals.
+
+### D-7.02-8 · 2026-12-04 · Will is the AI agent; redrawn in higher quality and animated
+- **Status:** Accepted (user)
+- **Context:** Claude offered three roles: A, two friends (dot = agent, fox = guide; Claude's recommendation), B, the fox is the agent, C, brand mascot only. The user's words: "B but redesign him to be more high quality and animated naturally then save him along with this variant of him and merge".
+- **Decision:** The AI agent is called Will and is the fox. The blue cursor dot is Will's light; each taskbar dot is a spark from Will's tail. Will was redrawn (v2: part-based low-poly with a skeleton) with three 6-second loops: idle, working and sleeping. The first drawing is kept as v1, and its flat silhouette stays the small-size version.
+- **Alternatives considered:** A (two friends), C (mascot only).
+- **Consequences:** Answers Q25. The agent's replies speak as Will in the first person, but chat stays plain text (app style D-7.02-5). Files in `design/character/` (v1, v2, animations, generator).
+
 ### D-7.06-1 · 2026-12-04 · Onboarding flow: v1 mockups approved
 - **Status:** Accepted (user)
 - **Context:** The user asked for a design of the two-part onboarding with each phase as a picture, including language, keyboard, theme, the AI introduction, connecting an API key or subscription, and a button that skips the AI onboarding and setup for now. After seeing the 12 mockups they said "ok good save it".
