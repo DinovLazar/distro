@@ -66,3 +66,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Desktop environment | GNOME, stock (version follows Fedora 45), replaces KDE Plasma | D-1.01-2 |
 | Base image | `quay.io/fedora/fedora-silverblue:45`, replaces `quay.io/fedora/fedora-kinoite:45` | D-1.01-2 |
 | Test VM | VirtualBox on the Ubuntu PC | user, 2026-12-04 |
+
+## 2026-12-04 — AI app architecture (Phase 2.01)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Agent engine | Hermes Agent (Nous Research, MIT, Python); version picked when it is added | D-2.01-2 |
+| Chat app (chat-view, extended-view) | Tauri (Rust shell, HTML/CSS/TypeScript UI); version picked when it is added | D-2.01-3 |
+| Spotlight, taskbar dots, widget, approval popups | GNOME Shell extension (GJS) | D-2.01-3 |
+| AI providers | API keys: Anthropic, OpenAI, Google Gemini, OpenRouter. Sign in with ChatGPT. Local: Ollama and OpenAI-compatible servers. Claude Pro/Max via the official Claude Code program (installed by the user) | D-2.01-1 |
+| Agent autonomy | Careful / Balanced / Free, Balanced default | D-2.01-4 |

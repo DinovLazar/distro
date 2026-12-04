@@ -4,7 +4,7 @@ What the distro does, as the user described it. This file records the user's des
 
 Desktop: **GNOME**, stock for now (D-1.01-2, replacing KDE Plasma). Build: image-based from **Fedora Silverblue 45** (D-0.00-10, D-1.01-2). Polish target: **macOS / Ubuntu level**.
 
-On GNOME, the spotlight, dots and widget (Part 1) will most likely be a GNOME Shell extension (Q27).
+How it is built (Phase 2.01): Will's engine is built on Hermes Agent (D-2.01-2); the spotlight, dots, widget and allow/deny popups are a GNOME Shell extension, and chat-view and extended-view are one Tauri app (D-2.01-3). Providers in D-2.01-1, autonomy levels in D-2.01-4.
 
 **The distro has six separate parts** (the user's structure, 2026-12-04):
 
@@ -37,6 +37,10 @@ The user expects to add and change a lot during testing.
 - It lists **all the active and very recent chats**, with **chat names** and **how long each has been working**.
 - **Clicking a chat** opens it in **chat-view** (Part 2).
 
+### Allow/deny popups
+- When the agent needs a yes, the **allow/deny popup appears above the dots**, in the same place as the widget (the user, 2026-12-05; D-2.01-3).
+- How often it asks depends on the level the user picks: **Careful, Balanced (default) or Free**. Deleting files, admin or system changes, and anything with money or passwords **always ask** (D-2.01-4).
+
 Open: how the spotlight tells an app or file name from a prompt, and what it does when an app is not installed.
 
 ## Part 2 — Chat-view
@@ -51,7 +55,7 @@ Open: how the spotlight tells an app or file name from a prompt, and what it doe
 - **Everything you need from a harness, and more**: **crons, projects, plugins, old chats, settings**, and more **(open: full list)**.
 - Similar to **Nous Research's Hermes Agent**. (Open: which of its features matter most.)
 - **All chats are linked**: however a chat is started, it can be found in extended-view.
-- Settings include API keys or a subscription, and MCPs (from the original concept).
+- Settings include API keys or a subscription, and MCPs (from the original concept). Allowed: API keys for Claude, OpenAI, Gemini and OpenRouter; Sign in with ChatGPT; local models; Claude Pro/Max through the official Claude Code program (D-2.01-1).
 - Memory and self-building exist but are **off by default** (D-0.00-6).
 
 ## Part 4 — The app store
