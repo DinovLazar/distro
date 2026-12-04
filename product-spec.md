@@ -2,7 +2,9 @@
 
 What the distro does, as the user described it. This file records the user's design; it does not add to it. Anything not decided is marked **(open)** and listed in `open-questions.md`. Decisions are logged in `_project-state/decisions.md` (D-0.00-9, D-0.00-11).
 
-Desktop: **KDE Plasma** (D-0.00-8). Build: image-based from **Fedora Kinoite 45** (D-0.00-10).
+Desktop: **GNOME**, stock for now (D-1.01-2, replacing KDE Plasma). Build: image-based from **Fedora Silverblue 45** (D-0.00-10, D-1.01-2). Polish target: **macOS / Ubuntu level**.
+
+On GNOME, the spotlight, dots and widget (Part 1) will most likely be a GNOME Shell extension (Q27).
 
 **The distro has six separate parts** (the user's structure, 2026-12-04):
 

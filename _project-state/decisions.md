@@ -54,7 +54,7 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Consequences:** If the repo later grows a `src/`, these files stay where they are.
 
 ### D-0.00-8 · 2026-12-04 · KDE Plasma is the desktop environment
-- **Status:** Accepted (user)
+- **Status:** Superseded by D-1.01-2
 - **Context:** The chat bar, the taskbar indicator, the widget and all theming depend on the desktop. Claude compared KDE Plasma and GNOME and recommended Plasma.
 - **Decision:** KDE Plasma.
 - **Alternatives considered:** GNOME (Super already opens its overview, a floating bar would need a fragile extension, harder to theme). Lighter desktops such as XFCE or Hyprland (more work, less polish).
@@ -68,7 +68,7 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Consequences:** Details the user did not give are listed in `open-questions.md`, not filled in.
 
 ### D-0.00-10 · 2026-12-04 · Image-based build from Fedora Kinoite, using the Universal Blue template
-- **Status:** Accepted (user)
+- **Status:** Accepted (user); base image changed from Kinoite to Silverblue by D-1.01-2
 - **Context:** The image must be built for x86_64 while development happens on an ARM Mac, and an agent that acts on the whole computer needs a safety net. Claude compared an image-based (bootc) build with a classic Fedora KDE remix built with KIWI.
 - **Decision:** Option A. The OS is an image-based (bootc) Fedora Atomic image starting from Fedora Kinoite 45 (KDE Plasma 6.8), defined by a recipe (Containerfile) in this repo, built on GitHub's x86_64 runners with the Universal Blue image template, which also produces the installer ISO.
 - **What the agent can and cannot do (as explained to the user before the choice):** full control of files and the home folder, settings and KDE config, Flatpak apps, Distrobox containers (a full mutable Fedora inside), and /etc and /var. Adding system packages with rpm-ostree works but needs a reboot. /usr cannot be edited on the running system; those changes go into the image recipe.
@@ -132,3 +132,11 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Context:** The user first said they would make the ASCII logo themselves, then asked Claude for three high-quality versions, liked the preview and asked for it to go in the repo.
 - **Decision:** `design/ascii/` holds wisp-blocks, wisp-braille and wisp-classic (`.txt` and `.fastfetch.txt`) and `wisp-ascii-preview.png`.
 - **Alternatives considered:** None. Which one fastfetch uses by default is still open and will be decided when fastfetch is set up.
+
+### D-1.01-2 · 2026-12-04 · GNOME replaces KDE Plasma; base image is Fedora Silverblue 45
+- **Status:** Accepted (user)
+- **Supersedes:** D-0.00-8 (KDE Plasma), and the Kinoite base image in D-0.00-10.
+- **Context:** The user booted the Kinoite image in the VirtualBox test VM, looked around, and did not like stock KDE Plasma. Their words: "i dont like kde plasma lets go with gnome or costumise kde ALOT i want it to look and feel like macos/ubuntu level polished". Then: "lets use base GNOME for now do not edit it yet".
+- **Decision:** The image starts from `quay.io/fedora/fedora-silverblue:45` (Fedora Atomic with GNOME), unchanged. Everything else in D-0.00-10 stays: image-based, Universal Blue template, GitHub Actions, Flatpak apps, one-step rollback. The polish target for the finished distro is **macOS / Ubuntu level**.
+- **Alternatives considered:** Keep KDE Plasma and customise it heavily. Rejected by the user for now.
+- **Consequences:** No GNOME customisation until the user asks. GNOME already uses Super for its own overview, and it does not allow the kind of free-floating overlay window KDE did, so the Super search bar, the taskbar dots and the widget will most likely be built as a GNOME Shell extension, which has to be kept working across GNOME releases (open question Q27).

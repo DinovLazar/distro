@@ -6,8 +6,8 @@ FROM scratch AS ctx
 COPY build_files /
 COPY system_files /system_files
 
-# Base image: Fedora Kinoite 45 (Fedora Atomic, KDE Plasma), unchanged (D-0.00-10)
-FROM quay.io/fedora/fedora-kinoite:45
+# Base image: Fedora Silverblue 45 (Fedora Atomic, GNOME), unchanged (D-1.01-2)
+FROM quay.io/fedora/fedora-silverblue:45
 
 # All changes to the system go in build_files/build.sh
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \

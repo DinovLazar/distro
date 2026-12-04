@@ -58,3 +58,11 @@ The only home for the stack: base system, build tooling, components and their ex
 |---|---|---|
 | UI font | Inter (SIL OFL 1.1); not in the image yet | D-7.02-3 |
 | Code and terminal font | JetBrains Mono (SIL OFL 1.1); not in the image yet | D-7.02-3 |
+
+## 2026-12-04 — Desktop changed to GNOME (D-1.01-2)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Desktop environment | GNOME, stock (version follows Fedora 45), replaces KDE Plasma | D-1.01-2 |
+| Base image | `quay.io/fedora/fedora-silverblue:45`, replaces `quay.io/fedora/fedora-kinoite:45` | D-1.01-2 |
+| Test VM | VirtualBox on the Ubuntu PC | user, 2026-12-04 |

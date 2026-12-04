@@ -12,10 +12,10 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - brand.md — branding: logo, colours, fonts, wallpapers, icons, themes (all placeholders for now)
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
-- Containerfile — the image recipe; starts from quay.io/fedora/fedora-kinoite:45
+- Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45
 - build_files/build.sh — every change to the system image goes here (none yet)
 - system_files/ — files copied into the image root
-- system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Kinoite's default) so disk images can be built
+- system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Silverblue's default) so disk images can be built
 - disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest
 - disk_config/disk.toml — VM disk image (qcow2) settings
 - image-template.env — image name, owner, description

@@ -9,7 +9,6 @@ Options listed here are starting points to research when the question comes up, 
 | # | Question | Needed by | Notes |
 |---|---|---|---|
 | Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
-| Q6 | Which hypervisor on the Ubuntu PC? | Phase 1.03 | |
 | Q7 | What is the AI app (bar, chat, widget, harness) built with? | Phase 2.01 | Language and UI toolkit |
 | Q8 | Which AI models and providers? | Phase 2.02 | Cloud, local, or both; bring-your-own-key |
 | Q9 | What can the agent do without asking? | Phase 2.05 | |
@@ -22,6 +21,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q18 | Which subscriptions can be added in onboarding (besides API keys)? | Phase 7.06 | |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
+| Q27 | How is the Super spotlight, the taskbar dots and the widget built on GNOME? Most likely a GNOME Shell extension; Super is GNOME's overview key today | Phase 2.01 | |
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
@@ -34,8 +34,9 @@ Options listed here are starting points to research when the question comes up, 
 |---|---|---|---|
 | Q11 | Name | Wisp | D-7.02-1 |
 | Q26 | ASCII logo for fastfetch/neofetch | Three versions in design/ascii/ | D-7.02-6 |
-| Q1 | Desktop environment | KDE Plasma | D-0.00-8 |
-| Q2 | Fedora release and variant | Fedora Kinoite 45 (image-based KDE) | D-0.00-10 |
+| Q1 | Desktop environment | GNOME (KDE Plasma first, dropped after testing) | D-1.01-2 |
+| Q6 | Hypervisor on the Ubuntu PC | VirtualBox | — |
+| Q2 | Fedora release and variant | Fedora Silverblue 45 (image-based GNOME) | D-1.01-2 |
 | Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |
 | Q4 | Package manager | Flatpak for apps, rpm-ostree or the image recipe for system packages, Distrobox for dnf inside a container | D-0.00-10 |
 | Q14 | Onboarding items 3 and 4 | Empty by accident; two parts for now, more may come during testing | — |

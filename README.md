@@ -24,9 +24,9 @@ AI builders, Jarvis fans, and people with little PC experience.
 
 | Topic | Decision |
 | --- | --- |
-| Base | Fedora Kinoite 45 (image-based, KDE Plasma) |
+| Base | Fedora Silverblue 45 (image-based, GNOME) |
 | Architecture | x86_64 only (no ARM) |
-| Desktop environment | KDE Plasma |
+| Desktop environment | GNOME |
 | Name | Not decided yet |
 | Licence | Not decided yet (will be open source) |
 | Preinstalled apps | Each one chosen individually, later |
