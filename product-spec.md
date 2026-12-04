@@ -41,7 +41,11 @@ The user expects to add and change a lot during testing.
 - When the agent needs a yes, the **allow/deny popup appears above the dots**, in the same place as the widget (the user, 2026-12-05; D-2.01-3).
 - How often it asks depends on the level the user picks: **Careful, Balanced (default) or Free**. Deleting files, admin or system changes, and anything with money or passwords **always ask** (D-2.01-4).
 
-Open: how the spotlight tells an app or file name from a prompt, and what it does when an app is not installed.
+How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
+- **One tap** of Super opens the spotlight; a **double tap** opens GNOME's overview; **Super+A** opens the apps view.
+- Like Apple's Spotlight: **suggestions appear under the bar**, and the picked one **autofills in gray** after the typed text ("fire" + "fox — Open app"). **Tab** or the **mouse** picks another suggestion; you can also just keep typing.
+- The **last suggestion is always "Ask Will"**. A sentence with no matching name goes to Will; **Ctrl+Enter** always does.
+- An app that is not installed gets an **"Ask Will to install"** suggestion.
 
 ## Part 2 — Chat-view
 
