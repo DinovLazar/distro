@@ -154,3 +154,11 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The AI agent is called Will and is the fox. The blue cursor dot is Will's light; each taskbar dot is a spark from Will's tail. Will was redrawn (v2: part-based low-poly with a skeleton) with three 6-second loops: idle, working and sleeping. The first drawing is kept as v1, and its flat silhouette stays the small-size version.
 - **Alternatives considered:** A (two friends), C (mascot only).
 - **Consequences:** Answers Q25. The agent's replies speak as Will in the first person, but chat stays plain text (app style D-7.02-5). Files in `design/character/` (v1, v2, animations, generator).
+
+### D-7.06-1 · 2026-12-04 · Onboarding flow: v1 mockups approved
+- **Status:** Accepted (user)
+- **Context:** The user asked for a design of the two-part onboarding with each phase as a picture, including language, keyboard, theme, the AI introduction, connecting an API key or subscription, and a button that skips the AI onboarding and setup for now. After seeing the 12 mockups they said "ok good save it".
+- **Decision:** Part 1 (full screen): welcome, language, keyboard, Wi‑Fi, appearance (light, dark, automatic, larger text), connect AI (subscription or API key, with "Skip AI setup for now", which also skips Part 2), ready or ready-with-AI-off. Part 2 (chat-view with Will): personality, about the user, what Wisp is used for plus how much Will may do on his own, and a summary of the files saved to the agent folder, with "Skip intro" in the header. Files in `design/onboarding/`.
+- **Alternatives considered:** None shown; this is the first version.
+- **Consequences:** Still open: which subscriptions are allowed (Q18), the rest of the questions (Q21), the agent folder location, Will's final art and the dark theme. Changes under `design/` trigger an image build.
+

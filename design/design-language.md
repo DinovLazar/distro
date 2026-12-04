@@ -99,9 +99,13 @@ This is chat-view, option A from round 2:
 
 Will is the Wisp fox, and Will is the AI agent (D-7.02-7, D-7.02-8). The blue cursor dot is Will's light, and each taskbar dot is a spark from Will's tail. Will is drawn low-poly in Wisp blues with a pale muzzle and chest and a glowing tail tip that breaks into triangles of light, and has three animated moods: idle, working and sleeping. The story, personality, voice, look rules, files and the proposals for where Will appears are in `character/README.md`.
 
+## 9a. Onboarding
+
+Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. Part 1 uses a full-screen canvas with a step bar; Part 2 is chat-view on the desktop with Will.
+
 ## 10. Not decided yet
 
-Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, onboarding visuals, an outlined wordmark, and where Will appears in the UI.
+Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
 
 ## 11. Where this came from
 

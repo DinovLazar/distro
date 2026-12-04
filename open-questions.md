@@ -18,7 +18,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 2.03 | |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
 | Q17 | How does the spotlight tell an app or file name from a prompt? What happens when an app is not installed? | Phase 2.02 | |
-| Q18 | Which subscriptions can be added in onboarding (besides API keys)? | Phase 7.06 | |
+| Q18 | Which subscriptions can be added in onboarding (besides API keys)? Mockups show Claude, ChatGPT and Gemini as examples; whether each allows sign-in from another app still needs checking | Phase 7.06 | |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
 | Q27 | How is the Super spotlight, the taskbar dots and the widget built on GNOME? Most likely a GNOME Shell extension; Super is GNOME's overview key today | Phase 2.01 | |

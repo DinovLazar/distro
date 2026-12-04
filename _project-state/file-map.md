@@ -37,6 +37,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/character/v2/ — current Will: idle, working and sleeping PNGs, round avatar; animation/ has the three 6-second loops as transparent WebM, animated WebP and preview GIFs
 - design/character/v1/ — first fox drawing: sitting, sleeping, avatar, flat silhouettes (light and dark)
 - design/character/src/ — generators: will.html (v2), fox-v1.html (v1) and render.js (Playwright renderer)
+- design/onboarding/ — onboarding mockups v1: 12 PNG screens (Part 1 setup, Part 2 meet Will), README, and src/ (HTML, render script, wallpaper and fox images used to draw them)
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables
 
