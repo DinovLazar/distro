@@ -91,7 +91,7 @@ This is chat-view, option A from round 2:
 
 ## 8. Wallpapers
 
-The first four Wisp wallpapers (4 Dec, D-7.03-1) are in `wallpapers/`: Silk, Low-poly fox, Night valley and Fox and moon. All are 3840 x 2160, dark, in the Wisp blues, and each carries the cursor dot as a glowing "wisp". A second set followed the same day (D-7.03-2): a natural green set (Green valley, Hills in six colourways like Fedora's, Ferns, Floating isle) and two logo wallpapers in light and dark (Ripple, Glass). Ripple and Glass show the Prompt mark in 3D and as frosted glass: a deliberate, approved exception to the "no effects" rule, for wallpapers only. Which wallpaper is the default is still open. The round 2 drafts (Orbit night, Ember dusk and the rest) are not part of the brand.
+The first four Wisp wallpapers (4 Dec, D-7.03-1) are in `wallpapers/`: Silk, Low-poly fox, Night valley and Fox and moon. All are 3840 x 2160, dark, in the Wisp blues, and each carries the cursor dot as a glowing "wisp". A second set followed the same day (D-7.03-2): a natural green set (Green valley, Hills in six colourways like Fedora's, Ferns, Floating isle) and two logo wallpapers in light and dark (Ripple, Glass). Ripple and Glass show the Prompt mark in 3D and as frosted glass: a deliberate, approved exception to the "no effects" rule, for wallpapers only. Two hand-drawn storybook scenes (Stream, Waterfall) close the set (D-7.03-3). Which wallpaper is the default is still open. The round 2 drafts (Orbit night, Ember dusk and the rest) are not part of the brand.
 
 ## 9. Not decided yet
 

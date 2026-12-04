@@ -1,0 +1,83 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script src="sb.js"></script><script>
+seed=41;
+// warm sky
+let gr=g.createLinearGradient(0,0,0,H*0.55); gr.addColorStop(0,'#f2c9a0'); gr.addColorStop(0.55,'#f8dfb8'); gr.addColorStop(1,'#fbeed2'); g.fillStyle=gr; g.fillRect(0,0,W,H);
+// sun
+g.save(); g.filter=`blur(${90*S}px)`; g.fillStyle='rgba(255,236,190,0.9)'; g.beginPath(); g.arc(2500*S,820*S,420*S,0,7); g.fill(); g.restore();
+texFill(blob(2500,820,170,170,40,0.01),'#fff3d6',{dabs:0,grad:false,inkW:4});
+// sun rays (lines)
+for(let i=0;i<14;i++){const a=i/14*Math.PI*2+0.1; ink([[2500+Math.cos(a)*230,820+Math.sin(a)*230],[2500+Math.cos(a)*300,820+Math.sin(a)*300]],3,false,'#c98a4f',0.6);}
+// clouds warm
+function cloud(cx,cy,s){for(const [dx,dy,k] of [[0,0,1],[-0.9,0.22,0.7],[0.95,0.2,0.7],[0.3,-0.42,0.6]]) texFill(blob(cx+dx*s*1.1,cy+dy*s*0.7,s*k,s*k*0.6,8,0.12),'#f3b7a0',{light:'#fde3d3',dark:'#d98d7c',dabSize:[s*0.04,s*0.09],dabAlpha:[0.25,0.5],inkW:4});}
+cloud(1500,330,150); cloud(3150,280,190); cloud(2150,500,90);
+// far mountains purple
+texFill(catmull([[1200,1100],[1500,760],[1700,860],[1950,640],[2200,820],[2450,700],[2750,900],[3100,720],[3400,880],[3950,800],[3950,1150],[1200,1150]]),'#a88fb8',{light:'#d9c4dc',dark:'#7c6493',dabSize:[10,24],dabAlpha:[0.2,0.45],inkW:4.5});
+// mid forested hills
+texFill(catmull([[-50,1150],[1100,1150],[1600,1000],[2200,1060],[2800,980],[3400,1040],[3950,980],[3950,1350],[-50,1350]]),'#9a9e5e',{light:'#d1cf8c',dark:'#6c7346',dabSize:[8,20],dabAlpha:[0.2,0.4],inkW:4.5});
+for(let x=1250;x<3950;x+=rr(60,110)){const y=1060+ 40*Math.sin(x/300)+rr(-10,30); pine(x,y,rr(150,280),mix('#5f7a48','#4a6740',rnd()),3);}
+texFill([[0,1250],[3950,1150],[3950,2200],[0,2200]],'#9ea45a',{light:'#d6d38e',dark:'#6f7440',dabSize:[8,22],dabAlpha:[0.2,0.4],hatch:{n:300},ink:false});
+// pond (center)
+const pond=catmull([[600,1420],[1100,1360],[1700,1320],[2300,1350],[2900,1420],[3100,1560],[2800,1720],[2000,1790],[1200,1770],[700,1680]]);
+texFill(pond,'#8ec3c4',{light:'#f6e6c4',dark:'#4f8f9a',dabs:0,inkW:5});
+g.save(); g.clip(pathOf(pond));
+// sun reflection
+for(let i=0;i<40;i++){const y=1380+i*9; const l=rr(60,260)*(1-i/50); g.strokeStyle=`rgba(255,240,200,${0.8-i/60})`; g.lineWidth=5*S; g.beginPath(); g.moveTo((2500-l/2+rr(-40,40))*S,y*S); g.lineTo((2500+l/2)*S,y*S); g.stroke();}
+for(let i=0;i<90;i++){const y=rr(1350,1780),x=rr(950,3050),l=rr(40,160); g.strokeStyle=rnd()<0.6?'rgba(255,255,255,0.6)':'rgba(60,110,120,0.4)'; g.lineWidth=rr(3,5)*S; g.beginPath(); g.moveTo(x*S,y*S); g.quadraticCurveTo((x+l/2)*S,(y-5)*S,(x+l)*S,y*S); g.stroke();}
+g.strokeStyle='rgba(50,90,100,0.3)'; g.lineWidth=60*S; g.stroke(pathOf(pond));
+g.restore();
+// cliff left with waterfall
+const cliff=[[-50,230],[180,200],[300,190],[450,215],[560,240],[700,290],[735,420],[705,560],[690,760],[745,880],[770,1000],[735,1130],[745,1250],[790,1360],[800,1460],[700,1560],[620,1620],[450,1660],[300,1700],[-50,1720]];
+texFill(cliff,'#b08a6c',{light:'#e8cba6',dark:'#7a5642',dabSize:[6,16],dabAlpha:[0.15,0.35],inkW:6});
+g.save(); g.clip(pathOf(cliff));
+for(let i=0;i<26;i++){const x=rr(0,720),y=rr(260,1650); const w=rr(80,220),h=rr(120,320); const pts=[[x,y],[x+w*rr(0.6,1),y+rr(-20,30)],[x+w*rr(0.8,1.1),y+h*rr(0.6,1)],[x+rr(-20,30),y+h]];
+  const c=rnd()<0.5?mix('#b08a6c','#6f4c38',rr(0.25,0.5)):mix('#b08a6c','#f4dcb5',rr(0.2,0.45)); g.fillStyle=rgb(c,0.55); g.fill(pathOf(pts)); ink(pts.slice(0,3),2.5,false,'#5e3f2e',0.55);}
+g.restore(); ink(cliff,6);
+// rock strata lines
+g.save(); g.clip(pathOf(cliff)); for(let k=0;k<10;k++){const y=380+k*130; ink(catmull([[0,y+rr(-20,20)],[250,y+rr(-30,30)],[500,y+30+rr(-20,20)],[800,y+50]],false),3,false,'#6e4a36',0.6);} for(let k=0;k<8;k++){const x=rr(80,650),y=rr(350,1500); ink([[x,y],[x+rr(-20,20),y+rr(80,180)]],2.5,false,'#6e4a36',0.55);} g.restore();
+// grass top of cliff
+texFill(catmull([[-50,150],[300,120],[560,170],[740,280],[700,330],[540,290],[300,250],[-50,280]]),'#8fa25a',{light:'#cfd48e',dark:'#60733f',dabSize:[8,20],inkW:5});
+for(const [x,y,r] of [[60,140,150],[260,120,130],[440,160,120]]) canopy(x,y,r,['#a6b35e','#6d7c3e'],{k:5,inkW:4});
+pine(160,200,420,'#55703f',4); pine(380,210,320,'#4d683b',4);
+for(const [x,y,r] of [[720,900,40],[700,560,35],[760,1360,45],[120,1640,90],[420,1650,70]]) texFill(blob(x,y,r,r*0.55,6,0.2),'#8c9c4c',{light:'#c9cf80',dark:'#5f6d36',dabs:0,inkW:3.5});
+// waterfall
+const wf=[[620,300],[760,330],[960,1380],[1080,1440],[1260,1450],[1120,1410],[880,1400],[600,360]];
+const fall=catmull([[600,290],[720,300],[790,600],[860,1000],[930,1450],[700,1460],[680,1000],[640,600]]);
+texFill(fall,'#cfe9ec',{light:'#ffffff',dark:'#8cc0c8',dabs:0,inkW:4.5});
+g.save(); g.clip(pathOf(fall)); for(let i=0;i<60;i++){const x=rr(620,940); const y=rr(320,1400); g.strokeStyle=rnd()<0.6?'rgba(255,255,255,0.9)':'rgba(110,170,185,0.6)'; g.lineWidth=rr(3,6)*S; g.beginPath(); g.moveTo(x*S,y*S); g.lineTo((x+ (y/1400)*30)*S,(y+rr(80,220))*S); g.stroke();} g.restore();
+// splash foam
+for(const [x,y,r] of [[800,1450,100],[930,1465,75],[690,1460,60],[1040,1480,55]]) texFill(blob(x,y,r,r*0.55,7,0.2),'#f4fbfb',{dabs:0,grad:false,inkW:3.5});
+// right bank with birches
+const rb=catmull([[2900,1380],[3200,1300],[3950,1250],[3950,2200],[2600,2200],[2950,1800],[3150,1600]]);
+texFill(rb,'#a7a45a',{light:'#dcd58e',dark:'#6f7440',dabSize:[8,22],dabAlpha:[0.2,0.45],hatch:{n:300},inkW:5.5});
+function birch(x,yb,h,lean){const sp=catmull([[x,yb],[x+lean*0.3,yb-h*0.4],[x+lean*0.7,yb-h*0.75],[x+lean,yb-h]],false,4);
+  trunk(sp,h*0.028,h*0.015,'#f1eadb',false);
+  for(let k=0;k<12;k++){const t=rr(0.05,0.9); const i=Math.floor(t*(sp.length-1)); const [px,py]=sp[i]; const w=h*0.028*(1-t*0.5); g.fillStyle=rgb('#2f2a26',0.85); g.beginPath(); g.ellipse((px+rr(-0.3,0.3)*w)*S,py*S,w*rr(0.3,0.7)*S,rr(3,7)*S,0,0,7); g.fill();}
+  canopy(x+lean,yb-h*1.02,h*0.3,['#e8c45a','#b88a35'],{k:6,inkW:4});}
+birch(3350,1700,1300,-60); birch(3600,1760,1500,40); birch(3150,1640,900,-30); birch(3820,1800,1150,80);
+// left foreground bank
+const lb=catmull([[-50,1700],[600,1680],[1100,1720],[1500,1820],[1900,1900],[2400,1950],[2700,2200],[-50,2200]]);
+// pond foreground water edge is covered by bank
+texFill(lb,'#8f9a50',{light:'#cdd08a',dark:'#5e6a3a',dabSize:[8,22],dabAlpha:[0.2,0.45],hatch:{n:600},inkW:6});
+// stepping stones
+for(const [x,y,r] of [[1500,1690,70],[1720,1640,60],[1930,1600,55],[2120,1570,48]]){texFill(blob(x,y,r,r*0.5,6,0.06),'#b5ab9a',{light:'#e8e0d0',dark:'#7c7466',dabSize:[r*0.1,r*0.22],inkW:4});}
+// cattails & reeds by pond
+for(let i=0;i<22;i++){const x=rr(2300,2900)+ (i%2)*40, y=rr(1800,1980); const h=rr(180,330); ink([[x,y],[x+rr(-15,15),y-h]],4,false); g.strokeStyle='#6f8a46'; g.lineWidth=2*S; g.beginPath(); g.moveTo(x*S,y*S); g.lineTo(x*S,(y-h)*S); g.stroke();
+  if(rnd()<0.55){texFill([[x-12,y-h+10],[x+12,y-h+10],[x+12,y-h+90],[x-12,y-h+90]],'#7a4a2e',{dabs:0,inkW:3});}}
+// ferns foreground
+function fernPlant(x,y,s,col){for(let k=0;k<7;k++){const a=-Math.PI/2+(k-3)*0.32; const L=s*rr(0.8,1.1); const sp=[]; for(let i=0;i<=10;i++){const t=i/10; sp.push([x+Math.cos(a)*L*t+ (k-3)*t*t*s*0.25, y+Math.sin(a)*L*t+t*t*s*0.35]);}
+  for(let i=1;i<10;i++){const [px,py]=sp[i]; const t=i/10; const w=s*0.2*(1-t*0.75); for(const sd of [-1,1]){const lf=blob(px+sd*w*0.6,py,w*0.7,w*0.3,4,0.05,a+sd*0.9); texFill(lf,col,{dabs:0,grad:false,inkW:2.5});}}
+  ink(sp,3,false);}}
+fernPlant(220,2200,700,'#7f9c4a'); fernPlant(720,2230,560,'#6f8f45'); fernPlant(1180,2220,460,'#8aa652');
+// mushrooms (brown boletes)
+function bolete(x,y,s){texFill([[x-s*0.2,y],[x-s*0.16,y-s*0.6],[x+s*0.16,y-s*0.6],[x+s*0.2,y]],'#efe1c2',{dabs:0,inkW:3});
+  const cap=[]; for(let i=0;i<=20;i++){const t=Math.PI*i/20; cap.push([x-Math.cos(t)*s*0.55,y-s*0.55-Math.sin(t)*s*0.4]);} texFill(cap,'#9c5b30',{light:'#d08a50',dark:'#6a3a1f',dabs:0,inkW:3.5});}
+for(const [x,y,s] of [[1550,2020,110],[1660,2060,80],[1760,2010,60]]) bolete(x,y,s);
+// fireflies
+for(let i=0;i<40;i++){const x=rr(1100,3300),y=rr(1150,1900); g.save(); g.filter=`blur(${10*S}px)`; g.fillStyle='rgba(255,230,140,0.8)'; g.beginPath(); g.arc(x*S,y*S,14*S,0,7); g.fill(); g.restore(); g.fillStyle='#fff6d0'; g.beginPath(); g.arc(x*S,y*S,4*S,0,7); g.fill();}
+// birds
+for(const [x,y,k] of [[1800,560,1],[1900,520,0.8],[1980,600,0.7]]){ink([[x-30*k,y-10*k],[x-12*k,y-16*k],[x,y],[x+12*k,y-16*k],[x+30*k,y-10*k]],3,false);}
+// warm overlay
+g.save(); g.globalCompositeOperation='soft-light'; let og=g.createRadialGradient(2500*S,820*S,0,2500*S,820*S,W*0.8); og.addColorStop(0,'rgba(255,200,120,0.5)'); og.addColorStop(1,'rgba(120,60,40,0.3)'); g.fillStyle=og; g.fillRect(0,0,W,H); g.restore();
+paper(); grain(9);
+window.done=true;
+</script></body></html>

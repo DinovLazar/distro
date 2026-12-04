@@ -27,7 +27,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Skill recording | Not started |
 | Agent actions on the computer | Not started |
 | Memory and self-building (off by default) | Not started |
-| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). 17 wallpapers in `design/wallpapers/` (D-7.03-1, D-7.03-2); default not chosen. Nothing in the image yet |
+| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). 19 wallpapers in `design/wallpapers/` (D-7.03-1 to 3); default not chosen. Nothing in the image yet |
 | Onboarding (distro setup, then agent chat) | Not started |
 | 4. App store (standalone, all distros, Send to agent) | Not started |
 | File manager and browser changes | Not started |
