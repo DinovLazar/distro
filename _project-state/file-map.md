@@ -11,6 +11,20 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - facts.md — the only source of facts about the distro (name, tagline, licence, audience); placeholders for anything not decided
 - brand.md — branding: logo, colours, fonts, wallpapers, icons, themes (all placeholders for now)
 
+## Image build (Phase 1.04, adapted from ublue-os/image-template)
+- Containerfile — the image recipe; starts from quay.io/fedora/fedora-kinoite:45
+- build_files/build.sh — every change to the system image goes here (none yet)
+- system_files/ — files copied into the image root (etc/, usr/; empty for now)
+- disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest
+- disk_config/disk.toml — VM disk image (qcow2) settings
+- image-template.env — image name, owner, description
+- Justfile — build commands used by the workflows (and locally with `just`)
+- .github/workflows/build.yml — builds, signs and pushes the image to ghcr.io on every push to main (not for docs-only changes) and daily
+- .github/workflows/build-disk.yml — builds the ISO and qcow2 when run by hand
+- cosign.pub — public signing key (the private key is `cosign.key`, git-ignored, kept only on the Mac and in the SIGNING_SECRET repo secret)
+- .gitignore — keeps cosign.key and build output out of git
+- LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
+
 ## _project-state/
 - current-state.md — the live snapshot; its first line is the NEXT step
 - decisions.md — append-only decisions log

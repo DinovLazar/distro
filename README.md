@@ -35,6 +35,10 @@ AI builders, Jarvis fans, and people with little PC experience.
 
 Development happens on a Mac. Testing happens in a VM of the distro on an Ubuntu PC.
 
+## Build
+
+The OS image is defined by the `Containerfile` and built by GitHub Actions into `ghcr.io/dinovlazar/distro`. The build files are adapted from [ublue-os/image-template](https://github.com/ublue-os/image-template) (Apache-2.0, see `LICENSES/`).
+
 ## Status
 
 Very early. Nothing to install yet.

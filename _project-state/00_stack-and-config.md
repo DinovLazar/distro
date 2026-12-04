@@ -40,3 +40,14 @@ The only home for the stack: base system, build tooling, components and their ex
 | Installer and disk images | bootc image builder, through the template's workflow | D-0.00-10 |
 | App installs | Mostly Flatpak; system packages through rpm-ostree (reboot) or the image recipe; Distrobox for a mutable Fedora | D-0.00-10 |
 | Updates | Whole-image updates with one-step rollback | D-0.00-10 |
+
+## 2026-12-04 — Build set up (Phase 1.04)
+
+| What | Value |
+|---|---|
+| Base image | `quay.io/fedora/fedora-kinoite:45` (tag 45 tracks Fedora 45 updates) |
+| Output image | `ghcr.io/dinovlazar/distro:latest` |
+| Template | ublue-os/image-template, copied 2026-12-04 (Apache-2.0) |
+| Disk builder | `quay.io/centos-bootc/bootc-image-builder:latest` via osbuild/bootc-image-builder-action |
+| Signing | cosign v3.1.6 key pair made on the Mac; private key in repo secret `SIGNING_SECRET` and git-ignored `cosign.key`; CI installs cosign v3.1.5 |
+| CI runners | GitHub-hosted `ubuntu-26.04` (x86_64) |
