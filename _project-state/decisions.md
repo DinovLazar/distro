@@ -1,0 +1,54 @@
+# decisions.md — distro (append-only)
+
+One decision per entry: context, choice, the alternative rejected, the honest downside. IDs are `D-<phase>-<n>`. Decisions made before the first build phase use the `0.00` namespace. To reverse a decision, change only the old entry's Status to `Superseded by D-<new>`, then append a new entry. History is never edited.
+
+**Who decides.** The user makes every significant choice: packages, apps, licence, name, desktop environment and anything that changes the project's direction. Claude may record **Proposed** entries with a recommendation, but builds only against **Accepted** ones.
+
+### D-0.00-1 · 2026-12-04 · Fedora is the base
+- **Status:** Accepted (user)
+- **Context:** The distro needs an upstream to build on.
+- **Decision:** Base the distro on Fedora.
+- **Alternatives considered:** Not discussed; the user chose Fedora directly.
+- **Consequences:** Fedora's release cycle (a new version about every six months, each supported for about thirteen months) sets the pace of rebases. Which Fedora flavour or variant to start from is still open.
+
+### D-0.00-2 · 2026-12-04 · x86_64 only
+- **Status:** Accepted (user)
+- **Context:** Supporting several CPU architectures multiplies build and test work.
+- **Decision:** Build and support x86_64 only. No ARM.
+- **Alternatives considered:** Also aarch64. Rejected by the user.
+- **Consequences:** No Apple Silicon Macs, Raspberry Pis or ARM laptops. The Mac cannot run the distro natively, which is why testing happens on the Ubuntu PC.
+
+### D-0.00-3 · 2026-12-04 · Develop on the Mac, test in a VM on the Ubuntu PC
+- **Status:** Accepted (user), revised the same day
+- **Context:** The first brief put development on the Ubuntu PC. The user then asked for everything to be created on the Mac.
+- **Decision:** The repo and all development live on the Mac at `~/Projects/distro`. The Ubuntu PC (user-OptiPlex-3000) only runs the distro in a VM.
+- **Alternatives considered:** Develop on the Ubuntu PC. Rejected by the user.
+- **Consequences:** The Mac is ARM, so building an x86_64 image on it may need a container, a remote build or the Ubuntu PC itself. How images get built and moved to the Ubuntu PC is an open question.
+
+### D-0.00-4 · 2026-12-04 · Open source, in a public repo; licence not chosen
+- **Status:** Accepted (user)
+- **Context:** The project is a portfolio piece.
+- **Decision:** Public repo at github.com/DinovLazar/distro. The project will be open source. No LICENSE file until the user picks one.
+- **Alternatives considered:** Private until launch. Not chosen.
+- **Consequences:** Until a licence is added, the code is visible but not legally reusable by others.
+
+### D-0.00-5 · 2026-12-04 · The user picks every preinstalled app and core component
+- **Status:** Accepted (user)
+- **Context:** The user wants full control over what ships.
+- **Decision:** Every preinstalled app, the package manager, the init system and the desktop environment are asked about when we reach them. Claude presents options with a recommendation and never picks on the user's behalf.
+- **Alternatives considered:** Start from a stock Fedora spin's app set. Not chosen.
+- **Consequences:** More questions along the way; each one is logged here once answered.
+
+### D-0.00-6 · 2026-12-04 · Memory and self-building are off by default
+- **Status:** Accepted (user)
+- **Context:** An agent that remembers things and can change the system itself is powerful but risky for people with little PC skill.
+- **Decision:** Both features exist but ship switched off. The user turns them on.
+- **Alternatives considered:** On by default. Not chosen.
+- **Consequences:** Onboarding needs a clear place to explain and enable them.
+
+### D-0.00-7 · 2026-12-04 · Project documents live in `_project-state/` plus root planning files
+- **Status:** Accepted (user asked for the docs; layout follows the user's other projects)
+- **Context:** The user's other projects keep a live snapshot, an append-only decisions log, a stack log, a file map and phase completion reports.
+- **Decision:** Same layout here: `_project-state/` holds current-state, decisions, stack and config, file map and completion reports; the repo root holds `roadmap.md`, `open-questions.md`, `facts.md` and `brand.md`. There is no `src/` folder yet, so `_project-state/` sits at the root.
+- **Alternatives considered:** `src/_project-state/` as in the web projects. Rejected because a distro repo has no natural `src/`.
+- **Consequences:** If the repo later grows a `src/`, these files stay where they are.

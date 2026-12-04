@@ -25,9 +25,23 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Test machine: Ubuntu PC, running the distro in a VM. Only the VM runs there.
 - Repo: github.com/DinovLazar/distro (public).
 
+## Project documents
+
+Read these before starting any step, and update them before calling a step finished:
+
+- `_project-state/current-state.md` — where things stand; its first line is the NEXT step
+- `_project-state/decisions.md` — append-only log of every decision
+- `_project-state/00_stack-and-config.md` — append-only stack and versions log
+- `_project-state/file-map.md` — every file, one line each
+- `_project-state/completions/` — one report per finished phase (copy the template)
+- `roadmap.md` — the order of work (draft until the user confirms it)
+- `open-questions.md` — everything still waiting for the user
+- `facts.md` and `brand.md` — the only sources for names, wording and branding
+
 ## Working rules
 
 - Go one step at a time.
 - Ask the user before every significant decision.
 - Never choose packages, apps, the licence, the name or the desktop environment on the user's behalf. Present options with a recommendation and let them pick.
-- Record each decision in this file once the user makes it.
+- Record each decision in `_project-state/decisions.md` once the user makes it, and update this file's list of decisions.
+- A phase is finished only when its completion report is filed and the state files match reality.
