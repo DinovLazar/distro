@@ -126,3 +126,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Chat-view option A: white window, dark user bubbles, plain agent replies, pill buttons, a soft composer field. The same look applies to the Super bar, widget, extended-view, app store and onboarding.
 - **Alternatives considered:** dark and rigid, dark glass.
 - **Consequences:** The dark theme is not designed yet. Wallpapers were postponed by the user. The rules are in `design/design-language.md`.
+
+### D-7.02-6 · 2026-12-04 · ASCII logo: three versions added
+- **Status:** Accepted (user)
+- **Context:** The user first said they would make the ASCII logo themselves, then asked Claude for three high-quality versions, liked the preview and asked for it to go in the repo.
+- **Decision:** `design/ascii/` holds wisp-blocks, wisp-braille and wisp-classic (`.txt` and `.fastfetch.txt`) and `wisp-ascii-preview.png`.
+- **Alternatives considered:** None. Which one fastfetch uses by default is still open and will be decided when fastfetch is set up.

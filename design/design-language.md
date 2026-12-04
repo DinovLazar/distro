@@ -24,12 +24,13 @@ The mark is the **Prompt**: a terminal chevron followed by a round cursor. It me
 | `logo/wisp-mark-1024.png`, `-on-dark-1024.png` | Transparent PNGs |
 | `logo/wisp-mark-512.png` … `-16.png` | Smaller sizes, for app icons and favicons |
 | `logo/wisp-lockup-light.png`, `-on-dark.png` | Mark and wordmark together (PNG only for now) |
+| `ascii/` | Three ASCII versions, plus a preview PNG |
 
 Rules:
 - The chevron uses `ink` (`#15171E`) on light backgrounds and `#F1F2F6` on dark ones. The cursor is always `accent` (`#4F6BFF`).
 - Keep clear space around the mark at least the size of the cursor dot.
 - Don't put the mark in a box, rotate it, recolour the cursor or add effects. Inside an app-icon grid it can sit on a plain tile, but the mark itself never includes one.
-- The ASCII version for fastfetch and neofetch will be made by the user (decision on 4 Dec). The round 2 ASCII drafts are not used.
+- ASCII versions are in `design/ascii/`: `wisp-blocks` (block characters, closest to the logo), `wisp-braille` (Braille dots, the smoothest) and `wisp-classic` (plain keyboard characters, works in any terminal). Each comes as plain `.txt` and as `.fastfetch.txt`, which marks the chevron as colour 1 and the cursor as colour 2. `wisp-ascii-preview.png` shows all three. The round 2 ASCII drafts are not used.
 - **(open)** The lockup's wordmark is still live text. An outlined SVG lockup is still to do.
 
 ## 4. Typography
@@ -100,4 +101,4 @@ Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal 
 
 - Round 1 options: https://claude.ai/artifact/L9qfJcTFemP97bTacXDgHt
 - Round 2 options: https://claude.ai/artifact/6ttwXGUEFdKhps6TSSEJyr
-- User's picks (4 Dec 2026): name Wisp, logo Prompt, ASCII skipped (the user will make their own), font pair A (Inter + JetBrains Mono), style A (soft + depth), wallpapers postponed, app style A (light and soft).
+- User's picks (4 Dec 2026): name Wisp, logo Prompt, ASCII skipped at first, then three ASCII versions drawn by Claude and approved by the user, font pair A (Inter + JetBrains Mono), style A (soft + depth), wallpapers postponed, app style A (light and soft).

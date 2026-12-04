@@ -27,13 +27,13 @@ Options listed here are starting points to research when the question comes up, 
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
 | Q25 | Is the AI agent also called Wisp, or does it get its own name? | Phase 2.02 | |
-| Q26 | ASCII logo for fastfetch/neofetch | Phase 7.02 | The user will make it themselves |
 
 ## Answered
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
 | Q11 | Name | Wisp | D-7.02-1 |
+| Q26 | ASCII logo for fastfetch/neofetch | Three versions in design/ascii/ | D-7.02-6 |
 | Q1 | Desktop environment | KDE Plasma | D-0.00-8 |
 | Q2 | Fedora release and variant | Fedora Kinoite 45 (image-based KDE) | D-0.00-10 |
 | Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |

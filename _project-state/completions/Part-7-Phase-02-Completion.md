@@ -10,7 +10,7 @@ After two rounds of visual options, the user picked the name Wisp, the Prompt lo
 ## 2. Definition of done
 - ✅ User picks the name: Wisp (D-7.02-1), in facts.md and CLAUDE.md.
 - ✅ Logo made: `design/logo/wisp-mark.svg` and `wisp-mark-on-dark.svg`, PNGs from 1024 px down to 16 px, and lockup PNGs.
-- ⚠️ ASCII logo: not made. The user will make it (Q26).
+- ✅ ASCII logo: three versions in `design/ascii/`, which the user approved (D-7.02-6).
 - ✅ Beyond this phase: fonts, colours, shape and app style are written down in `design/design-language.md` and `design/tokens/`.
 
 ## 3. Decisions made during this phase
@@ -20,7 +20,7 @@ The user made all the choices (D-7.02-1 to D-7.02-5). Claude filled in these det
 - The advice to darken blue for small text, for contrast.
 
 ## 4. Deviations
-Wallpapers were postponed by the user, which leaves Phase 7.03 open. The ASCII logo is left to the user. The lockup wordmark is a PNG of live text; an outlined SVG is still to do.
+Wallpapers were postponed by the user, which leaves Phase 7.03 open. The lockup wordmark is a PNG of live text; an outlined SVG is still to do.
 
 ## 5. Changed files
 New: design/README.md, design/design-language.md, design/logo/*, design/tokens/tokens.json, design/tokens/tokens.css, this report. Edited: brand.md, facts.md, CLAUDE.md, open-questions.md, _project-state/decisions.md, 00_stack-and-config.md, file-map.md, current-state.md.

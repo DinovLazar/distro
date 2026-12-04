@@ -30,6 +30,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/README.md — what is in the design folder
 - design/design-language.md — the Wisp design language: name, logo rules, type, colour, shape, app style, open items
 - design/logo/ — Prompt mark SVG masters (light, on-dark), PNGs at 1024–16 px, and mark-plus-wordmark lockup PNGs
+- design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables
 
