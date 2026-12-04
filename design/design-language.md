@@ -25,6 +25,7 @@ The mark is the **Prompt**: a terminal chevron followed by a round cursor. It me
 | `logo/wisp-mark-512.png` … `-16.png` | Smaller sizes, for app icons and favicons |
 | `logo/wisp-lockup-light.png`, `-on-dark.png` | Mark and wordmark together (PNG only for now) |
 | `logo/variants/` | Four variants as SVG and 1024 px PNG: `wisp-mark-mono-black` (one colour, for print and stamps), `wisp-mark-mono-white` (one colour, for photos and dark backgrounds), `wisp-mark-blue` (all accent blue), `wisp-app-icon` (the mark on a dark rounded tile, for launchers and app grids), plus `wisp-logo-variants-preview.png` |
+| `logo/animation/` | "Wink": a 3-second loop where the chevron closes to a dash and reopens. Files: `wisp-wink-light.gif`, `wisp-wink-dark.gif`, `wisp-wink-light.mp4`, `wisp-wink-dark.mp4`, `wisp-wink-transparent.webm` (512 px, 30 fps) and `wisp-wink.svg` (animated vector) |
 | `ascii/` | Three ASCII versions, plus a preview PNG |
 
 Rules:
