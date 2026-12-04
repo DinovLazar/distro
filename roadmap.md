@@ -1,6 +1,6 @@
 # roadmap.md — distro
 
-**Status: DRAFT.** A proposed order of work for the user to confirm, reorder or cut. Nothing here is decided until the user says so. The live NEXT step is the first line of `_project-state/current-state.md` and wins over this file. What each feature does is in `product-spec.md`.
+**Status: DRAFT.** A proposed order of work for the user to confirm, reorder or cut. Nothing here is decided until the user says so. The live NEXT step is the first line of `_project-state/current-state.md` and wins over this file. What each feature does is in `product-spec.md`. Parts 2 to 7 follow the user's six parts of the distro (Part 1 is the foundation they all sit on).
 
 Work is split into **Parts** (a big goal) and **Phases** (one step, small enough to finish, test and report on). Phase IDs look like `1.02`. Each finished phase gets a completion report in `_project-state/completions/`. Every phase that changes the system ends with a boot test in the VM on the Ubuntu PC.
 
@@ -21,59 +21,61 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 1.03 | Test VM | A VM on the Ubuntu PC that boots test images, and a way to get images from the Mac to it | Hypervisor choice, access to the Ubuntu PC |
 | 1.04 | First bootable image | The recipe in this repo, a GitHub Actions build of a plain Kinoite image and ISO, booting in the VM | Signing key added as a GitHub secret; init confirmation |
 
-## Part 2 — Search bar and agent basics
+## Part 2 — The built-in AI (spotlight, dots, widget)
 
 | # | Name | What it delivers |
 |---|---|---|
-| 2.01 | AI app architecture | What the AI app and its agent are built with, and which models and providers (the user decides) |
-| 2.02 | Super-key search bar | Opens apps and files; sends sentences to the AI app |
-| 2.03 | Clean chat | The simple chat view talking to the agent |
-| 2.04 | Agent actions and safety | The agent can act on the computer, with clear rules for what needs a yes |
-| 2.05 | Agent folder | The desktop folder with the agent's documentation and brain, there from first boot |
+| 2.01 | AI app architecture | What the AI parts and the agent are built with, and which models and providers (the user decides) |
+| 2.02 | Spotlight | Super opens it; apps and files open; a prompt plus Enter starts a chat |
+| 2.03 | Taskbar dots | The prompt animates into the taskbar's right corner as a dot; two rows of dots, coloured by progress |
+| 2.04 | Small widget | Opens on hover or click over the dots; active and recent chats; click opens chat-view |
+| 2.05 | Agent actions and safety | The agent can act on the computer, with clear rules for what needs a yes |
 
-## Part 3 — The full AI app
-
-| # | Name | What it delivers |
-|---|---|---|
-| 3.01 | Linked chats | Every chat, however started, saved and visible everywhere |
-| 3.02 | Taskbar icon | Yellow, green and gray dots for all chats |
-| 3.03 | Widget | Chat names and how long each has been working |
-| 3.04 | Full harness | The maximised harness, similar to Nous Research's Hermes Agent |
-| 3.05 | API keys, subscription and MCPs | Settings for providers and MCP servers |
-| 3.06 | Memory and crons (memory off by default) | Stored in the agent folder |
-| 3.07 | Self-building (off by default) | |
-| 3.08 | Skill recording | Screen-record a job, send it to the agent, keep the learned skill in the agent folder |
-
-## Part 4 — Onboarding
+## Part 3 — Chat-view
 
 | # | Name | What it delivers |
 |---|---|---|
-| 4.01 | Distro onboarding | Ubuntu-style first-run setup, including API key or subscription |
-| 4.02 | Agent onboarding chat | The agent introduces itself and asks about personality, the user and how they will use the OS; saves to the agent folder |
+| 3.01 | Clean chat | One chat, no side panels; add folder, file, image, voice message |
+| 3.02 | Linked chats | Every chat, however started, saved and visible everywhere |
+| 3.03 | Switch button | Top-left button to extended-view |
 
-## Part 5 — Preinstalled apps
-
-| # | Name | What it delivers |
-|---|---|---|
-| 5.01 | App list | The user chooses every preinstalled app, one by one |
-| 5.02 | Image with the apps | Built into the image and tested |
-
-## Part 6 — App store (standalone, all distros)
+## Part 4 — Extended-view (harness mode)
 
 | # | Name | What it delivers |
 |---|---|---|
-| 6.01 | App store design | Repo, tooling and the source of the app list (the user decides) |
-| 6.02 | App store | Open-source apps only; Download and Send to agent buttons |
-| 6.03 | Default store on the distro | Preinstalled and set as the default |
+| 4.01 | Side panels | The two panels that pop up on both sides |
+| 4.02 | Old chats and projects | |
+| 4.03 | Crons and plugins | |
+| 4.04 | Settings | API keys or subscription, MCPs, and more |
+| 4.05 | Memory (off by default) | |
+| 4.06 | Self-building (off by default) | |
+| 4.07 | Skill recording | Screen-record a job, send it to the agent, keep the learned skill in the agent folder |
 
-## Part 7 — Branding
+## Part 5 — The app store (standalone, all distros)
 
 | # | Name | What it delivers |
 |---|---|---|
-| 7.01 | Name and logo | The user picks the name; logo made |
-| 7.02 | Wallpapers and icon pack | |
-| 7.03 | Themes | Terminal, file manager and AI app themes |
-| 7.04 | Boot and installer branding | Boot splash, login screen, installer |
+| 5.01 | App store design | Repo, tooling and the source of the app list (the user decides) |
+| 5.02 | App store | Open-source apps only; Download and Send to agent buttons |
+| 5.03 | Default store on the distro | Preinstalled and set as the default |
+
+## Part 6 — File management
+
+| # | Name | What it delivers |
+|---|---|---|
+| 6.01 | Agent folder | There from first boot; the agent's documentation and brain |
+| 6.02 | Projects folder | There from first boot; every new agent project gets its own folder here unless the user opts out |
+
+## Part 7 — The distro look and onboarding
+
+| # | Name | What it delivers |
+|---|---|---|
+| 7.01 | App list | The user chooses every preinstalled app, one by one |
+| 7.02 | Name and logo | The user picks the name; logo made |
+| 7.03 | Wallpapers and icons | |
+| 7.04 | Look and themes | Terminal, file manager and AI app themes |
+| 7.05 | Boot and installer branding | Boot splash, login screen, installer |
+| 7.06 | Onboarding | Ubuntu-style distro setup (API key or subscription), then the agent's introduction chat in chat-view |
 
 ## Later
 

@@ -2,7 +2,7 @@ NEXT: Proposed, waiting for the user's yes: Phase 1.04 part 1, put the Universal
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-04 (image-based build from Fedora Kinoite chosen)
+Last updated: 2026-12-04 (product spec restructured into the six parts)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -20,15 +20,16 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Build system (making an ISO or image) | Chosen (Kinoite 45, Universal Blue template); not set up |
 | Test VM on the Ubuntu PC | Not started |
 | Desktop environment | KDE Plasma chosen; nothing built |
-| Super-key search bar (apps, files, sentences to the AI) | Not started |
-| AI app: clean chat, widget, taskbar dots, full harness | Not started |
-| Agent folder on the desktop | Not started |
+| 1. Built-in AI: spotlight, taskbar dots, widget | Not started |
+| 2. Chat-view | Not started |
+| 3. Extended-view (harness mode) | Not started |
+| 5. Agent folder and projects folder | Not started |
 | Skill recording | Not started |
 | Agent actions on the computer | Not started |
 | Memory and self-building (off by default) | Not started |
-| Branding (name, logo, wallpapers, icons, themes) | Not started |
+| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Not started |
 | Onboarding (distro setup, then agent chat) | Not started |
-| App store (standalone, all distros, Send to agent) | Not started |
+| 4. App store (standalone, all distros, Send to agent) | Not started |
 | File manager and browser changes | Not started |
 
 ## Machines

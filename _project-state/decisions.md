@@ -74,3 +74,10 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **What the agent can and cannot do (as explained to the user before the choice):** full control of files and the home folder, settings and KDE config, Flatpak apps, Distrobox containers (a full mutable Fedora inside), and /etc and /var. Adding system packages with rpm-ostree works but needs a reboot. /usr cannot be edited on the running system; those changes go into the image recipe.
 - **Alternatives considered:** B, classic Fedora KDE Plasma Desktop remixed with KIWI (dnf, no built-in rollback, ISO must be built on an x86_64 Fedora machine, reports of custom builds hanging at boot).
 - **Consequences:** One-step rollback of every update. Apps install mostly as Flatpaks, so "install X" for the agent and the app store mostly means Flatpak. Image builds need a signing key stored as a GitHub secret.
+
+### D-0.00-11 · 2026-12-04 · The distro is organised into six parts
+- **Status:** Accepted (user)
+- **Context:** The user restated the design as six separate parts, adding detail: prompts animate into the taskbar as dots in two rows, hover or click opens the widget, chat-view has a top-left button to extended-view (harness mode), and a projects folder holds every new agent project unless the user opts out.
+- **Decision:** `product-spec.md` and `roadmap.md` follow the six parts: (1) built-in AI with spotlight, dots and widget; (2) chat-view; (3) extended-view; (4) the app store; (5) file management with the agent and projects folders; (6) the distro look. Skill recording and onboarding stay in the spec as described earlier.
+- **Alternatives considered:** None.
+- **Consequences:** The roadmap is renumbered: Part 1 is the foundation, Parts 2 to 7 follow the six parts.

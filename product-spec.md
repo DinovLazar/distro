@@ -1,76 +1,61 @@
 # product-spec.md — distro
 
-What the distro does, as the user described it. This file records the user's design; it does not add to it. Anything not decided is marked **(open)** and listed in `open-questions.md`. Decisions are logged in `_project-state/decisions.md` (D-0.00-9).
+What the distro does, as the user described it. This file records the user's design; it does not add to it. Anything not decided is marked **(open)** and listed in `open-questions.md`. Decisions are logged in `_project-state/decisions.md` (D-0.00-9, D-0.00-11).
 
-Desktop: **KDE Plasma** (D-0.00-8).
+Desktop: **KDE Plasma** (D-0.00-8). Build: image-based from **Fedora Kinoite 45** (D-0.00-10).
 
-## 1. The search bar (Super key)
+**The distro has six separate parts** (the user's structure, 2026-12-04):
 
-Works like Apple Spotlight in **function**, not in look or design.
+1. The built-in AI: Super-key spotlight, taskbar dots and the small widget
+2. Chat-view
+3. Extended-view (harness mode)
+4. The app store
+5. File management: the agent folder and the projects folder
+6. The distro look: wallpapers, icons, chosen apps, themes
 
+The user expects to add and change a lot during testing.
+
+---
+
+## Part 1 — The built-in AI (Super key, dots, widget)
+
+### The spotlight
+- Pressing **Super** opens a **spotlight**, like Apple Spotlight in **function**, not in look or design.
 - Type an **app name**: it opens the app, if it is installed.
 - Type a **file name**: it opens the file.
-- Type a **sentence**: it is sent to the AI app as a chat.
+- Type a **prompt** and press **Enter**: the prompt goes, **with an animation**, into the **taskbar at the right corner** as a **dot**, next to the other dots.
 
-Open: how the bar tells an app or file name apart from a sentence, and what it does when an app is not installed.
+### The dots
+- One dot per **active chat**, however many there are.
+- The dots sit in **two rows**.
+- Dot colours: **yellow, green and gray** show the progress of the chats. (Open: what each colour means.)
 
-## 2. The AI app
+### The small widget
+- **Hovering over** or **clicking** the dots opens a **small widget on top of them**.
+- It lists **all the active and very recent chats**, with **chat names** and **how long each has been working**.
+- **Clicking a chat** opens it in **chat-view** (Part 2).
 
-One AI app with three ways to see it. **All chats are linked**: however a chat is started, every chat can be found in the full harness.
+Open: how the spotlight tells an app or file name from a prompt, and what it does when an app is not installed.
 
-### 2a. Taskbar icon
-Shows the progress of **all chats** as **yellow, green and gray dots**. (Open: what each colour means.)
+## Part 2 — Chat-view
 
-### 2b. Small widget
-Shows **chat names** and **how long each has been working**.
+- A **single, clean chat**. **No options outside the chat**, only inside it.
+- Inside the chat you can still **add a folder, add a file, add an image, send a voice message**, and so on.
+- **No side panels** on the left or right.
+- A **small button in the top-left corner** switches to **extended-view** ("harness mode"); the **two side panels pop up**.
 
-### 2c. Full harness (maximised)
-An extended, fully functional harness, **similar to Nous Research's Hermes Agent**. (Open: which of its features matter most.)
+## Part 3 — Extended-view (harness mode)
 
-### 2d. Clean chat
-A simpler chat view. Both the clean chat and the full harness exist and share the same chats.
+- **Everything you need from a harness, and more**: **crons, projects, plugins, old chats, settings**, and more **(open: full list)**.
+- Similar to **Nous Research's Hermes Agent**. (Open: which of its features matter most.)
+- **All chats are linked**: however a chat is started, it can be found in extended-view.
+- Settings include API keys or a subscription, and MCPs (from the original concept).
+- Memory and self-building exist but are **off by default** (D-0.00-6).
 
-Settings that already belong to the AI app from the original concept: API keys or a subscription, MCPs. Memory and self-building exist but are **off by default** (D-0.00-6).
+## Part 4 — The app store
 
-## 3. Skill recording
-
-The user can **record a skill or job**: the system **screen-records** the user working on the PC, then sends the recording to the agent to **learn** from. Learned skills are **kept in a folder** (the agent folder, section 4).
-
-Open: what "learn" produces (for example a written skill file), where recordings are stored, and how privacy is handled.
-
-## 4. The agent folder
-
-The desktop has a folder, **present from the first boot**, holding the **full documentation and "brain"** of the agent. It keeps:
-
-- the agent's personality and what it knows about the user (from onboarding)
-- how the user plans to use the OS
-- memory
-- crons (scheduled jobs)
-- CLAUDE.md
-- instructions
-- skills (including recorded ones)
-- MCPs
-
-"and more" — the full list is **(open)**.
-
-## 5. First-run onboarding
-
-Runs the first time the distro is opened after install.
-
-1. **General distro onboarding**, similar to Ubuntu's. This is where the user adds their **API key or subscription**.
-2. **A chat with the agent** opens (the clean chat, section 2d). The agent introduces itself and asks the user, in the chat, to pick and answer a few things, such as:
-   - the AI's personality
-   - information about the user
-   - how they plan to use the OS
-   - and more **(open)**
-
-   Everything from this chat is saved in the agent folder.
-Two parts for now. The user expects to add and change onboarding steps during testing.
-
-## 6. App store
-
-A **separate, standalone app** that **works on all distros**, and is **preinstalled as the default app store** on this distro.
-
+- Made **specifically for use with the agent**.
+- A **separate, standalone app** that **works on all distros**, and is **preinstalled as the default app store** on this distro.
 - Lists **open-source apps only**.
 - Each app has two buttons:
   - a standard **Download** button
@@ -78,9 +63,51 @@ A **separate, standalone app** that **works on all distros**, and is **preinstal
 
 Open: whether it lives in its own repo, what it is built with, and where its app list comes from.
 
-## Still from the original concept
+## Part 5 — File management
 
-- Themes
-- File manager changes
-- Browser changes
-- Full custom branding: name, logo, wallpapers, icon pack, terminal and file manager themes, AI app themes
+From the **first boot**, there are two folders:
+
+### The agent folder
+The **full documentation and "brain"** of the agent. It keeps:
+- the agent's personality and what it knows about the user (from onboarding)
+- how the user plans to use the OS
+- memory
+- crons
+- CLAUDE.md
+- instructions
+- skills (including recorded skills, see below)
+- MCPs
+- "and more" **(open: full list)**
+
+### The projects folder
+- **Empty** at first.
+- **Whenever the user starts a new project with the agent**, the project's **documentation and code live in a new folder inside the projects folder**, even if the user does not ask for it.
+- The user **can choose not to** have a project there.
+
+Open: where both folders are (the desktop, the home folder, or both), and how opting out of the projects folder works.
+
+## Part 6 — The distro look
+
+The distro edited to be how the user likes it:
+- new **wallpapers**
+- **icons**
+- **specifically chosen apps** (the user picks every preinstalled app, D-0.00-5)
+- a **specific look** and **themes**
+- "and more"
+
+Also from earlier: full custom branding (name, logo, icon pack, terminal and file manager themes, AI app themes), and later changes to the file manager and browser. Details in `brand.md`.
+
+---
+
+## Also in the design (described earlier)
+
+### Skill recording
+The user can **record a skill or job**: the system **screen-records** the user working, then sends the recording to the agent to **learn** from. Learned skills are **kept in the agent folder**.
+
+Open: what "learn" produces, where recordings are stored, and how privacy is handled.
+
+### First-run onboarding
+Runs the first time the distro is opened after install. Two parts for now; more may be added during testing.
+
+1. **General distro onboarding**, similar to Ubuntu's. The user adds their **API key or subscription** here.
+2. **A chat with the agent** opens in **chat-view**. The agent introduces itself and asks the user, in the chat, to pick and answer a few things, such as the AI's personality, information about the user, how they plan to use the OS, and more **(open)**. Everything is saved in the agent folder.

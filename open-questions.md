@@ -12,19 +12,21 @@ Options listed here are starting points to research when the question comes up, 
 | Q6 | Which hypervisor on the Ubuntu PC? | Phase 1.03 | |
 | Q7 | What is the AI app (bar, chat, widget, harness) built with? | Phase 2.01 | Language and UI toolkit |
 | Q8 | Which AI models and providers? | Phase 2.02 | Cloud, local, or both; bring-your-own-key |
-| Q9 | What can the agent do without asking? | Phase 2.04 | |
-| Q10 | Every preinstalled app | Part 5 | Asked one by one |
-| Q11 | Name | Part 7 | |
+| Q9 | What can the agent do without asking? | Phase 2.05 | |
+| Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
+| Q11 | Name | Phase 7.02 | |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Logo, colours, fonts, wallpapers, icons, themes | Part 7 | |
-| Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 3.02 | |
-| Q16 | Which Hermes Agent features should the full harness have? | Phase 3.04 | |
-| Q17 | How does the search bar tell an app or file name from a sentence? What happens when an app is not installed? | Phase 2.02 | |
-| Q18 | Which subscriptions can be added in onboarding (besides API keys)? | Phase 4.01 | |
-| Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 3.08 | |
-| Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 2.05 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
-| Q21 | What else does the agent ask in the onboarding chat? | Phase 4.02 | |
-| Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 6.01 | |
+| Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 2.03 | |
+| Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
+| Q17 | How does the spotlight tell an app or file name from a prompt? What happens when an app is not installed? | Phase 2.02 | |
+| Q18 | Which subscriptions can be added in onboarding (besides API keys)? | Phase 7.06 | |
+| Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
+| Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
+| Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | |
+| Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
+| Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
+| Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
 
 ## Answered
 
