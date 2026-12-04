@@ -6,7 +6,7 @@
 
 | Fact | Value |
 |---|---|
-| Name | `[PLACEHOLDER: name, not chosen yet]` |
+| Name | Wisp (wordmark: `wisp`). Chosen 2026-12-04, D-7.02-1 |
 | Tagline | `[PLACEHOLDER: tagline]` |
 | Licence | `[PLACEHOLDER: open source, licence not chosen yet]` |
 | Repo | github.com/DinovLazar/distro |

@@ -51,3 +51,10 @@ The only home for the stack: base system, build tooling, components and their ex
 | Disk builder | `quay.io/centos-bootc/bootc-image-builder:latest` via osbuild/bootc-image-builder-action |
 | Signing | cosign v3.1.6 key pair made on the Mac; private key in repo secret `SIGNING_SECRET` and git-ignored `cosign.key`; CI installs cosign v3.1.5 |
 | CI runners | GitHub-hosted `ubuntu-26.04` (x86_64) |
+
+## 2026-12-04 — Brand fonts chosen
+
+| Layer | Choice | Decision |
+|---|---|---|
+| UI font | Inter (SIL OFL 1.1); not in the image yet | D-7.02-3 |
+| Code and terminal font | JetBrains Mono (SIL OFL 1.1); not in the image yet | D-7.02-3 |
