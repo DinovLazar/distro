@@ -26,13 +26,14 @@ Options listed here are starting points to research when the question comes up, 
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
-| Q25 | Is the AI agent also called Wisp, or does it get its own name? | Phase 2.02 | |
+| Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
 
 ## Answered
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
 | Q11 | Name | Wisp | D-7.02-1 |
+| Q25 | Is the AI agent also called Wisp, or does it get its own name? | Its own name: Will, the Wisp fox | D-7.02-8 |
 | Q26 | ASCII logo for fastfetch/neofetch | Three versions in design/ascii/ | D-7.02-6 |
 | Q1 | Desktop environment | GNOME (KDE Plasma first, dropped after testing) | D-1.01-2 |
 | Q6 | Hypervisor on the Ubuntu PC | VirtualBox | — |

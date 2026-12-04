@@ -2,7 +2,7 @@ NEXT: Boot the new GNOME (Silverblue 45) image in the VirtualBox VM on the Ubunt
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-04 (first image, ISO and VM disk built)
+Last updated: 2026-12-04 (Will, the Wisp fox and agent, added)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -27,7 +27,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Skill recording | Not started |
 | Agent actions on the computer | Not started |
 | Memory and self-building (off by default) | Not started |
-| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). Wallpapers postponed. Nothing in the image yet |
+| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; the character Will (fox, and the AI agent's name) drawn and animated in `design/character/`; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). Wallpapers postponed. Nothing in the image yet |
 | Onboarding (distro setup, then agent chat) | Not started |
 | 4. App store (standalone, all distros, Send to agent) | Not started |
 | File manager and browser changes | Not started |
