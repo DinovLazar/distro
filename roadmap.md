@@ -26,7 +26,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | # | Name | What it delivers |
 |---|---|---|
 | 2.01 | AI app architecture | Done 2026-12-04: providers, Hermes Agent engine, Tauri chat app, GNOME Shell extension, autonomy levels (D-2.01-1 to 4) |
-| 2.02 | Spotlight | Starts with a prototype of a separate app driving Hermes Agent. Super opens it; apps and files open; a prompt plus Enter starts a chat |
+| 2.02 | Spotlight | Built 2026-12-05 (D-2.02-1, D-2.02-2), waiting for the VM test: Super tap opens it, double tap the overview; apps and files open; a prompt plus Enter starts a chat in Hermes Agent |
 | 2.03 | Taskbar dots | The prompt animates into the taskbar's right corner as a dot; two rows of dots, coloured by progress |
 | 2.04 | Small widget | Opens on hover or click over the dots; active and recent chats; click opens chat-view |
 | 2.05 | Agent actions and safety | The agent can act on the computer, with clear rules for what needs a yes |

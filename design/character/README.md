@@ -59,6 +59,7 @@ Every loop is 6 seconds at 30 fps and joins up seamlessly.
 | `v2/will-avatar.png` | Round avatar, 1024 px, for the agent's picture |
 | `v2/animation/will-*.webm` | The three loops as transparent VP9 video, 1200 px wide (the main format for the app) |
 | `v2/animation/will-*-preview.gif` | Small previews on a night-blue background, for docs and chat |
+| `icon/` | Small Will icon (2026-12-05, asked for by the user for the spotlight's "Ask Will" row): a front-facing low-poly head in Wisp blues, `will-icon.svg` plus PNGs at 16–256 px. Use it for Will in lists, rows and buttons at 16–48 px |
 | `v1/` | The first drawing (sitting, sleeping, avatar, flat silhouette light and dark). The silhouettes are still the small-size version |
 | `src/will.html`, `src/render.js` | The v2 generator: one HTML page that draws Will on a canvas, and a Playwright script that renders stills or frames |
 | `src/fox-v1.html` | The v1 generator (same renderer; v1 used port 8766 and `fox.html?pose=sit|sleep|avatar|mark`) |

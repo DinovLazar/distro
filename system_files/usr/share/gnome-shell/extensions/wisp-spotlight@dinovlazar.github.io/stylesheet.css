@@ -1,0 +1,127 @@
+/* Wisp spotlight. Values from design/tokens (light theme, "soft + depth").
+   St supports one box-shadow, so the raised shadow uses its larger layer. */
+
+.wisp-spotlight-backdrop {
+  background-color: rgba(17, 18, 20, 0.08);
+}
+
+.wisp-spotlight {
+  background-color: #FFFFFF;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
+  padding: 8px;
+  font-family: "Inter", "Cantarell", sans-serif;
+  color: #111214;
+}
+
+.wisp-input-row {
+  spacing: 12px;
+  padding: 6px 10px;
+}
+
+.wisp-mark {
+  icon-size: 28px;
+}
+
+.wisp-entry {
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  font-size: 20px;
+  color: #111214;
+  caret-color: #4F6BFF;
+  selection-background-color: rgba(79, 107, 255, 0.25);
+  padding: 6px 0;
+}
+
+.wisp-entry:focus {
+  border: none;
+  box-shadow: none;
+}
+
+.wisp-entry StLabel.hint-text {
+  color: #5C5E66;
+}
+
+.wisp-results {
+  border-top: 1px solid #E4E3DE;
+  margin-top: 6px;
+  padding-top: 6px;
+  spacing: 2px;
+}
+
+.wisp-row {
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #111214;
+}
+
+.wisp-row:selected {
+  background-color: #F2F1ED;
+}
+
+.wisp-row-box {
+  spacing: 12px;
+}
+
+.wisp-row-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.wisp-row-title {
+  font-size: 15px;
+}
+
+.wisp-row-subtitle {
+  font-size: 12px;
+  color: #5C5E66;
+}
+
+.wisp-row-hint {
+  font-size: 12px;
+  color: #5C5E66;
+}
+
+.wisp-row-will .wisp-row-subtitle {
+  color: #3D55E6;
+}
+
+.wisp-will-icon {
+  icon-size: 24px;
+}
+
+.wisp-footer {
+  font-size: 12px;
+  color: #5C5E66;
+  padding: 8px 10px 2px;
+}
+
+.wisp-flying-prompt {
+  background-color: #4F6BFF;
+  color: #FFFFFF;
+  border-radius: 16px;
+  font-size: 18px;
+  padding: 0 12px;
+  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
+}
+
+/* Stand-in for the taskbar dots (Phase 2.03 decides colours and layout). */
+.wisp-sparks {
+  spacing: 4px;
+  padding: 0 6px;
+}
+
+.wisp-spark {
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background-color: #4F6BFF;
+}
+
+/* Gray autofill on top of the entry. Font and padding must match .wisp-entry. */
+.wisp-ghost {
+  font-size: 20px;
+  padding: 6px 0;
+  color: #9A9CA3; /* not transparent: Clutter multiplies every span by this alpha */
+}

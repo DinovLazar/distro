@@ -21,6 +21,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Name: Wisp (wordmark lowercase `wisp`). Logo: the Prompt mark. Fonts: Inter + JetBrains Mono. Style: soft + depth, light. Rules in `design/design-language.md`.
 - Character: Will, a low-poly fox made of light, is the AI agent (D-7.02-7, D-7.02-8). Rules in `design/character/README.md`.
 - AI (Phase 2.01): providers by API key (Claude, OpenAI, Gemini, OpenRouter), Sign in with ChatGPT, local models, and Claude Pro/Max only through the official Claude Code program, never a Wisp-made Claude login (D-2.01-1). Engine built on Hermes Agent, every screen Wisp's own (D-2.01-2). Chat app in Tauri; spotlight, dots, widget and allow/deny popups in a GNOME Shell extension (D-2.01-3). Autonomy: Careful / Balanced (default) / Free (D-2.01-4).
+- Spotlight (Phase 2.02): one tap of Super opens it, a double tap opens GNOME's overview, Super+A the apps view (D-2.02-1). Apple-style results: gray autofill, suggestions below, Tab or mouse to pick, "Ask Will" always the last row (D-2.02-2). Code in `system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/`.
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Build: image-based (bootc) from Fedora Silverblue 45, using the Universal Blue template, built on GitHub Actions. Apps mostly as Flatpaks.
 - Init system and every preinstalled app: ask the user when we get there.
