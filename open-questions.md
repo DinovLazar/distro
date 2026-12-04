@@ -14,9 +14,8 @@ Options listed here are starting points to research when the question comes up, 
 | Q8 | Which AI models and providers? | Phase 2.02 | Cloud, local, or both; bring-your-own-key |
 | Q9 | What can the agent do without asking? | Phase 2.05 | |
 | Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
-| Q11 | Name | Phase 7.02 | |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
-| Q13 | Logo, colours, fonts, wallpapers, icons, themes | Part 7 | |
+| Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user |
 | Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 2.03 | |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
 | Q17 | How does the spotlight tell an app or file name from a prompt? What happens when an app is not installed? | Phase 2.02 | |
@@ -27,11 +26,14 @@ Options listed here are starting points to research when the question comes up, 
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
+| Q25 | Is the AI agent also called Wisp, or does it get its own name? | Phase 2.02 | |
+| Q26 | ASCII logo for fastfetch/neofetch | Phase 7.02 | The user will make it themselves |
 
 ## Answered
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
+| Q11 | Name | Wisp | D-7.02-1 |
 | Q1 | Desktop environment | KDE Plasma | D-0.00-8 |
 | Q2 | Fedora release and variant | Fedora Kinoite 45 (image-based KDE) | D-0.00-10 |
 | Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |

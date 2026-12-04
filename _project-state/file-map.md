@@ -26,6 +26,13 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - .gitignore — keeps cosign.key and build output out of git
 - LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
 
+## design/ (brand, Phase 7.02)
+- design/README.md — what is in the design folder
+- design/design-language.md — the Wisp design language: name, logo rules, type, colour, shape, app style, open items
+- design/logo/ — Prompt mark SVG masters (light, on-dark), PNGs at 1024–16 px, and mark-plus-wordmark lockup PNGs
+- design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
+- design/tokens/tokens.css — the same tokens as CSS variables
+
 ## _project-state/
 - current-state.md — the live snapshot; its first line is the NEXT step
 - decisions.md — append-only decisions log
@@ -33,3 +40,4 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - file-map.md — this file
 - completions/ — one completion report per finished phase
 - completions/Completion-Report-Template.md — the template to copy
+- completions/Part-7-Phase-02-Completion.md — name and logo (Wisp, Prompt mark), plus fonts, style and app style

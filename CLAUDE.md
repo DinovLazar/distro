@@ -18,7 +18,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Base: Fedora.
 - Architecture: x86_64 only. No ARM.
 - Desktop environment: KDE Plasma.
-- Name: NOT decided.
+- Name: Wisp (wordmark lowercase `wisp`). Logo: the Prompt mark. Fonts: Inter + JetBrains Mono. Style: soft + depth, light. Rules in `design/design-language.md`.
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Build: image-based (bootc) from Fedora Kinoite 45, using the Universal Blue template, built on GitHub Actions. Apps mostly as Flatpaks.
 - Init system and every preinstalled app: ask the user when we get there.

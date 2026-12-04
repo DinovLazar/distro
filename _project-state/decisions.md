@@ -95,3 +95,34 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** `build-disk.yml` runs on ubuntu-24.04. The image build itself stays on ubuntu-26.04, where it works.
 - **Alternatives considered:** AppArmor overrides on 26.04. Rejected: reports conflict on whether they work.
 - **Consequences:** Move back to the newer runner once the upstream problem is fixed.
+
+### D-7.02-1 · 2026-12-04 · The distro is named Wisp
+- **Status:** Accepted (user)
+- **Context:** Claude showed two rounds of name options as wordmarks. Round 2 had a quick web check of each name.
+- **Decision:** Wisp. The wordmark is lowercase `wisp`; in sentences it is written "Wisp".
+- **Alternatives considered:** Ember, Noma, Tarn, Mirra, Vela. Lumo, Juno and Kite were dropped in round 2 because they clashed with existing products (Proton's Lumo, Juniper's Junos, KITE GNU/Linux).
+- **Consequences:** facts.md, brand.md and CLAUDE.md use the name. No trademark search has been done. Whether the agent shares the name is open (Q25).
+
+### D-7.02-2 · 2026-12-04 · Logo: the Prompt mark
+- **Status:** Accepted (user)
+- **Context:** The user asked for free-form logos with no box, like big open-source repo logos. Claude showed six marks.
+- **Decision:** The Prompt mark: a rounded chevron in ink with a round blue (`#4F6BFF`) cursor. Files are in `design/logo/`.
+- **Alternatives considered:** Orbit, Trail, Wisp (flame), Buddy, Sail.
+- **Consequences:** The user will make the ASCII version for fastfetch/neofetch themselves (Q26). The round 2 ASCII drafts are not used.
+
+### D-7.02-3 · 2026-12-04 · Fonts: Inter and JetBrains Mono
+- **Status:** Accepted (user)
+- **Decision:** Pair A: Inter for the interface, JetBrains Mono for code and the terminal. Both are SIL OFL 1.1.
+- **Alternatives considered:** Geist + Geist Mono, Manrope + IBM Plex Mono, Space Grotesk + Space Mono.
+- **Consequences:** Both fonts will need to be added to the image when theming starts (not done yet).
+
+### D-7.02-4 · 2026-12-04 · Style: soft and with depth
+- **Status:** Accepted (user)
+- **Decision:** Option A: rounded corners (20 px windows, 18 px cards, 16 px fields, pill buttons) and soft layered shadows, with no borders on raised surfaces.
+- **Alternatives considered:** soft + flat, rigid + depth, rigid + flat.
+
+### D-7.02-5 · 2026-12-04 · App style: light and soft
+- **Status:** Accepted (user)
+- **Decision:** Chat-view option A: white window, dark user bubbles, plain agent replies, pill buttons, a soft composer field. The same look applies to the Super bar, widget, extended-view, app store and onboarding.
+- **Alternatives considered:** dark and rigid, dark glass.
+- **Consequences:** The dark theme is not designed yet. Wallpapers were postponed by the user. The rules are in `design/design-language.md`.

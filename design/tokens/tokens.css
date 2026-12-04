@@ -1,0 +1,29 @@
+/* Wisp design tokens v0.1 (2026-12-04). Light theme only. Generated from tokens.json; keep the two in step. */
+:root {
+  --wisp-ink: #15171E;
+  --wisp-text: #111214;
+  --wisp-text-secondary: #5C5E66;
+  --wisp-surface: #FFFFFF;
+  --wisp-surface-sunken: #F2F1ED;
+  --wisp-canvas: #FAFAF8;
+  --wisp-border: #E4E3DE;
+  --wisp-accent: #4F6BFF;
+  --wisp-accent-on-dark: #7D90FF;
+  --wisp-on-accent: #FFFFFF;
+  --wisp-primary-button: #111214;
+  --wisp-dot-green: #3CCB7F;
+  --wisp-dot-yellow: #F5B83D;
+  --wisp-dot-gray: #B9BAC0;
+
+  --wisp-font-ui: "Inter", system-ui, sans-serif;
+  --wisp-font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --wisp-radius-window: 20px;
+  --wisp-radius-card: 18px;
+  --wisp-radius-field: 16px;
+  --wisp-radius-control: 10px;
+  --wisp-radius-pill: 999px;
+
+  --wisp-shadow-raised: 0 1px 2px rgba(17,18,20,.06), 0 12px 32px rgba(17,18,20,.10);
+  --wisp-shadow-window: 0 24px 60px rgba(17,18,20,.22);
+}

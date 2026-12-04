@@ -1,0 +1,103 @@
+# Wisp design language
+
+Version 0.1, 4 December 2026. The user chose this direction in two rounds of visual options. Anything marked **(open)** has not been decided yet and is also listed in `open-questions.md`.
+
+## 1. In one sentence
+
+Wisp should look **light, soft and friendly**: rounded shapes that float above the desktop on gentle shadows, a calm neutral palette, and one blue accent taken from the logo's cursor. It should feel easy for a beginner and still look polished to an AI builder.
+
+## 2. Name
+
+- **Wisp**: a small floating light that helps you find the way. It ties in with the glowing chat dots in the taskbar.
+- The wordmark is set in lowercase: `wisp`. In ordinary sentences, write it as "Wisp".
+- **(open)** Is the AI agent also called Wisp, or does it get its own name?
+- A web search on 4 Dec 2026 found no current OS or AI product using the name. The only earlier use was WISP-Dist, a router firmware from the early 2000s. No trademark search has been done.
+
+## 3. Logo
+
+The mark is the **Prompt**: a terminal chevron followed by a round cursor. It means "just type", which is how you use the Super bar. It is free-form, with no box or tile behind it.
+
+| File | Use |
+|---|---|
+| `logo/wisp-mark.svg` | Master vector, for light backgrounds |
+| `logo/wisp-mark-on-dark.svg` | Master vector, for dark backgrounds |
+| `logo/wisp-mark-1024.png`, `-on-dark-1024.png` | Transparent PNGs |
+| `logo/wisp-mark-512.png` … `-16.png` | Smaller sizes, for app icons and favicons |
+| `logo/wisp-lockup-light.png`, `-on-dark.png` | Mark and wordmark together (PNG only for now) |
+
+Rules:
+- The chevron uses `ink` (`#15171E`) on light backgrounds and `#F1F2F6` on dark ones. The cursor is always `accent` (`#4F6BFF`).
+- Keep clear space around the mark at least the size of the cursor dot.
+- Don't put the mark in a box, rotate it, recolour the cursor or add effects. Inside an app-icon grid it can sit on a plain tile, but the mark itself never includes one.
+- The ASCII version for fastfetch and neofetch will be made by the user (decision on 4 Dec). The round 2 ASCII drafts are not used.
+- **(open)** The lockup's wordmark is still live text. An outlined SVG lockup is still to do.
+
+## 4. Typography
+
+UI font: **Inter**. Code and terminal font: **JetBrains Mono**. Both use the SIL Open Font License 1.1, so they can ship inside the image.
+
+| Role | Size / weight | Example |
+|---|---|---|
+| Display | 34 px, 700, tracking −0.025em | "Good evening, Lazar." |
+| Title | 18 px, 600 | Chat titles, card titles |
+| Body | 15 px, 400, line height 1.55 | Chat text |
+| Small | 13 px, 400 | Secondary lines, button labels |
+| Caption | 12 px, uppercase, tracking +0.04em | Labels, timestamps |
+| Code | JetBrains Mono 13–14 px | Terminal, code blocks, commands |
+
+## 5. Colour (light theme)
+
+| Token | Hex | Use |
+|---|---|---|
+| `ink` | `#15171E` | Logo, strongest text |
+| `text` | `#111214` | Body text, primary buttons |
+| `text-secondary` | `#5C5E66` | Secondary text, icons |
+| `surface` | `#FFFFFF` | Windows, cards, the Super bar |
+| `surface-sunken` | `#F2F1ED` | Composer field, secondary buttons |
+| `canvas` | `#FAFAF8` | App backgrounds |
+| `border` | `#E4E3DE` | Hairlines and dividers |
+| `accent` | `#4F6BFF` | The logo cursor, focus rings, highlights |
+| `dot-green` / `dot-yellow` / `dot-gray` | `#3CCB7F` / `#F5B83D` / `#B9BAC0` | Taskbar chat dots |
+
+- Primary buttons are near-black (`text`) with white text. Blue is kept for the brand and for focus, so it stays special.
+- `accent` is about 4.4:1 against white, just under the 4.5:1 that small text needs. Use it for icons, rings and large text. For small blue text, darken it (for example to `#3D55E6`).
+- **(open)** What each dot colour means (Q15). The round 2 boards used green = done, yellow = working and gray = idle only as an example.
+- **(open)** Dark theme. Only the light, soft look has been chosen so far.
+
+## 6. Shape and depth: "soft + depth"
+
+| Element | Radius |
+|---|---|
+| Windows, chat-view | 20 px |
+| Cards, widgets | 18 px |
+| Text fields, the Super bar, the composer | 16 px |
+| Small controls (icon buttons) | 10 px |
+| Buttons, chips | Pill (fully round) |
+
+- **Raised** shadow (cards, the Super bar): `0 1px 2px rgba(17,18,20,.06), 0 12px 32px rgba(17,18,20,.10)`.
+- **Window** shadow: `0 24px 60px rgba(17,18,20,.22)`.
+- No borders on raised surfaces; the shadow separates them. Hairline borders (`border`) only divide areas inside one surface.
+- Spacing steps: 4, 8, 12, 16, 20, 24, 32, 48 px.
+
+## 7. App style: "light and soft"
+
+This is chat-view, option A from round 2:
+- A white window with 20 px corners and the window shadow. A 52 px header holds the harness button top-left, a soft 32 px square with 10 px corners, and the chat title in the centre.
+- The user's messages are dark bubbles (`text` background, white text) with corners of 18 / 18 / 6 / 18 px. The agent's replies are plain text with no bubble.
+- Action buttons are pills: the primary one is dark, the secondary one is `surface-sunken`.
+- The composer is a `surface-sunken` field with 16 px corners, an attach "+" on the left and a microphone on the right.
+- The same look carries over to the Super bar, the dots widget, extended-view, the app store and onboarding.
+
+## 8. Wallpapers
+
+**Postponed** by the user on 4 Dec. The round 2 drafts (Orbit night, Ember dusk, Sail dawn, Buddy mint, Signal grid, Paper hills) are not part of the brand. None of them uses the chosen mark.
+
+## 9. Not decided yet
+
+Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, onboarding visuals, an outlined wordmark, and whether the agent shares the name.
+
+## 10. Where this came from
+
+- Round 1 options: https://claude.ai/artifact/L9qfJcTFemP97bTacXDgHt
+- Round 2 options: https://claude.ai/artifact/6ttwXGUEFdKhps6TSSEJyr
+- User's picks (4 Dec 2026): name Wisp, logo Prompt, ASCII skipped (the user will make their own), font pair A (Inter + JetBrains Mono), style A (soft + depth), wallpapers postponed, app style A (light and soft).
