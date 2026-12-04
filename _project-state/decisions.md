@@ -162,3 +162,35 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** None shown; this is the first version.
 - **Consequences:** Still open: which subscriptions are allowed (Q18), the rest of the questions (Q21), the agent folder location, Will's final art and the dark theme. Changes under `design/` trigger an image build.
 
+### D-2.01-1 · 2026-12-04 · AI providers and how people connect them
+- **Status:** Accepted (user)
+- **Context:** Phase 2.01. Claude checked each provider's rules on 2026-12-04. OpenAI's "Sign in with ChatGPT" is open to all open-source apps (developers.openai.com/siwc). Anthropic does not allow third-party apps to offer a Claude.ai login or use Pro/Max tokens; the only allowed route is the user signing in to the official, unmodified Claude Code program (code.claude.com/docs/en/legal-and-compliance). Google does not allow Gemini consumer plans in outside tools; API key only.
+- **Decision:** Will supports API keys for Anthropic (Claude), OpenAI, Google Gemini and OpenRouter; **Sign in with ChatGPT** (Plus/Pro); local models (Ollama and other OpenAI-compatible local servers); and **Claude Pro/Max through the official Claude Code program**, which the user installs and signs in to through Anthropic's own screen, with Wisp running it underneath.
+- **Alternatives considered:** The same without Claude Code (Claude's recommendation); API keys only; Claude only.
+- **Consequences:** Answers Q8 and Q18. Wisp must never show its own Claude login or store Claude.ai tokens. Preinstalling Claude Code in the image needs Anthropic's commercial terms, so for now the user installs it (Will can offer to). Onboarding screen 06 must show only allowed sign-ins (ChatGPT; Claude through Claude Code). Gemini sign-in is not possible. These rules change often: recheck them before building onboarding.
+
+### D-2.01-2 · 2026-12-04 · Will's engine is built on Hermes Agent
+- **Status:** Accepted (user)
+- **Context:** The engine is the background service that runs Will: talks to the AI, runs tools, keeps chats, crons and skills. The bar, dots, widget and chat app are windows onto it, which is how all chats stay linked. Extended-view is modelled on Nous Research's Hermes Agent (MIT licence, Python), which already has crons, skills, memory, MCP, many providers, ChatGPT sign-in, local models and a Claude Code plugin.
+- **Decision:** Build Will's engine on **Hermes Agent**. Every screen people see is Wisp's own; Hermes's terminal and desktop apps do not ship. Features are turned off or changed through Hermes's settings and plugins first; Wisp forks it only when something cannot be changed that way. The user asked that the look be 100% Wisp and that Hermes features can be removed or edited: both are allowed by the MIT licence.
+- **Alternatives considered:** Own engine in Python, TypeScript or Rust.
+- **Consequences:** Keep Hermes's copyright and MIT licence text, credit it in About, and never call the product Hermes. Memory and self-building must be off by default (D-0.00-6). Not yet checked: how cleanly a separate app can drive Hermes; the first build phase starts with a small prototype of that.
+
+### D-2.01-3 · 2026-12-04 · Chat app in Tauri; bar, dots, widget and approval popups as a GNOME Shell extension
+- **Status:** Accepted (user)
+- **Context:** On GNOME, normal apps cannot grab the Super key or draw into the top bar, so the spotlight, dots and widget have to be a GNOME Shell extension (Q27). The chat app (chat-view and extended-view) was a free choice; the user wants a look that is 100% Wisp, Will's animations and macOS-level polish.
+- **Decision:** Chat-view and extended-view are one **Tauri** app (HTML/CSS/TypeScript UI in a small Rust shell). The Super spotlight, taskbar dots and widget are a **GNOME Shell extension** (GJS). The user added: **allow/deny popups for the agent appear above the taskbar dots**, drawn by the extension, so they work even when the chat app is closed.
+- **Alternatives considered:** GTK4 + libadwaita in Python, Electron, GTK4 in Rust.
+- **Consequences:** Answers Q7 and Q27. Three parts talk to each other: the Hermes-based engine, the Shell extension and the Tauri app. Wisp ships its own GNOME version, so extension breakage on GNOME updates is under the project's control. Where the Super key's stock overview goes is decided in Phase 2.02.
+
+### D-2.01-4 · 2026-12-04 · How much Will may do on its own: user-picked level, Balanced by default
+- **Status:** Accepted (user)
+- **Context:** Wisp's users range from AI builders to people with little PC skill. Silverblue's read-only, roll-back-able system already limits how badly Will can break the OS.
+- **Decision:** Three levels, chosen in onboarding (screen 10) and in settings, **Balanced by default**:
+  - **Careful:** Will reads, searches and opens things freely; every change needs a yes.
+  - **Balanced:** reading, searching, opening apps and working inside the agent and projects folders are free; installing apps, changing settings, editing files elsewhere, sending email or messages and posting online need a yes.
+  - **Free:** Will acts freely except for the always-ask list.
+  - **Always asks, on every level:** deleting files, admin or system changes (sudo, rpm-ostree), and anything with money or passwords.
+  The yes or no is asked in the allow/deny popup above the taskbar dots (D-2.01-3).
+- **Alternatives considered:** Fixed Balanced for everyone; ask before every action; mostly free.
+- **Consequences:** Answers Q9. Phase 2.05 builds this on top of Hermes's approval system.

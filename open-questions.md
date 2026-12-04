@@ -9,29 +9,30 @@ Options listed here are starting points to research when the question comes up, 
 | # | Question | Needed by | Notes |
 |---|---|---|---|
 | Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
-| Q7 | What is the AI app (bar, chat, widget, harness) built with? | Phase 2.01 | Language and UI toolkit |
-| Q8 | Which AI models and providers? | Phase 2.02 | Cloud, local, or both; bring-your-own-key |
-| Q9 | What can the agent do without asking? | Phase 2.05 | |
 | Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user |
 | Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 2.03 | |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
 | Q17 | How does the spotlight tell an app or file name from a prompt? What happens when an app is not installed? | Phase 2.02 | |
-| Q18 | Which subscriptions can be added in onboarding (besides API keys)? Mockups show Claude, ChatGPT and Gemini as examples; whether each allows sign-in from another app still needs checking | Phase 7.06 | |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
-| Q27 | How is the Super spotlight, the taskbar dots and the widget built on GNOME? Most likely a GNOME Shell extension; Super is GNOME's overview key today | Phase 2.01 | |
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
+| Q29 | What happens to GNOME's own overview when Super opens the Wisp spotlight (another key, a gesture, or gone)? | Phase 2.02 | |
 | Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
 
 ## Answered
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
+| Q7 | What is the AI app built with? | Chat app in Tauri; engine built on Hermes Agent | D-2.01-2, D-2.01-3 |
+| Q27 | How are the spotlight, dots and widget built on GNOME? | A GNOME Shell extension, which also shows the allow/deny popups | D-2.01-3 |
+| Q8 | Which AI models and providers? | API keys for Claude, OpenAI, Gemini, OpenRouter; Sign in with ChatGPT; local models; Claude Pro/Max via the official Claude Code program | D-2.01-1 |
+| Q18 | Which subscriptions in onboarding? | ChatGPT Plus/Pro (Sign in with ChatGPT) and Claude Pro/Max (through Claude Code). No Gemini plans | D-2.01-1 |
+| Q9 | What can the agent do without asking? | User picks Careful, Balanced (default) or Free; deletes, admin and money always ask | D-2.01-4 |
 | Q11 | Name | Wisp | D-7.02-1 |
 | Q25 | Is the AI agent also called Wisp, or does it get its own name? | Its own name: Will, the Wisp fox | D-7.02-8 |
 | Q26 | ASCII logo for fastfetch/neofetch | Three versions in design/ascii/ | D-7.02-6 |
