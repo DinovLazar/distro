@@ -87,12 +87,8 @@
   color: #3D55E6;
 }
 
-.wisp-will-dot {
-  width: 12px;
-  height: 12px;
-  margin: 6px;
-  border-radius: 6px;
-  background-color: #4F6BFF;
+.wisp-will-icon {
+  icon-size: 24px;
 }
 
 .wisp-footer {

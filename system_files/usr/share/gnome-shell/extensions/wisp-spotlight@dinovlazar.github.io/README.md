@@ -19,6 +19,7 @@ How app/file text is told apart from a prompt (Q17) is still open; the code foll
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |
 | `wisp-mark.svg` | Copy of `design/logo/wisp-mark.svg` |
+| `will-icon.svg` | Copy of `design/character/icon/will-icon.svg`, on the Ask Will row |
 
 ## Connecting Will's engine (until setup exists)
 

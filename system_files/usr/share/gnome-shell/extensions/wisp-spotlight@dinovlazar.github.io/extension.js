@@ -275,7 +275,10 @@ class Spotlight {
             title: query,
             subtitle: 'Ask Will',
             hint: 'Ctrl+Enter',
-            createIcon: () => new St.Widget({style_class: 'wisp-will-dot'}),
+            createIcon: () => new St.Icon({
+                gicon: new Gio.FileIcon({file: this._ext.dir.get_child('will-icon.svg')}),
+                style_class: 'wisp-will-icon',
+            }),
             activate: () => this._ext.sendToWill(query, this._entry),
         };
     }

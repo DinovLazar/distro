@@ -27,7 +27,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
 
 ## system_files/ (Wisp's own pieces, Phase 2.02)
-- system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/ — the Super spotlight (Phase 2.02): extension.js (Super key, bar, autofill, fly animation, stand-in dot), search.js (apps and files), engine.js (talks to Hermes Agent), stylesheet.css, wisp-mark.svg, metadata.json, README.md (how to connect the engine and debug)
+- system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/ — the Super spotlight (Phase 2.02): extension.js (Super key, bar, autofill, fly animation, stand-in dot), search.js (apps and files), engine.js (talks to Hermes Agent), stylesheet.css, wisp-mark.svg, will-icon.svg (copy of design/character/icon/will-icon.svg), metadata.json, README.md (how to connect the engine and debug)
 - system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns the spotlight extension on
 
 ## design/ (brand, Phase 7.02)
@@ -39,6 +39,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
 - design/character/README.md — Will, the Wisp fox and AI agent: story, personality, voice, look rules, files, proposals for where Will appears
 - design/character/v2/ — current Will: idle, working and sleeping PNGs, round avatar; animation/ has the three 6-second loops as transparent WebM, animated WebP and preview GIFs
+- design/character/icon/ — small Will icon (front-facing low-poly head) as SVG and PNGs at 16–256 px, used on the spotlight's Ask Will row
 - design/character/v1/ — first fox drawing: sitting, sleeping, avatar, flat silhouettes (light and dark)
 - design/character/src/ — generators: will.html (v2), fox-v1.html (v1) and render.js (Playwright renderer)
 - design/onboarding/ — onboarding mockups v1: 12 PNG screens (Part 1 setup, Part 2 meet Will), README, and src/ (HTML, render script, wallpaper and fox images used to draw them)
