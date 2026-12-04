@@ -52,3 +52,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Same layout here: `_project-state/` holds current-state, decisions, stack and config, file map and completion reports; the repo root holds `roadmap.md`, `open-questions.md`, `facts.md` and `brand.md`. There is no `src/` folder yet, so `_project-state/` sits at the root.
 - **Alternatives considered:** `src/_project-state/` as in the web projects. Rejected because a distro repo has no natural `src/`.
 - **Consequences:** If the repo later grows a `src/`, these files stay where they are.
+
+### D-0.00-8 · 2026-12-04 · KDE Plasma is the desktop environment
+- **Status:** Accepted (user)
+- **Context:** The chat bar, the taskbar indicator, the widget and all theming depend on the desktop. Claude compared KDE Plasma and GNOME and recommended Plasma.
+- **Decision:** KDE Plasma.
+- **Alternatives considered:** GNOME (Super already opens its overview, a floating bar would need a fragile extension, harder to theme). Lighter desktops such as XFCE or Hyprland (more work, less polish).
+- **Consequences:** The search bar, the widget and the taskbar icon are built for Plasma. Fedora's KDE Plasma edition is the natural starting point, but the Fedora variant is still open (Q2).
+
+### D-0.00-9 · 2026-12-04 · Product design from the user, recorded in `product-spec.md`
+- **Status:** Accepted (user)
+- **Context:** Along with picking KDE, the user described how the AI search bar, the AI app, skill recording, the agent folder, onboarding and the app store should work.
+- **Decision:** `product-spec.md` holds that description as the user gave it. It replaces the earlier, shorter concept where they differ (for example, the Super-key "chat bar" is now a Spotlight-like search bar that hands sentences to the AI app).
+- **Alternatives considered:** None.
+- **Consequences:** Details the user did not give are listed in `open-questions.md`, not filled in.

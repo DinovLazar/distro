@@ -24,3 +24,9 @@ The only home for the stack: base system, build tooling, components and their ex
 | Test machine | Ubuntu PC (user-OptiPlex-3000), runs the distro in a VM; hypervisor not chosen |
 | Repo | github.com/DinovLazar/distro, public, branch `main` |
 | Main development tool | Claude Code |
+
+## 2026-12-04 — Desktop chosen
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Desktop environment | KDE Plasma (version follows the Fedora release, not chosen yet) | D-0.00-8 |

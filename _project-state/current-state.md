@@ -1,32 +1,34 @@
-NEXT: Not chosen yet. The user picks the first real step. The likely candidates are in `roadmap.md` (Part 1) and `open-questions.md`; the desktop environment is the decision most later work depends on.
+NEXT: Not chosen yet. Proposed: Phase 1.02, choosing how the image is built and from which Fedora release and variant (open questions Q2 and Q3).
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-04 (project documentation written)
+Last updated: 2026-12-04 (KDE Plasma chosen, product spec written)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
 ## Summary (plain language)
 
-- **What exists.** A public GitHub repo (github.com/DinovLazar/distro) with a README, CLAUDE.md and this set of project documents. Nothing is built yet: there is no image, no installer, no chat bar and no code.
-- **What is decided.** Fedora as the base, x86_64 only, open source, development on the Mac and testing in a VM on the Ubuntu PC. The user picks every preinstalled app. Memory and self-building will be off by default. See `decisions.md`.
-- **What is not decided.** Desktop environment, name, licence, how the image is built, package manager and init (to ask, even though Fedora ships its own), every preinstalled app, which AI models and providers the agent uses, and all branding. See `open-questions.md`.
+- **What exists.** A public GitHub repo (github.com/DinovLazar/distro) with a README, CLAUDE.md, a product spec (`product-spec.md`) and this set of project documents. Nothing is built yet: there is no image, no installer, no chat bar and no code.
+- **What is decided.** Fedora as the base, KDE Plasma as the desktop, x86_64 only, open source, development on the Mac and testing in a VM on the Ubuntu PC. The user picks every preinstalled app. Memory and self-building will be off by default. See `decisions.md`.
+- **What is not decided.** Name, licence, how the image is built, package manager and init (to ask, even though Fedora ships its own), every preinstalled app, which AI models and providers the agent uses, and all branding. See `open-questions.md`.
 
 ## Built
 
 | Area | State |
 |---|---|
-| Repo and docs | Done. README, CLAUDE.md, project-state files, roadmap, facts, brand placeholder |
+| Repo and docs | Done. README, CLAUDE.md, product spec, project-state files, roadmap, facts, brand placeholder |
 | Build system (making an ISO or image) | Not started |
 | Test VM on the Ubuntu PC | Not started |
-| Desktop environment | Not chosen |
-| Super-key chat bar | Not started |
-| Full chat app (chats, API keys, MCPs) | Not started |
+| Desktop environment | KDE Plasma chosen; nothing built |
+| Super-key search bar (apps, files, sentences to the AI) | Not started |
+| AI app: clean chat, widget, taskbar dots, full harness | Not started |
+| Agent folder on the desktop | Not started |
+| Skill recording | Not started |
 | Agent actions on the computer | Not started |
 | Memory and self-building (off by default) | Not started |
 | Branding (name, logo, wallpapers, icons, themes) | Not started |
-| Onboarding flow | Not started |
-| App store with "agent command" installs | Not started |
+| Onboarding (distro setup, then agent chat) | Not started |
+| App store (standalone, all distros, Send to agent) | Not started |
 | File manager and browser changes | Not started |
 
 ## Machines

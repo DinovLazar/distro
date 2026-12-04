@@ -4,9 +4,9 @@ Guidance for Claude Code working in this repository.
 
 ## Project
 
-An AI-powered, Fedora-based Linux distro, built step by step with the user's input at every step. See README.md for the concept.
+An AI-powered, Fedora-based Linux distro, built step by step with the user's input at every step. See README.md for the concept and `product-spec.md` for the detailed design.
 
-- Super opens a chat bar with an agent that can act on the whole computer. Maximised, it becomes a full chat app (old chats, API keys, MCPs).
+- Super opens a Spotlight-like search bar: apps and files open, sentences go to the AI agent, which can act on the whole computer. The AI app has a clean chat, a widget, taskbar progress dots and a full harness; all chats are linked. Details in `product-spec.md`.
 - Memory and self-building exist but are off by default.
 - Later: themes, an app store with "agent command" installs, file manager and browser changes.
 - Planned branding: logo, wallpapers, icon packs, terminal and file manager themes, AI app themes, custom onboarding flow.
@@ -17,7 +17,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 
 - Base: Fedora.
 - Architecture: x86_64 only. No ARM.
-- Desktop environment: NOT decided.
+- Desktop environment: KDE Plasma.
 - Name: NOT decided.
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Package manager, init system and every preinstalled app: ask the user when we get there.
@@ -34,6 +34,7 @@ Read these before starting any step, and update them before calling a step finis
 - `_project-state/00_stack-and-config.md` — append-only stack and versions log
 - `_project-state/file-map.md` — every file, one line each
 - `_project-state/completions/` — one report per finished phase (copy the template)
+- `product-spec.md` — what the distro does, in the user's design
 - `roadmap.md` — the order of work (draft until the user confirms it)
 - `open-questions.md` — everything still waiting for the user
 - `facts.md` and `brand.md` — the only sources for names, wording and branding
