@@ -147,3 +147,10 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** `design/wallpapers/` holds wisp-silk, wisp-lowpoly-fox, wisp-night-valley and wisp-fox-moon (3840 x 2160 PNG) and their source code.
 - **Alternatives considered:** None rejected. Next: four natural green wallpapers (one in several colourways, like Fedora's), and two wallpapers with light and dark variants that carry the logo.
 - **Consequences:** The default wallpaper and whether the fox becomes a mascot are still open. Nothing is in the OS image yet.
+
+### D-7.03-2 · 2026-12-04 · Green set, Hills colourways and logo wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four natural green wallpapers (one in many colours, like Fedora's) and two wallpapers with light and dark variants, then for the logo in two wallpapers. After seeing previews they said "save all of them".
+- **Decision:** Added to `design/wallpapers/`: wisp-green-valley, wisp-hills-{forest,sea,autumn,dusk,rose,night}, wisp-ferns, wisp-floating-isle, wisp-ripple-{light,dark}, wisp-glass-{light,dark} (3840 x 2160 PNG) and their source. Ripple and Glass render the Prompt mark in 3D and as frosted glass, an exception to the logo's "no effects" rule that applies to these wallpapers only.
+- **Alternatives considered:** Smaller JPEG copies to keep the repo light. Not chosen; the PNGs (about 11 MB each) were kept at full quality.
+- **Consequences:** The default wallpaper (light and dark) is still open. Nothing is in the OS image yet.

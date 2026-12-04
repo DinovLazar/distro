@@ -1,0 +1,43 @@
+<!doctype html><html><body style="margin:0">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const P=new URLSearchParams(location.search); const dark=P.get('theme')==='dark';
+const W=innerWidth,H=innerHeight;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+r.setSize(W,H); r.setPixelRatio(1); r.toneMapping=THREE.NeutralToneMapping; r.toneMappingExposure=dark?1.0:1.12;
+r.shadowMap.enabled=true; r.shadowMap.type=THREE.VSMShadowMap; r.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(24,W/H,1,5000); cam.position.set(+(P.get('cx')||-50),+(P.get('cy')||-110),1500); cam.lookAt(+(P.get('lx')||0),0,0);
+// wall
+const wallCol=dark?'#171a26':'#f3f2ee';
+const wall=new THREE.Mesh(new THREE.PlaneGeometry(6000,4000),new THREE.MeshStandardMaterial({color:wallCol,roughness:0.95}));
+wall.receiveShadow=true; wall.position.z=-60; scene.add(wall);
+// mark: SVG coords -> centred, y flipped
+const S=1.0, toV=(x,y)=>new THREE.Vector3((x-256)*S,(256-y)*S,0);
+const g=new THREE.Group();
+const chevMat=new THREE.MeshPhysicalMaterial({color:dark?'#f1f2f6':'#15171E',roughness:dark?0.22:0.3,clearcoat:0.6,clearcoatRoughness:0.25});
+{const A=toV(118,132),B=toV(262,256),C=toV(118,380); const k=0.16;
+ const B1=B.clone().lerp(A,k), B2=B.clone().lerp(C,k);
+ const path=new THREE.CurvePath(); path.add(new THREE.LineCurve3(A,B1)); path.add(new THREE.QuadraticBezierCurve3(B1,B,B2)); path.add(new THREE.LineCurve3(B2,C));
+ const tube=new THREE.Mesh(new THREE.TubeGeometry(path,400,33,96,false),chevMat); tube.castShadow=true; tube.receiveShadow=true; g.add(tube);
+ for(const E of [A,C]){const s=new THREE.Mesh(new THREE.SphereGeometry(33,96,64),chevMat); s.position.copy(E); s.castShadow=true; g.add(s);} }
+const dotMat=new THREE.MeshPhysicalMaterial({color:'#4F6BFF',roughness:0.3,clearcoat:0.8,clearcoatRoughness:0.15,emissive:'#4F6BFF',emissiveIntensity:dark?1.1:0.0});
+const dot=new THREE.Mesh(new THREE.SphereGeometry(44,96,64),dotMat); dot.position.copy(toV(374,376)); dot.castShadow=true; g.add(dot);
+const sc=+(P.get('s')||0.62); g.scale.setScalar(sc); g.position.set(+(P.get('gx')||0),+(P.get('gy')||0),60);
+scene.add(g);
+const dots=[['#3CCB7F',[-390,150,60],14],['#F5B83D',[330,-210,120],10],['#B9BAC0',[430,170,20],16],['#4F6BFF',[-300,-230,160],8],['#3CCB7F',[520,-20,-20],7],['#B9BAC0',[-520,-60,10],6]];
+if(P.get('dots')==='1') for(const [c,p,rr] of dots){const m=new THREE.Mesh(new THREE.SphereGeometry(rr,64,48),new THREE.MeshPhysicalMaterial({color:c,roughness:0.3,clearcoat:0.8,emissive:c,emissiveIntensity:dark?0.25:0})); m.position.set(...p); m.castShadow=true; scene.add(m);}
+// lights
+scene.add(new THREE.HemisphereLight(dark?'#8090d0':'#ffffff',dark?'#05060a':'#e6e4dd',dark?0.35:1.6));
+const key=new THREE.DirectionalLight('#ffffff',dark?2.4:1.6); key.position.set(-700,900,1200); key.castShadow=true;
+key.shadow.mapSize.set(4096,4096); const c=key.shadow.camera; c.left=-900;c.right=900;c.top=900;c.bottom=-900;c.near=100;c.far=4000; key.shadow.radius=+(P.get('sr')||40); key.shadow.blurSamples=25; key.shadow.bias=-0.0005;
+key.target.position.set(0,0,0); scene.add(key,key.target);
+const blue=new THREE.PointLight('#4F6BFF',dark?2.2e5:0,1400,2); blue.position.copy(dot.position).multiplyScalar(sc).add(g.position).add(new THREE.Vector3(0,0,-70)); scene.add(blue);
+// ripples
+{const dp=dot.position.clone().multiplyScalar(sc).add(g.position); const rm=new THREE.MeshStandardMaterial({color:wallCol,roughness:0.9});
+ for(let i=0;i<14;i++){const R=95+i*i*9+i*55; const t=new THREE.Mesh(new THREE.TorusGeometry(R,2.2+i*0.25,24,512),rm); t.position.set(dp.x,dp.y,-60); t.receiveShadow=true; t.castShadow=true; scene.add(t);} }
+if(dark){const rim=new THREE.DirectionalLight('#9aaaff',0.8); rim.position.set(800,-300,600); scene.add(rim);}
+r.render(scene,cam); window.done=true;
+</script></body></html>
