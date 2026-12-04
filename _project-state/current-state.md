@@ -1,23 +1,23 @@
-NEXT: Not chosen yet. Proposed: Phase 1.02, choosing how the image is built and from which Fedora release and variant (open questions Q2 and Q3).
+NEXT: Proposed, waiting for the user's yes: Phase 1.04 part 1, put the Universal Blue template's recipe and build workflow in this repo and get GitHub to build a plain Fedora Kinoite 45 image and ISO. Then 1.03, the test VM on the Ubuntu PC.
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-04 (KDE Plasma chosen, product spec written)
+Last updated: 2026-12-04 (image-based build from Fedora Kinoite chosen)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
 ## Summary (plain language)
 
 - **What exists.** A public GitHub repo (github.com/DinovLazar/distro) with a README, CLAUDE.md, a product spec (`product-spec.md`) and this set of project documents. Nothing is built yet: there is no image, no installer, no chat bar and no code.
-- **What is decided.** Fedora as the base, KDE Plasma as the desktop, x86_64 only, open source, development on the Mac and testing in a VM on the Ubuntu PC. The user picks every preinstalled app. Memory and self-building will be off by default. See `decisions.md`.
-- **What is not decided.** Name, licence, how the image is built, package manager and init (to ask, even though Fedora ships its own), every preinstalled app, which AI models and providers the agent uses, and all branding. See `open-questions.md`.
+- **What is decided.** Fedora as the base, KDE Plasma as the desktop, an image-based build from Fedora Kinoite 45 with the Universal Blue template, x86_64 only, open source, development on the Mac and testing in a VM on the Ubuntu PC. The user picks every preinstalled app. Memory and self-building will be off by default. See `decisions.md`.
+- **What is not decided.** Name, licence, the init system (to confirm), every preinstalled app, which AI models and providers the agent uses, and all branding. See `open-questions.md`.
 
 ## Built
 
 | Area | State |
 |---|---|
 | Repo and docs | Done. README, CLAUDE.md, product spec, project-state files, roadmap, facts, brand placeholder |
-| Build system (making an ISO or image) | Not started |
+| Build system (making an ISO or image) | Chosen (Kinoite 45, Universal Blue template); not set up |
 | Test VM on the Ubuntu PC | Not started |
 | Desktop environment | KDE Plasma chosen; nothing built |
 | Super-key search bar (apps, files, sentences to the AI) | Not started |

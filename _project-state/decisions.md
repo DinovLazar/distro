@@ -66,3 +66,11 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** `product-spec.md` holds that description as the user gave it. It replaces the earlier, shorter concept where they differ (for example, the Super-key "chat bar" is now a Spotlight-like search bar that hands sentences to the AI app).
 - **Alternatives considered:** None.
 - **Consequences:** Details the user did not give are listed in `open-questions.md`, not filled in.
+
+### D-0.00-10 · 2026-12-04 · Image-based build from Fedora Kinoite, using the Universal Blue template
+- **Status:** Accepted (user)
+- **Context:** The image must be built for x86_64 while development happens on an ARM Mac, and an agent that acts on the whole computer needs a safety net. Claude compared an image-based (bootc) build with a classic Fedora KDE remix built with KIWI.
+- **Decision:** Option A. The OS is an image-based (bootc) Fedora Atomic image starting from Fedora Kinoite 45 (KDE Plasma 6.8), defined by a recipe (Containerfile) in this repo, built on GitHub's x86_64 runners with the Universal Blue image template, which also produces the installer ISO.
+- **What the agent can and cannot do (as explained to the user before the choice):** full control of files and the home folder, settings and KDE config, Flatpak apps, Distrobox containers (a full mutable Fedora inside), and /etc and /var. Adding system packages with rpm-ostree works but needs a reboot. /usr cannot be edited on the running system; those changes go into the image recipe.
+- **Alternatives considered:** B, classic Fedora KDE Plasma Desktop remixed with KIWI (dnf, no built-in rollback, ISO must be built on an x86_64 Fedora machine, reports of custom builds hanging at boot).
+- **Consequences:** One-step rollback of every update. Apps install mostly as Flatpaks, so "install X" for the agent and the app store mostly means Flatpak. Image builds need a signing key stored as a GitHub secret.

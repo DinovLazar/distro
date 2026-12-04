@@ -24,7 +24,7 @@ AI builders, Jarvis fans, and people with little PC experience.
 
 | Topic | Decision |
 | --- | --- |
-| Base | Fedora |
+| Base | Fedora Kinoite 45 (image-based, KDE Plasma) |
 | Architecture | x86_64 only (no ARM) |
 | Desktop environment | KDE Plasma |
 | Name | Not decided yet |

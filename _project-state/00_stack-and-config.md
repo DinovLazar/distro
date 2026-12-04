@@ -30,3 +30,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Layer | Choice | Decision |
 |---|---|---|
 | Desktop environment | KDE Plasma (version follows the Fedora release, not chosen yet) | D-0.00-8 |
+
+## 2026-12-04 — Build method chosen
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Base image | Fedora Kinoite 45 (Fedora Atomic, KDE Plasma 6.8); exact image tag pinned when the recipe is written | D-0.00-10 |
+| Build method | Containerfile (bootc) from the Universal Blue image template, built by GitHub Actions on x86_64 runners | D-0.00-10 |
+| Installer and disk images | bootc image builder, through the template's workflow | D-0.00-10 |
+| App installs | Mostly Flatpak; system packages through rpm-ostree (reboot) or the image recipe; Distrobox for a mutable Fedora | D-0.00-10 |
+| Updates | Whole-image updates with one-step rollback | D-0.00-10 |

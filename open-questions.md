@@ -8,10 +8,7 @@ Options listed here are starting points to research when the question comes up, 
 
 | # | Question | Needed by | Notes |
 |---|---|---|---|
-| Q2 | Which Fedora release and variant to start from? | Phase 1.02 | For example a classic Fedora spin or an image-based (atomic) Fedora |
-| Q3 | How is the image built? | Phase 1.02 | Fedora has several image-building tools; compare when we get there. Must work from an ARM Mac or on the Ubuntu PC |
-| Q4 | Package manager | Phase 1.04 | Fedora's default is dnf. Ask before keeping or changing it |
-| Q5 | Init system | Phase 1.04 | Fedora's default is systemd. Ask before keeping or changing it |
+| Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
 | Q6 | Which hypervisor on the Ubuntu PC? | Phase 1.03 | |
 | Q7 | What is the AI app (bar, chat, widget, harness) built with? | Phase 2.01 | Language and UI toolkit |
 | Q8 | Which AI models and providers? | Phase 2.02 | Cloud, local, or both; bring-your-own-key |
@@ -34,6 +31,9 @@ Options listed here are starting points to research when the question comes up, 
 | # | Question | Answer | Decision |
 |---|---|---|---|
 | Q1 | Desktop environment | KDE Plasma | D-0.00-8 |
+| Q2 | Fedora release and variant | Fedora Kinoite 45 (image-based KDE) | D-0.00-10 |
+| Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |
+| Q4 | Package manager | Flatpak for apps, rpm-ostree or the image recipe for system packages, Distrobox for dnf inside a container | D-0.00-10 |
 | Q14 | Onboarding items 3 and 4 | Empty by accident; two parts for now, more may come during testing | — |
 | — | Which Hermes | Nous Research's Hermes Agent | — |
 | — | Base | Fedora | D-0.00-1 |

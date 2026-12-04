@@ -17,9 +17,9 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | # | Name | What it delivers | Needs from the user |
 |---|---|---|---|
 | 1.01 | Desktop environment | KDE Plasma | Done 2026-12-04 (D-0.00-8) |
-| 1.02 | How to build the image | The user picks how the image is built and from which Fedora release and variant | The choice |
+| 1.02 | How to build the image | Image-based, Fedora Kinoite 45, Universal Blue template | Done 2026-12-04 (D-0.00-10) |
 | 1.03 | Test VM | A VM on the Ubuntu PC that boots test images, and a way to get images from the Mac to it | Hypervisor choice, access to the Ubuntu PC |
-| 1.04 | First bootable image | A plain KDE Plasma image built the chosen way, booting in the VM | Package manager and init confirmation |
+| 1.04 | First bootable image | The recipe in this repo, a GitHub Actions build of a plain Kinoite image and ISO, booting in the VM | Signing key added as a GitHub secret; init confirmation |
 
 ## Part 2 — Search bar and agent basics
 
