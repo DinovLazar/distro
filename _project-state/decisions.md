@@ -81,3 +81,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** `product-spec.md` and `roadmap.md` follow the six parts: (1) built-in AI with spotlight, dots and widget; (2) chat-view; (3) extended-view; (4) the app store; (5) file management with the agent and projects folders; (6) the distro look. Skill recording and onboarding stay in the spec as described earlier.
 - **Alternatives considered:** None.
 - **Consequences:** The roadmap is renumbered: Part 1 is the foundation, Parts 2 to 7 follow the six parts.
+
+### D-1.04-1 · 2026-12-04 · btrfs root filesystem for installs and disk images
+- **Status:** Accepted (Claude, technical fix within the user's approved build)
+- **Context:** The first disk build failed: the plain Kinoite image does not declare a root filesystem, and bootc-image-builder will not build without one ("missing required info: DefaultRootFs").
+- **Decision:** `system_files/usr/lib/bootc/install/20-distro.toml` sets the root filesystem to btrfs, which is Fedora Kinoite's own default.
+- **Alternatives considered:** xfs or ext4. Rejected: they would differ from stock Kinoite for no reason.
+- **Consequences:** Same layout as a normal Fedora Kinoite install. Can be changed later if the user wants.
+
+### D-1.04-2 · 2026-12-04 · Disk images build on ubuntu-24.04 runners
+- **Status:** Accepted (Claude, technical fix)
+- **Context:** On GitHub's ubuntu-26.04 runners, bootc-image-builder fails with "mount: permission denied". Several other projects report the same and pin 24.04.
+- **Decision:** `build-disk.yml` runs on ubuntu-24.04. The image build itself stays on ubuntu-26.04, where it works.
+- **Alternatives considered:** AppArmor overrides on 26.04. Rejected: reports conflict on whether they work.
+- **Consequences:** Move back to the newer runner once the upstream problem is fixed.
