@@ -1,0 +1,116 @@
+<!doctype html><html><body style="margin:0;background:transparent">
+<canvas id=c></canvas>
+<script src="./node_modules/delaunator/delaunator.min.js"></script>
+<script>
+const Q=new URLSearchParams(location.search); const pose=Q.get('pose')||'sit';
+const W=innerWidth,H=innerHeight;
+const cv=document.getElementById('c'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+let seed=+(Q.get('seed')||7); const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.max(0,Math.min(255,Math.round(v)))).join(',')},${a})`;
+function ramp(stops,t){t=Math.max(0,Math.min(1,t));for(let i=1;i<stops.length;i++){if(t<=stops[i][0]){const [t0,c0]=stops[i-1],[t1,c1]=stops[i];return mix(hex(c0),hex(c1),(t-t0)/(t1-t0));}}return hex(stops.at(-1)[1]);}
+function catmull(pts,n=6){const out=[];const L=pts.length;for(let i=0;i<L;i++){const p0=pts[(i-1+L)%L],p1=pts[i],p2=pts[(i+1)%L],p3=pts[(i+2)%L];
+  for(let k=0;k<n;k++){const t=k/n,t2=t*t,t3=t2*t;out.push([0,1].map(j=>0.5*((2*p1[j])+(-p0[j]+p2[j])*t+(2*p0[j]-5*p1[j]+4*p2[j]-p3[j])*t2+(-p0[j]+3*p1[j]-3*p2[j]+p3[j])*t3)));}}return out;}
+const inPoly=(poly,x,y)=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j]; if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c;} return c;};
+const light=(()=>{const l=[-0.5,-0.55,0.67];const n=Math.hypot(...l);return l.map(v=>v/n);})();
+// view: fox-local units -> pixels
+let FS=1,OX=0,OY=0; const P=(x,y)=>[OX+x*FS,OY+y*FS]; const U=(px,py)=>[(px-OX)/FS,(py-OY)/FS];
+function fit(x0,y0,x1,y1,pad=0.08){const s=Math.min(W*(1-2*pad)/(x1-x0),H*(1-2*pad)/(y1-y0)); FS=s; OX=W/2-(x0+x1)/2*s; OY=H/2-(y0+y1)/2*s;}
+function mkPath(local){const o=local.map(p=>P(...p)); const pa=new Path2D(); pa.moveTo(...o[0]); for(const p of o) pa.lineTo(...p); pa.closePath(); return [pa,o];}
+// low-poly fill of a path; colorFn(u,v) in local coords -> [rgb, mode]
+function lowpoly(local, colorFn, sp=52, extra=[]){
+  const [path,ol]=mkPath(local);
+  const pts=[]; for(let i=0;i<ol.length;i+=2) pts.push(ol[i]);
+  const xs=local.map(p=>p[0]), ys=local.map(p=>p[1]);
+  for(let y=Math.min(...ys)-sp;y<Math.max(...ys)+sp;y+=sp)for(let x=Math.min(...xs)-sp;x<Math.max(...xs)+sp;x+=sp){const q=P(x+(rnd()-0.5)*sp*0.9,y+(rnd()-0.5)*sp*0.9); if(g.isPointInPath(path,...q)) pts.push(q);}
+  extra.forEach(p=>pts.push(P(...p)));
+  const hf=p=>{let m=1e9; for(let i=0;i<ol.length;i++){const d=(p[0]-ol[i][0])**2+(p[1]-ol[i][1])**2; if(d<m)m=d;} return Math.sqrt(Math.sqrt(m))*Math.sqrt(90*FS);};
+  const d=Delaunator.from(pts); const t=d.triangles;
+  g.save(); g.clip(path);
+  for(let k=0;k<t.length;k+=3){
+    const A=pts[t[k]],B=pts[t[k+1]],C=pts[t[k+2]];
+    const cx=(A[0]+B[0]+C[0])/3, cy=(A[1]+B[1]+C[1])/3;
+    if(!g.isPointInPath(path,cx,cy)) continue;
+    const za=hf(A),zb=hf(B),zc=hf(C);
+    const u=[B[0]-A[0],B[1]-A[1],zb-za], v=[C[0]-A[0],C[1]-A[1],zc-za];
+    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+    const nl=Math.hypot(...n); n=n.map(x=>x/nl); if(n[2]<0) n=n.map(x=>-x);
+    const lam=Math.max(0,n[0]*light[0]+n[1]*light[1]+n[2]*light[2]);
+    const [base,mode]=colorFn(...U(cx,cy));
+    const shade=mode==='chest'?(0.78+0.3*lam+(rnd()-0.5)*0.05): mode? (0.85+0.3*lam) : (0.45+0.75*lam+(rnd()-0.5)*0.05);
+    const col=base.map(c=>c*shade);
+    g.fillStyle=rgb(col); g.strokeStyle=rgb(col); g.lineWidth=1.2;
+    g.beginPath(); g.moveTo(...A); g.lineTo(...B); g.lineTo(...C); g.closePath(); g.fill(); g.stroke();
+  }
+  g.restore(); return path;
+}
+function wisp(u,v,r0,glow=1){const [wx,wy]=P(u,v); const r=r0*FS;
+ g.save(); g.filter=`blur(${r*1.6}px)`; g.fillStyle=`rgba(79,107,255,${0.85*glow})`; g.beginPath(); g.arc(wx,wy,r*2.2,0,7); g.fill(); g.restore();
+ g.save(); g.filter=`blur(${r*0.55}px)`; g.fillStyle=`rgba(160,175,255,${0.9*glow})`; g.beginPath(); g.arc(wx,wy,r*1.2,0,7); g.fill(); g.restore();
+ const n=9; for(let i=0;i<n;i++){const a0=i/n*Math.PI*2,a1=(i+1)/n*Math.PI*2; const l=0.75+0.35*Math.cos(a0+0.8-Math.PI*1.25);
+   g.fillStyle=rgb(hex('#4F6BFF').map(c=>Math.min(255,c*l+40*(l-0.7)))); g.strokeStyle=g.fillStyle; g.beginPath(); g.moveTo(wx,wy); g.lineTo(wx+Math.cos(a0)*r,wy+Math.sin(a0)*r); g.lineTo(wx+Math.cos(a1)*r,wy+Math.sin(a1)*r); g.closePath(); g.fill(); g.stroke();}}
+function flecks(n,fn){for(let k=0;k<n;k++){const t=rnd(); const [u,v,s]=fn(t); const [px,py]=P(u,v); const sz=s*FS*(0.4+rnd()*0.9); const a=rnd()*Math.PI*2;
+  g.fillStyle=rgb(mix(hex('#e9edff'),hex('#4F6BFF'),t*0.8),0.9-0.6*t); g.beginPath(); for(let j=0;j<3;j++){g.lineTo(px+Math.cos(a+j*2.1)*sz,py+Math.sin(a+j*2.1)*sz);} g.closePath(); g.fill();}}
+const furRamp=t=>ramp([[0,'#9aa8ff'],[0.5,'#6f80f0'],[1,'#3f4bb8']],t);
+
+// ---------------- SIT pose (same fox as the wallpaper)
+const SIT=[[800,250],[735,287],[650,315],[620,362],[628,470],[652,560],[640,650],[632,900],[662,968],[658,996],[574,996],[572,770],[548,800],[560,940],[590,996],[420,996],[330,962],[285,915],
+[150,985],[-40,995],[-210,945],[-320,840],[-345,790],[-240,770],[-100,800],[60,790],[200,770],[262,640],[312,470],[375,345],[420,252],[432,172],[448,140],[455,28],[530,118],[600,12],[640,150],[692,186],[762,226]];
+const chest=[[800,252],[735,287],[650,315],[620,362],[628,470],[652,560],[600,560],[560,430],[575,330],[640,270],[720,255]];
+const innerEar=[[458,60],[512,122],[452,140]], innerEar2=[[598,40],[628,142],[560,128]];
+const sitColor=(u,v)=>{
+  if(u<180 && v>760){ const t=Math.max(0,Math.min(1,(60-u)/380)); return [mix(hex('#5b6fe8'),hex('#e9edff'),t*t), t>0.35]; }
+  if(inPoly(chest,u,v)) return [hex('#d4dbff'),'chest'];
+  if(inPoly(innerEar,u,v)||inPoly(innerEar2,u,v)) return [hex('#2a2f73'),false];
+  if(v>700 && u>540 && !(u>548&&u<575&&v>780&&v<940)) return [mix(hex('#5d6ad4'),hex('#2d3484'),(v-640)/350),false];
+  return [furRamp(v/1000),false];};
+function sitFace(){const [ex,ey]=P(682,212); g.fillStyle='#15171E'; g.beginPath(); g.ellipse(ex,ey,17*FS,8*FS,-0.35,0,Math.PI*2); g.fill();
+  const [nx,ny]=P(797,251); g.beginPath(); g.moveTo(nx+6*FS,ny); g.lineTo(nx-22*FS,ny-14*FS); g.lineTo(nx-16*FS,ny+12*FS); g.closePath(); g.fill();}
+function shadow(u,v,rx){const [sx,sy]=P(u,v); g.save(); g.filter=`blur(${30*FS}px)`; g.fillStyle='rgba(10,12,30,0.35)'; g.beginPath(); g.ellipse(sx,sy,rx*FS,24*FS,0,0,7); g.fill(); g.restore();}
+const sitFeat=[[680,205],[740,240],[620,190],[490,110],[580,120],[600,330],[630,470],[300,700],[450,600]];
+
+if(pose==='sit'){ // hero: sitting fox with the wisp
+  fit(-820,-40,1080,1030,0.04);
+  shadow(250,1000,600);
+  const sp=lowpoly(catmull(SIT),sitColor,52,sitFeat);
+  sitFace();
+  flecks(70,t=>[-330-t*420+(rnd()-0.5)*150*(0.5+t), 800-t*420+(rnd()-0.5)*200*(0.4+t), 26-18*t]);
+  wisp(965,150,40);
+}
+if(pose==='mark'){ // flat silhouette in ink with the accent dot
+  const ink=Q.get('ink')||'#15171E';
+  fit(-380,-20,1060,1020,0.06);
+  const [pa]=mkPath(catmull(SIT)); g.fillStyle=ink; g.fill(pa);
+  const [wx,wy]=P(965,150); g.fillStyle='#4F6BFF'; g.beginPath(); g.arc(wx,wy,46*FS,0,7); g.fill();
+}
+if(pose==='avatar'){ // round avatar: head and chest
+  const R=Math.min(W,H)/2; g.save(); g.beginPath(); g.arc(W/2,H/2,R,0,7); g.clip();
+  const bg=g.createLinearGradient(0,0,W,H); bg.addColorStop(0,'#151a3c'); bg.addColorStop(1,'#33409e'); g.fillStyle=bg; g.fillRect(0,0,W,H);
+  fit(330,-20,960,610,0.0); OX-=40*FS; OY+=40*FS;
+  g.save(); g.filter=`blur(${80*FS}px)`; g.fillStyle='rgba(79,107,255,0.45)'; const [pa]=mkPath(catmull(SIT)); g.fill(pa); g.restore();
+  lowpoly(catmull(SIT),sitColor,40,sitFeat); sitFace(); wisp(905,120,30);
+  g.restore();
+}
+// ---------------- SLEEP pose: curled up, tail over the nose
+const BODY=[[200,650],[175,560],[250,470],[390,410],[560,380],[730,395],[850,465],[905,570],[885,655]];
+const TAIL=[[860,540],[940,620],[900,720],[720,760],[450,775],[200,765],[40,735],[-70,690],[-110,630],[-60,600],[30,640],[200,672],[450,680],[680,668],[820,620]];
+const HEAD=[[-40,600],[40,548],[95,505],[105,395],[165,470],[215,415],[245,505],[285,585],[220,640],[120,645],[30,630]];
+const cheek=[[-40,600],[30,630],[120,645],[200,640],[150,600],[60,585]];
+if(pose==='sleep'){
+  fit(-240,330,980,800,0.05);
+  shadow(400,775,620);
+  lowpoly(catmull(BODY),(u,v)=>[furRamp((v-260)/520),false],48);
+  lowpoly(catmull(TAIL,5),(u,v)=>{const t=Math.max(0,Math.min(1,(220-u)/300)); return [mix(hex('#5b6fe8'),hex('#e9edff'),t*t), t>0.4];},40);
+  lowpoly(catmull(HEAD,4),(u,v)=>{
+    if(inPoly([[110,420],[150,470],[115,480]],u,v)||inPoly([[210,435],[232,500],[195,490]],u,v)) return [hex('#2a2f73'),false];
+    if(inPoly(cheek,u,v)) return [hex('#d4dbff'),'chest']; return [furRamp((v-380)/500),false];},34,[[100,470],[200,480],[60,590]]);
+  // closed eye
+  {const [ex,ey]=P(80,565); g.strokeStyle='#15171E'; g.lineWidth=7*FS; g.lineCap='round'; g.beginPath(); g.arc(ex,ey-8*FS,18*FS,0.35,Math.PI-0.35); g.stroke();}
+  {const [nx,ny]=P(-38,600); g.fillStyle='#15171E'; g.beginPath(); g.moveTo(nx-4*FS,ny); g.lineTo(nx+20*FS,ny-12*FS); g.lineTo(nx+16*FS,ny+11*FS); g.closePath(); g.fill();}
+  // the wisp, dimmed, resting nearby; a few sleepy flecks
+  flecks(14,t=>[-110-t*60+(rnd()-0.5)*60, 640-t*200+(rnd()-0.5)*60, 14-8*t]);
+  wisp(-150,440,22,0.55);
+}
+window.done=true;
+</script></body></html>

@@ -10,7 +10,7 @@ Wisp should look **light, soft and friendly**: rounded shapes that float above t
 
 - **Wisp**: a small floating light that helps you find the way. It ties in with the glowing chat dots in the taskbar.
 - The wordmark is set in lowercase: `wisp`. In ordinary sentences, write it as "Wisp".
-- **(open)** Is the AI agent also called Wisp, or does it get its own name?
+- The AI agent is called **Will**, a fox made of light (D-7.02-8). "Will-o'-the-wisp" holds both names. See section 9.
 - A web search on 4 Dec 2026 found no current OS or AI product using the name. The only earlier use was WISP-Dist, a router firmware from the early 2000s. No trademark search has been done.
 
 ## 3. Logo
@@ -95,12 +95,17 @@ This is chat-view, option A from round 2:
 
 **Postponed** by the user on 4 Dec. The round 2 drafts (Orbit night, Ember dusk, Sail dawn, Buddy mint, Signal grid, Paper hills) are not part of the brand. None of them uses the chosen mark.
 
-## 9. Not decided yet
+## 9. Character: Will
 
-Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, onboarding visuals, an outlined wordmark, and whether the agent shares the name.
+Will is the Wisp fox, and Will is the AI agent (D-7.02-7, D-7.02-8). The blue cursor dot is Will's light, and each taskbar dot is a spark from Will's tail. Will is drawn low-poly in Wisp blues with a pale muzzle and chest and a glowing tail tip that breaks into triangles of light, and has three animated moods: idle, working and sleeping. The story, personality, voice, look rules, files and the proposals for where Will appears are in `character/README.md`.
 
-## 10. Where this came from
+## 10. Not decided yet
+
+Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, onboarding visuals, an outlined wordmark, and where Will appears in the UI.
+
+## 11. Where this came from
 
 - Round 1 options: https://claude.ai/artifact/L9qfJcTFemP97bTacXDgHt
 - Round 2 options: https://claude.ai/artifact/6ttwXGUEFdKhps6TSSEJyr
+- Character options (Will): https://claude.ai/artifact/NNQfbh5UmemauGwyVRFzdq
 - User's picks (4 Dec 2026): name Wisp, logo Prompt, ASCII skipped at first, then three ASCII versions drawn by Claude and approved by the user, font pair A (Inter + JetBrains Mono), style A (soft + depth), wallpapers postponed, app style A (light and soft).

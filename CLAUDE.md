@@ -19,6 +19,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Architecture: x86_64 only. No ARM.
 - Desktop environment: GNOME, stock for now (D-1.01-2; KDE Plasma was dropped). Do not customise GNOME until the user asks. Polish target: macOS / Ubuntu level.
 - Name: Wisp (wordmark lowercase `wisp`). Logo: the Prompt mark. Fonts: Inter + JetBrains Mono. Style: soft + depth, light. Rules in `design/design-language.md`.
+- Character: Will, a low-poly fox made of light, is the AI agent (D-7.02-7, D-7.02-8). Rules in `design/character/README.md`.
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Build: image-based (bootc) from Fedora Silverblue 45, using the Universal Blue template, built on GitHub Actions. Apps mostly as Flatpaks.
 - Init system and every preinstalled app: ask the user when we get there.
