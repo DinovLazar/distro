@@ -1,5 +1,5 @@
 # Root filesystem for bootc installs and disk images.
-# btrfs is Fedora Kinoite's own default. The plain Kinoite image does not set
+# btrfs is Fedora Silverblue's own default. The plain Silverblue image does not set
 # it, and bootc-image-builder refuses to build without it.
 [install.filesystem.root]
 type = "btrfs"

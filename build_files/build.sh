@@ -1,6 +1,6 @@
 #!/bin/bash
 # Changes to the system image. Runs inside the Containerfile build.
-# Phase 1.04: plain Fedora Kinoite 45. No packages are added or removed:
+# Plain Fedora Silverblue 45 (GNOME, D-1.03-1). No packages are added or removed:
 # every package and app is chosen by the user (D-0.00-5).
 
 set -ouex pipefail

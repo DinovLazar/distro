@@ -34,8 +34,8 @@ Options listed here are starting points to research when the question comes up, 
 |---|---|---|---|
 | Q11 | Name | Wisp | D-7.02-1 |
 | Q26 | ASCII logo for fastfetch/neofetch | Three versions in design/ascii/ | D-7.02-6 |
-| Q1 | Desktop environment | KDE Plasma | D-0.00-8 |
-| Q2 | Fedora release and variant | Fedora Kinoite 45 (image-based KDE) | D-0.00-10 |
+| Q1 | Desktop environment | GNOME, stock for now (was KDE Plasma) | D-1.03-1 |
+| Q2 | Fedora release and variant | Fedora Silverblue 45 (image-based GNOME) | D-1.03-1 |
 | Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |
 | Q4 | Package manager | Flatpak for apps, rpm-ostree or the image recipe for system packages, Distrobox for dnf inside a container | D-0.00-10 |
 | Q14 | Onboarding items 3 and 4 | Empty by accident; two parts for now, more may come during testing | — |
