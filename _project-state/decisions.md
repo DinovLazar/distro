@@ -140,3 +140,11 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The image starts from `quay.io/fedora/fedora-silverblue:45` (Fedora Atomic with GNOME), unchanged. Everything else in D-0.00-10 stays: image-based, Universal Blue template, GitHub Actions, Flatpak apps, one-step rollback. The polish target for the finished distro is **macOS / Ubuntu level**.
 - **Alternatives considered:** Keep KDE Plasma and customise it heavily. Rejected by the user for now.
 - **Consequences:** No GNOME customisation until the user asks. GNOME already uses Super for its own overview, and it does not allow the kind of free-floating overlay window KDE did, so the Super search bar, the taskbar dots and the widget will most likely be built as a GNOME Shell extension, which has to be kept working across GNOME releases (open question Q27).
+
+### D-7.06-1 · 2026-12-04 · Onboarding flow: v1 mockups approved
+- **Status:** Accepted (user)
+- **Context:** The user asked for a design of the two-part onboarding with each phase as a picture, including language, keyboard, theme, the AI introduction, connecting an API key or subscription, and a button that skips the AI onboarding and setup for now. After seeing the 12 mockups they said "ok good save it".
+- **Decision:** Part 1 (full screen): welcome, language, keyboard, Wi‑Fi, appearance (light, dark, automatic, larger text), connect AI (subscription or API key, with "Skip AI setup for now", which also skips Part 2), ready or ready-with-AI-off. Part 2 (chat-view with Will): personality, about the user, what Wisp is used for plus how much Will may do on his own, and a summary of the files saved to the agent folder, with "Skip intro" in the header. Files in `design/onboarding/`.
+- **Alternatives considered:** None shown; this is the first version.
+- **Consequences:** Still open: which subscriptions are allowed (Q18), the rest of the questions (Q21), the agent folder location, Will's final art and the dark theme. Changes under `design/` trigger an image build.
+

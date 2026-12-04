@@ -97,7 +97,11 @@ This is chat-view, option A from round 2:
 
 ## 9. Not decided yet
 
-Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, onboarding visuals, an outlined wordmark, and whether the agent shares the name.
+Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and whether the agent shares the name.
+
+## 9a. Onboarding
+
+Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. Part 1 uses a full-screen canvas with a step bar; Part 2 is chat-view on the desktop with Will.
 
 ## 10. Where this came from
 
