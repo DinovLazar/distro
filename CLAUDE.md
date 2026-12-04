@@ -1,0 +1,33 @@
+# CLAUDE.md
+
+Guidance for Claude Code working in this repository.
+
+## Project
+
+An AI-powered, Fedora-based Linux distro, built step by step with the user's input at every step. See README.md for the concept.
+
+- Super opens a chat bar with an agent that can act on the whole computer. Maximised, it becomes a full chat app (old chats, API keys, MCPs).
+- Memory and self-building exist but are off by default.
+- Later: themes, an app store with "agent command" installs, file manager and browser changes.
+- Planned branding: logo, wallpapers, icon packs, terminal and file manager themes, AI app themes, custom onboarding flow.
+- Goals: portfolio piece, fun to build, used daily by the user. Open source.
+- Audience: AI builders, Jarvis fans, people with little PC skill.
+
+## Decisions so far
+
+- Base: Fedora.
+- Architecture: x86_64 only. No ARM.
+- Desktop environment: NOT decided.
+- Name: NOT decided.
+- Licence: NOT decided. Do not add a LICENSE file until the user picks one.
+- Package manager, init system and every preinstalled app: ask the user when we get there.
+- Development machine: Mac (this repo lives at ~/Projects/distro on the Mac).
+- Test machine: Ubuntu PC, running the distro in a VM. Only the VM runs there.
+- Repo: github.com/DinovLazar/distro (public).
+
+## Working rules
+
+- Go one step at a time.
+- Ask the user before every significant decision.
+- Never choose packages, apps, the licence, the name or the desktop environment on the user's behalf. Present options with a recommendation and let them pick.
+- Record each decision in this file once the user makes it.
