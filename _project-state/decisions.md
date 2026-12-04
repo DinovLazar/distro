@@ -140,3 +140,10 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The image starts from `quay.io/fedora/fedora-silverblue:45` (Fedora Atomic with GNOME), unchanged. Everything else in D-0.00-10 stays: image-based, Universal Blue template, GitHub Actions, Flatpak apps, one-step rollback. The polish target for the finished distro is **macOS / Ubuntu level**.
 - **Alternatives considered:** Keep KDE Plasma and customise it heavily. Rejected by the user for now.
 - **Consequences:** No GNOME customisation until the user asks. GNOME already uses Super for its own overview, and it does not allow the kind of free-floating overlay window KDE did, so the Super search bar, the taskbar dots and the widget will most likely be built as a GNOME Shell extension, which has to be kept working across GNOME releases (open question Q27).
+
+### D-7.03-1 · 2026-12-04 · First four wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four high-quality wallpapers in different styles using the chosen look, with reference images (Ubuntu low-poly mascot, illustrated landscape, cozy lofi scene, Windows 11 ribbons, silhouette on a sun). They liked all four and asked for them in the design folder.
+- **Decision:** `design/wallpapers/` holds wisp-silk, wisp-lowpoly-fox, wisp-night-valley and wisp-fox-moon (3840 x 2160 PNG) and their source code.
+- **Alternatives considered:** None rejected. Next: four natural green wallpapers (one in several colourways, like Fedora's), and two wallpapers with light and dark variants that carry the logo.
+- **Consequences:** The default wallpaper and whether the fox becomes a mascot are still open. Nothing is in the OS image yet.

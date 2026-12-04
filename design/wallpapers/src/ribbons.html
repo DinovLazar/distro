@@ -1,0 +1,66 @@
+<!doctype html><html><body style="margin:0;background:#000">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const W=innerWidth,H=innerHeight;
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
+r.setSize(W,H); r.setPixelRatio(1);
+r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=1.05;
+r.shadowMap.enabled=true; r.shadowMap.type=THREE.PCFSoftShadowMap;
+r.outputColorSpace=THREE.SRGBColorSpace;
+document.body.appendChild(r.domElement);
+const scene=new THREE.Scene();
+// background gradient via canvas texture
+const bg=document.createElement('canvas'); bg.width=512; bg.height=288; const g=bg.getContext('2d');
+let gr=g.createRadialGradient(330,150,10,300,150,420); gr.addColorStop(0,'#1d2236'); gr.addColorStop(0.55,'#10131d'); gr.addColorStop(1,'#07080c');
+g.fillStyle=gr; g.fillRect(0,0,512,288); let g2=g.createRadialGradient(300,170,0,300,170,230); g2.addColorStop(0,'rgba(79,107,255,0.22)'); g2.addColorStop(1,'rgba(79,107,255,0)'); g.fillStyle=g2; g.fillRect(0,0,512,288);
+const bt=new THREE.CanvasTexture(bg); bt.colorSpace=THREE.SRGBColorSpace; scene.background=bt;
+const cam=new THREE.PerspectiveCamera(30,W/H,0.1,100); cam.position.set(0,0,14); cam.lookAt(0,0,0);
+
+const P=new URLSearchParams(location.search);
+const N=+(P.get('n')||11);
+function C(u){ const A=+(P.get('amp')||2.0); return new THREE.Vector3(-8.5+17*u, A*Math.sin(u*Math.PI*1.7+0.35)-0.1+ +(P.get('cy')||0), 2.4*Math.cos(u*Math.PI*1.5)-0.5); }
+function sheet(i){
+  const segU=900, segV=40, f=i/(N-1);
+  const pos=[], idx=[];
+  const u0=0, u1=1;
+  const gap=+(P.get('gap')||0.07);
+  for(let a=0;a<=segU;a++){
+    const u=u0+(u1-u0)*a/segU;
+    const c=C(u), T=C(u+1e-3).sub(C(u-1e-3)).normalize();
+    const B0=new THREE.Vector3(0,0,1).cross(T).normalize();
+    const tw=+(P.get('t0')||0.5)+u*Math.PI*+(P.get('tw')||1.25);
+    const Bw=B0.clone().applyAxisAngle(T,tw);
+    const Nr=T.clone().cross(Bw).normalize();
+    const W0=+(P.get('w')||2.6); const w=(0.15+W0*Math.pow(Math.sin(Math.PI*u),0.9))*(1-0.03*i);
+    const sh=+(P.get('sh')||0.05)*i*Math.sin(u*5.0+1.2); // stagger edges
+    for(let b=0;b<=segV;b++){
+      const v=b/segV-0.5;
+      const p=c.clone().add(Bw.clone().multiplyScalar(v*w+sh*0.3)).add(Nr.clone().multiplyScalar(i*gap + 0.25*v*v*w));
+      pos.push(p.x,p.y,p.z);
+    }
+  }
+  for(let a=0;a<segU;a++)for(let b=0;b<segV;b++){
+    const kk=a*(segV+1)+b; idx.push(kk,kk+1,kk+segV+1, kk+1,kk+segV+2,kk+segV+1);
+  }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); geo.setIndex(idx); geo.computeVertexNormals();
+  const col=new THREE.Color().lerpColors(new THREE.Color(P.get('c0')||'#27346e'),new THREE.Color(P.get('c1')||'#7b8bd6'),f);
+  const m=new THREE.MeshPhysicalMaterial({color:col,roughness:+(P.get('ro')||0.38),metalness:0.0,side:THREE.DoubleSide,sheen:0.5,sheenColor:new THREE.Color('#aab6f0'),sheenRoughness:0.5});
+  const mesh=new THREE.Mesh(geo,m); mesh.castShadow=true; mesh.receiveShadow=true;
+  return mesh;
+}
+const grp=new THREE.Group();
+for(let i=0;i<N;i++) grp.add(sheet(i));
+grp.rotation.set(+(P.get('rx')||0.35), +(P.get('ry')||-0.4), +(P.get('rz')||0.2));
+grp.position.set(+(P.get('x')||1.2),+(P.get('y')||-0.2),0);
+scene.add(grp);
+scene.add(new THREE.HemisphereLight('#c8d0ff','#0a0c14',0.6));
+const key=new THREE.DirectionalLight('#ffffff',+(P.get('k')||4.5)); key.position.set(-6,8,9); key.castShadow=true;
+key.shadow.mapSize.set(4096,4096); const sc=key.shadow.camera; sc.left=-10;sc.right=10;sc.top=10;sc.bottom=-10;sc.near=1;sc.far=40; key.shadow.bias=-0.0004; key.shadow.normalBias=0.02; key.shadow.radius=6;
+scene.add(key);
+const rim=new THREE.DirectionalLight('#c3ccff',1.6); rim.position.set(8,-2,-6); scene.add(rim);
+const fill=new THREE.PointLight('#6f86ff',+(P.get('fl')||12),30,1.5); fill.position.set(4,-3,4); scene.add(fill);
+r.render(scene,cam);
+window.done=true;
+</script></body></html>
