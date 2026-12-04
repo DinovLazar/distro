@@ -33,6 +33,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/logo/variants/ — four logo variants (mono black, mono white, blue, app icon on a dark tile) as SVG and PNG, plus a preview PNG
 - design/logo/animation/ — the 3-second "wink" loop of the mark as GIF, MP4, transparent WebM and animated SVG
 - design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
+- design/wallpapers/ — Wisp wallpapers (4K PNG: silk, lowpoly-fox, night-valley, fox-moon, green-valley, hills-* in 6 colourways, ferns, floating-isle, ripple-light/dark, glass-light/dark, storybook-stream, storybook-waterfall), README, and src/ (HTML generators + render.js)
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables
 

@@ -140,3 +140,24 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The image starts from `quay.io/fedora/fedora-silverblue:45` (Fedora Atomic with GNOME), unchanged. Everything else in D-0.00-10 stays: image-based, Universal Blue template, GitHub Actions, Flatpak apps, one-step rollback. The polish target for the finished distro is **macOS / Ubuntu level**.
 - **Alternatives considered:** Keep KDE Plasma and customise it heavily. Rejected by the user for now.
 - **Consequences:** No GNOME customisation until the user asks. GNOME already uses Super for its own overview, and it does not allow the kind of free-floating overlay window KDE did, so the Super search bar, the taskbar dots and the widget will most likely be built as a GNOME Shell extension, which has to be kept working across GNOME releases (open question Q27).
+
+### D-7.03-1 · 2026-12-04 · First four wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four high-quality wallpapers in different styles using the chosen look, with reference images (Ubuntu low-poly mascot, illustrated landscape, cozy lofi scene, Windows 11 ribbons, silhouette on a sun). They liked all four and asked for them in the design folder.
+- **Decision:** `design/wallpapers/` holds wisp-silk, wisp-lowpoly-fox, wisp-night-valley and wisp-fox-moon (3840 x 2160 PNG) and their source code.
+- **Alternatives considered:** None rejected. Next: four natural green wallpapers (one in several colourways, like Fedora's), and two wallpapers with light and dark variants that carry the logo.
+- **Consequences:** The default wallpaper and whether the fox becomes a mascot are still open. Nothing is in the OS image yet.
+
+### D-7.03-2 · 2026-12-04 · Green set, Hills colourways and logo wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four natural green wallpapers (one in many colours, like Fedora's) and two wallpapers with light and dark variants, then for the logo in two wallpapers. After seeing previews they said "save all of them".
+- **Decision:** Added to `design/wallpapers/`: wisp-green-valley, wisp-hills-{forest,sea,autumn,dusk,rose,night}, wisp-ferns, wisp-floating-isle, wisp-ripple-{light,dark}, wisp-glass-{light,dark} (3840 x 2160 PNG) and their source. Ripple and Glass render the Prompt mark in 3D and as frosted glass, an exception to the logo's "no effects" rule that applies to these wallpapers only.
+- **Alternatives considered:** Smaller JPEG copies to keep the repo light. Not chosen; the PNGs (about 11 MB each) were kept at full quality.
+- **Consequences:** The default wallpaper (light and dark) is still open. Nothing is in the OS image yet.
+
+### D-7.03-3 · 2026-12-04 · Two storybook wallpapers close the wallpaper set
+- **Status:** Accepted (user asked for them; final look to be confirmed)
+- **Context:** The user shared a hand-drawn storybook landscape (ink outlines, dabbed foliage) and asked for "2 more and thats it": the same style done two different ways, in very high quality.
+- **Decision:** `wisp-storybook-stream.png` (daytime stream and footbridge) and `wisp-storybook-waterfall.png` (waterfall glade at golden hour) added to `design/wallpapers/`, with shared brush code `src/sb.js`.
+- **Alternatives considered:** None.
+- **Consequences:** The wallpaper set is complete at 19 for now. The default is still open.

@@ -10,7 +10,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 
 - **What exists.** A public GitHub repo (github.com/DinovLazar/distro) with a README, CLAUDE.md, a product spec (`product-spec.md`) and this set of project documents. A plain, unchanged Fedora Silverblue 45 (GNOME) image now builds on GitHub (`ghcr.io/dinovlazar/distro:latest`, signed), and a hand-run workflow makes an installer ISO and a qcow2 VM disk. The earlier Kinoite (KDE) build was booted in the VirtualBox VM; the user then switched to GNOME. There is no chat bar or other code.
 - **What is decided.** The name Wisp and its look (D-7.02-1 to 5), Fedora as the base, GNOME as the desktop (stock for now; polish target macOS / Ubuntu level), an image-based build from Fedora Silverblue 45 with the Universal Blue template, x86_64 only, open source, development on the Mac and testing in a VM on the Ubuntu PC. The user picks every preinstalled app. Memory and self-building will be off by default. See `decisions.md`.
-- **What is not decided.** Licence, the init system (to confirm), every preinstalled app, which AI models and providers the agent uses, and the rest of the branding (wallpapers, icons, dark theme, other themes). Name, logo, fonts and style are chosen: see `design/design-language.md`. See `open-questions.md`.
+- **What is not decided.** Licence, the init system (to confirm), every preinstalled app, which AI models and providers the agent uses, and the rest of the branding (default wallpaper, icons, dark theme, other themes). Name, logo, fonts and style are chosen: see `design/design-language.md`. See `open-questions.md`.
 
 ## Built
 
@@ -27,7 +27,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Skill recording | Not started |
 | Agent actions on the computer | Not started |
 | Memory and self-building (off by default) | Not started |
-| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). Wallpapers postponed. Nothing in the image yet |
+| 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). 19 wallpapers in `design/wallpapers/` (D-7.03-1 to 3); default not chosen. Nothing in the image yet |
 | Onboarding (distro setup, then agent chat) | Not started |
 | 4. App store (standalone, all distros, Send to agent) | Not started |
 | File manager and browser changes | Not started |
