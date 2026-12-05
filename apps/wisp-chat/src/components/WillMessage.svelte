@@ -1,0 +1,163 @@
+<script lang="ts">
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import avatar from "../assets/will-avatar.png";
+  import type { Approval } from "../lib/approval";
+  import type { WillTurn } from "../lib/turns";
+  import { renderMarkdown } from "../lib/markdown";
+  import ApprovalCard from "./ApprovalCard.svelte";
+
+
+  let {
+    turn,
+    onAnswer,
+  }: { turn: WillTurn; onAnswer: (a: Approval, choice: "once" | "always" | "deny") => void } = $props();
+
+
+  // Links open in the browser, never inside the chat window.
+  function onClick(e: MouseEvent) {
+    const target = e.target as HTMLElement;
+    const link = target.closest("a");
+    if (link?.href) {
+      e.preventDefault();
+      if (/^(https?|mailto):/.test(link.href)) openUrl(link.href);
+      return;
+    }
+    const copy = target.closest("button.copy") as HTMLButtonElement | null;
+    if (copy) {
+      const code = copy.parentElement?.querySelector("code")?.textContent ?? "";
+      navigator.clipboard.writeText(code);
+      copy.textContent = "Copied";
+      setTimeout(() => (copy.textContent = "Copy"), 1500);
+    }
+  }
+
+  // A Copy button on every code block.
+  function codeButtons(node: HTMLElement, _html: string) {
+    const add = () => {
+      for (const pre of node.querySelectorAll("pre")) {
+        if (pre.querySelector("button.copy")) continue;
+        const b = document.createElement("button");
+        b.className = "copy";
+        b.type = "button";
+        b.textContent = "Copy";
+        pre.appendChild(b);
+      }
+    };
+    add();
+    return { update: add };
+  }
+</script>
+
+<article class="will">
+  <img class="av" src={avatar} alt="" />
+  <div class="body">
+    <div class="name">Will</div>
+    {#each turn.parts as part, i (i)}
+      {#if part.kind === "text"}
+        {#if part.text.trim()}
+          {@const html = renderMarkdown(part.text)}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="md" onclick={onClick} use:codeButtons={html}>{@html html}</div>
+        {/if}
+      {:else}
+        <ApprovalCard approval={part.approval} onAnswer={(c) => onAnswer(part.approval, c)} />
+      {/if}
+    {/each}
+    {#if turn.status === "thinking" || (turn.status === "streaming" && turn.activity)}
+      <p class="activity">
+        <span class="spark"><i></i><i></i><i></i></span>
+        {turn.activity ?? "Thinking"}
+      </p>
+    {/if}
+    {#if turn.status === "stopped"}
+      <p class="aside">You stopped Will.</p>
+    {:else if turn.status === "error"}
+      <p class="aside error">{turn.error}</p>
+    {/if}
+  </div>
+</article>
+
+<style>
+  .will { display: flex; gap: 14px; align-items: flex-start; }
+  .av {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    flex: none;
+    box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(17, 18, 20, 0.15);
+  }
+  .body { flex: 1; min-width: 0; }
+  .name {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--wisp-text-secondary);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .md + .md { margin-top: 10px; }
+  .md { line-height: 1.6; overflow-wrap: anywhere; user-select: text; }
+  .md :global(p + p), .md :global(p + ul), .md :global(p + ol), .md :global(ul + p),
+  .md :global(ol + p), .md :global(pre + p), .md :global(p + pre) { margin-top: 10px; }
+  .md :global(ul), .md :global(ol) { padding-left: 22px; }
+  .md :global(li + li) { margin-top: 3px; }
+  .md :global(h1), .md :global(h2), .md :global(h3) { font-size: 16px; font-weight: 600; margin: 14px 0 6px; }
+  .md :global(a) { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+  .md :global(code) {
+    font-size: 13px;
+    background: var(--wisp-surface-sunken);
+    padding: 1px 5px;
+    border-radius: 6px;
+  }
+  .md :global(pre) {
+    position: relative;
+    margin: 10px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--wisp-surface-sunken);
+    overflow-x: auto;
+  }
+  .md :global(pre code) { background: none; padding: 0; font-size: 13px; line-height: 1.55; }
+  .md :global(pre button.copy) {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: var(--wisp-surface);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--wisp-text-secondary);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+  .md :global(pre:hover button.copy) { opacity: 1; }
+  .md :global(blockquote) { border-left: 3px solid var(--wisp-border); padding-left: 12px; color: var(--wisp-text-secondary); }
+  .md :global(table) { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
+  .md :global(th), .md :global(td) { border: 1px solid var(--wisp-border); padding: 5px 10px; }
+  .md :global(hr) { border: 0; border-top: 1px solid var(--wisp-border); margin: 14px 0; }
+  .activity {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--wisp-text-secondary);
+  }
+  /* Three sparks from Will's tail, softly pulsing. */
+  .spark { display: inline-flex; gap: 3px; }
+  .spark i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--wisp-accent);
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  .spark i:nth-child(2) { animation-delay: 0.15s; }
+  .spark i:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes pulse { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .spark i { animation: none; opacity: 0.7; } }
+  .aside { margin-top: 6px; font-size: 13px; color: var(--wisp-text-secondary); }
+  .aside.error { color: var(--danger); }
+</style>

@@ -25,6 +25,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Taskbar dots (Phase 2.03): white = working, yellow blinking = needs you, green = answer ready, gray = seen (D-2.03-1). Same extension, `dots.js`.
 - Chat widget (Phase 2.04): drops down from the dots on hover or click; 5 newest chats, then "Show all chats" opens the harness app (D-2.04-1). `widget.js`.
 - Allow/deny popups (Phase 2.05): drop down under the dots by themselves without taking the keyboard (D-2.05-2); Deny / Allow / Always allow, always-ask steps only Deny / Allow once (D-2.05-1). `approvals.js`. Which steps ask: the `wisp-autonomy` Hermes plugin in `system_files/usr/share/wisp/hermes-plugins/` (D-2.05-3).
+- Chat-view (Phase 3.01): Tauri app in `apps/wisp-chat/`, screens in Svelte + TypeScript (D-3.01-1); voice messages become text on the PC with Hermes's local speech-to-text, never an online service (D-3.01-2); compiled inside the image build, launcher "Wisp" (D-3.01-3); a model and effort picker in the message box (D-3.01-5).
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Build: image-based (bootc) from Fedora Silverblue 45, using the Universal Blue template, built on GitHub Actions. Apps mostly as Flatpaks.
 - Init system and every preinstalled app: ask the user when we get there.

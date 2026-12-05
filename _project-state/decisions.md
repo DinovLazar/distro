@@ -258,6 +258,37 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Forking Hermes's approval code; Hermes's approval-transport plugins (they replace the prompt surface, but the run API already reaches the extension).
 - **Consequences:** Best effort, not a sandbox: it reads commands and paths, and a determined program can hide what it does. Hermes's hard blocklist stays on underneath. The free folders (agent and projects folders) are empty until Q20 and Q23 place them, so on Balanced every file change in the home folder asks for now.
 
+### D-3.01-1 · 2026-12-05 · Chat-view's screens are written in Svelte
+- **Status:** Accepted (user)
+- **Context:** Phase 3.01 starts the Tauri chat app (D-2.01-3), whose window is a web UI. Claude asked what to write it with and recommended Svelte.
+- **Decision:** Svelte 5 with TypeScript, built by Vite (no SvelteKit). The app lives in `apps/wisp-chat/`.
+- **Alternatives considered:** React; plain TypeScript with no framework.
+- **Consequences:** A small, fast window that should scale to the extended-view panels (Part 4). Markdown via marked + DOMPurify; Inter and JetBrains Mono are bundled with the app.
+
+### D-3.01-2 · 2026-12-05 · Voice messages become text on the PC
+- **Status:** Accepted (user)
+- **Context:** The spec says chat-view can "send a voice message". Hermes Agent has no speech-to-text over its API, but its own Python code can transcribe locally (faster-whisper) or through online services.
+- **Decision:** On this PC, free and private: the app records the microphone and Hermes's local speech-to-text turns it into text in the composer, where the user can read it before sending. No online service is used, and none is fallen back to.
+- **Alternatives considered:** Through an online service (OpenAI or Groq key); leaving voice out of Phase 3.01.
+- **Consequences:** When Hermes goes into the image it needs its `voice` extra. The speech model (~150 MB) downloads on first use, so the first voice message is slow. Not yet tested with a real model: the cloud test machine cannot download it.
+
+### D-3.01-3 · 2026-12-05 · The chat app is compiled inside the image build
+- **Status:** Accepted (user)
+- **Context:** CLAUDE.md says apps are mostly Flatpaks, but chat-view is part of Wisp itself, like the spotlight extension. Claude recommended building it in the image.
+- **Decision:** A throwaway Fedora 45 stage in the `Containerfile` compiles the app on every image build and copies `/usr/bin/wisp-chat` into the image. The launcher (`io.github.dinovlazar.Wisp.desktop`, named "Wisp") and the icon come from `system_files/`. The image gains the WebKitGTK 4.1 runtime (`webkit2gtk4.1`), which the app needs.
+- **Alternatives considered:** A Flatpak; not in the image yet.
+- **Consequences:** One pipeline, a few minutes longer per build. The widget's "Show all chats" now finds the app (it opens a new chat until extended-view exists).
+
+### D-3.01-4 · 2026-12-05 · Claude's choices inside Phase 3.01 (easy to change)
+- **Status:** Accepted (Claude, reported to the user)
+- **Decision:** (1) When Will needs a yes during a chat-view chat, the question shows inside that chat, with the same buttons and always-ask rules as the dots' popups (D-2.05-1), because chat-view chats are not yet linked to the dots (Phase 3.02 decides how both meet). (2) The window draws its own 52 px header (harness button, title, close) instead of GNOME's frame, as in the app style (section 7 of the design language). (3) Files and folders are passed to Will as `[Attached …: /path]` lines; pictures also as image parts. (4) Each chat-view chat is a Hermes session named `wisp-<time>-<random>`. (5) The app name on the launcher is "Wisp", from the planned app id.
+
+### D-3.01-5 · 2026-12-05 · A model and effort picker in the chat
+- **Status:** Accepted (user asked: "add a model and effort choose selector")
+- **Context:** Hermes lets each request name a provider, a model and a reasoning effort, and lists every signed-in provider's models at `/api/model/options`.
+- **Decision:** A small pill in the message box ("claude-opus-5-5 · High") opens a panel: the models grouped by provider, with "Will's default" on top, and an effort row Auto / Low / Medium / High / Max (Hermes's `reasoning_effort` unset / low / medium / high / xhigh). The effort row hides for models that have none. The choice goes with each message and is remembered for the next chats. It sits inside the chat, in line with "no options outside the chat" (Part 2).
+- **Consequences:** Placement, labels and the five effort steps are Claude's choices, easy to change. Picking a model whose provider is not reachable fails like any engine error.
+
 ### D-7.01-1 · 2026-12-05 · Preinstalled: Blur my Shell, blurring only the overview and the lock screen
 - **Status:** Accepted (user)
 - **Context:** Phase 7.01 (the app list): the user picks every preinstalled app (D-0.00-5). The user asked: "make blur my shell a pre installed gnome extention". Claude asked which parts it should blur by default and recommended "everything but the top bar". The user picked "Only overview and lock screen", asked to see all four options rendered, and after viewing them confirmed C (only overview and lock screen). The renders are in the project files (`wisp-blur-v1/`).

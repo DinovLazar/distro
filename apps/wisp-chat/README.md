@@ -1,0 +1,79 @@
+# Wisp chat-view (`wisp-chat`)
+
+Phase 3.01: one clean chat with Will. No side panels and no options outside
+the chat (product-spec.md, Part 2). Tauri 2 (Rust) with a Svelte 5 +
+TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
+(`io.github.dinovlazar.Wisp.desktop`), command `wisp-chat`.
+
+## What it does
+
+- Talks to Will's engine, Hermes Agent's local API server, with the key and
+  port from `~/.hermes/.env` (or `$HERMES_HOME/.env`), like the GNOME Shell
+  extension. Each chat is a Hermes session with its own id (`wisp-…`).
+- Streams Will's answer as Markdown (marked + DOMPurify), shows what Will is
+  doing ("Running a command", "Searching the web") and has a stop button.
+- **Allow/deny inside the chat:** when Will needs a yes during this chat, the
+  question shows in the chat itself, with the same buttons and rules as the
+  popups over the taskbar dots (D-2.05-1). See "Open ends" below.
+- **Add a file, folder or picture** with "+" or by dropping it on the window.
+  Files and folders travel as `[Attached file: /path]` lines (Will opens them
+  with its own file tools); pictures also go as image parts a vision model can
+  see (up to 15 MB each).
+- **Voice messages** (D-3.01-2): the microphone records with `pw-record`
+  (PipeWire; `arecord` as fallback) and Hermes's **local** speech-to-text
+  (faster-whisper) turns it into text in the composer, to read and send.
+  Nothing goes to an online service; if local speech-to-text is not installed
+  it says so instead of falling back to the cloud.
+- **Model and effort picker** in the message box (the user asked, 5 Dec):
+  every model of every signed-in provider, from Hermes's `/api/model/options`,
+  plus "Will's default"; effort Auto / Low / Medium / High / Max (Hermes's
+  `reasoning_effort`: unset, low, medium, high, xhigh), hidden for models
+  without it. Sent with each message as `provider`, `model` and
+  `model_options`; remembered for the next chats.
+- `wisp-chat --chat <session id>` reopens an earlier chat.
+
+## Files
+
+| Path | What |
+|---|---|
+| `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts` |
+| `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
+| `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
+| `src-tauri/src/voice.rs` | Recording and local transcription |
+| `src-tauri/src/lib.rs` | Commands, attachments, `--chat` |
+| `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |
+
+Colours and sizes come from `design/tokens/tokens.css`; Inter and JetBrains
+Mono are bundled (`@fontsource-variable`, SIL OFL 1.1).
+
+## Build and run
+
+Needs Rust, Node 20+ and the WebKitGTK 4.1 headers (Fedora:
+`webkit2gtk4.1-devel gtk3-devel libsoup3-devel librsvg2-devel`).
+
+```sh
+npm ci
+npx tauri dev                        # live reload
+npx tauri build --no-bundle          # -> src-tauri/target/release/wisp-chat
+npm run check                        # type check
+```
+
+The image build compiles it in its own Fedora 45 stage (`Containerfile`,
+D-3.01-3) and installs `/usr/bin/wisp-chat`, the launcher and the icon
+(`system_files/usr/share/`). Hermes Agent is not in the image yet, so the app
+shows "Will isn't set up yet" until Hermes is installed by hand (see the
+spotlight extension's README).
+
+For voice on a hand-installed Hermes: install it with the `voice` extra
+(`uv sync --extra voice`); the speech model (~150 MB, "base") downloads on
+first use. `WISP_HERMES_PYTHON` can point at Hermes's Python if `hermes` is
+not on `PATH`.
+
+## Open ends
+
+- Chats from the spotlight and dots do not open here yet, and the widget's
+  "Show all chats" opens a new chat: linking them is Phase 3.02.
+- The top-left button only says extended-view is coming (Phase 3.03 / Part 4).
+- Pasting a picture from the clipboard is not supported yet (drop or "+").

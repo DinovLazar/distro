@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Wisp
+GenericName=Chat with Will
+Comment=Talk to Will, the AI that lives in Wisp
+Exec=wisp-chat
+Icon=io.github.dinovlazar.Wisp
+Terminal=false
+Categories=Utility;GTK;
+Keywords=AI;assistant;chat;Will;agent;
+StartupNotify=true
+StartupWMClass=wisp-chat
