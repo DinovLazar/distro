@@ -36,7 +36,9 @@ The user expects to add and change a lot during testing.
 ### The small widget
 - **Hovering over** or **clicking** the dots opens a **small widget on top of them**.
 - It lists the **5 newest chats**, with **chat names**, what each is doing and **how long each has been working**. A **"Show all chats"** button under them opens the harness app (extended-view) (the user, 2026-12-05; D-2.04-1).
-- **Clicking a chat** opens it in **chat-view** (Part 2).
+- **Clicking a chat** opens it in **chat-view** (Part 2), live if Will is still working on it (Phase 3.02).
+- Until extended-view exists, **"Show all chats"** opens an **All chats** list in the Wisp app: every saved chat, however it was started, newest first, with a search (the user, 2026-12-05; D-3.02-1).
+- Chats started in the Wisp app get **dots too**. A chat on screen in the app turns gray as soon as Will finishes, and its yes/no question asks in the chat instead of over the dots (the user, 2026-12-05; D-3.02-2).
 
 ### Allow/deny popups
 - When the agent needs a yes, the **allow/deny popup appears above the dots**, in the same place as the widget (the user, 2026-12-05; D-2.01-3).

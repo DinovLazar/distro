@@ -2,16 +2,24 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import Icon from "./Icon.svelte";
 
-  let { title, onHarness }: { title: string; onHarness: () => void } = $props();
+  // Top-left: the chat list until extended-view exists (Part 4, D-3.02-1),
+  // or back to the chat from the list.
+  let { title, mode, onLeft }: { title: string; mode: "list" | "back"; onLeft: () => void } = $props();
   const win = getCurrentWindow();
 </script>
 
-<!-- 52 px header: harness button top-left, chat title in the centre (section 7).
+<!-- 52 px header: chats button top-left, chat title in the centre (section 7).
      The empty parts drag the window; a double click maximises it. -->
 <header data-tauri-drag-region>
-  <button class="harness" title="Extended view" aria-label="Open extended view" onclick={onHarness}>
-    <Icon name="harness" />
-  </button>
+  {#if mode === "list"}
+    <button class="harness" title="All chats" aria-label="All chats" onclick={onLeft}>
+      <Icon name="harness" />
+    </button>
+  {:else}
+    <button class="harness" title="Back" aria-label="Back" onclick={onLeft}>
+      <Icon name="back" />
+    </button>
+  {/if}
   <h1 data-tauri-drag-region title={title}>{title}</h1>
   <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
     <Icon name="close" size={10} />

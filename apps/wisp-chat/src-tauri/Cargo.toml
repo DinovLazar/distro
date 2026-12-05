@@ -21,7 +21,10 @@ serde_json = "1"
 # Will's engine runs on 127.0.0.1 only, so plain HTTP is enough: no TLS stack.
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream"] }
 futures-util = "0.3"
-tokio = { version = "1", features = ["process", "time", "macros"] }
+tokio = { version = "1", features = ["process", "time", "macros", "sync"] }
+# Talks to the Wisp GNOME Shell extension (linked chats, Phase 3.02).
+# Already in the build through the file dialog; same version, same features.
+zbus = "5"
 base64 = "0.22"
 libc = "0.2"
 

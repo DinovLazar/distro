@@ -1,0 +1,70 @@
+//! Linked chats (Phase 3.02): this app and the taskbar dots share chats.
+//!
+//! The Wisp GNOME Shell extension puts a small D-Bus object on the session
+//! bus (see its `link.js`). The app tells it which runs it starts, so they
+//! get dots too (D-3.02-2), and which chat each window shows, so an answer
+//! on screen counts as seen and a click in the widget can bring the right
+//! window forward. Outside GNOME, or without the extension, every call here
+//! quietly does nothing.
+
+use std::sync::OnceLock;
+
+use tokio::sync::Mutex;
+use zbus::Connection;
+
+const DEST: &str = "org.gnome.Shell";
+const PATH: &str = "/io/github/dinovlazar/Wisp/Chats";
+const IFACE: &str = "io.github.dinovlazar.Wisp.Chats";
+
+static BUS: OnceLock<Mutex<Option<Connection>>> = OnceLock::new();
+
+async fn bus() -> Option<Connection> {
+    let slot = BUS.get_or_init(|| Mutex::new(None));
+    let mut slot = slot.lock().await;
+    if slot.is_none() {
+        *slot = Connection::session().await.ok();
+    }
+    slot.clone()
+}
+
+async fn call<B, R>(method: &str, body: &B) -> Option<R>
+where
+    B: serde::Serialize + zbus::zvariant::DynamicType,
+    R: for<'d> zbus::zvariant::DynamicDeserialize<'d>,
+{
+    let conn = bus().await?;
+    let reply = conn.call_method(Some(DEST), PATH, Some(IFACE), method, body).await.ok()?;
+    reply.body().deserialize::<R>().ok()
+}
+
+/// A run started here: give it a dot.
+#[tauri::command]
+pub async fn shell_started(session: String, run: String, title: String) {
+    let _: Option<()> = call("Started", &(session, run, title)).await;
+}
+
+/// What this window shows ("list", "" for a new chat, or a chat id) and
+/// whether it has the keyboard.
+#[tauri::command]
+pub async fn shell_viewing(view: String, focused: bool) {
+    let _: Option<()> = call("Viewing", &(view, std::process::id(), focused)).await;
+}
+
+/// The run Will is still on in this chat, if the dots know one.
+#[tauri::command]
+pub async fn shell_active_run(session: String) -> Option<String> {
+    let run: String = call("ActiveRun", &(session,)).await?;
+    (!run.is_empty()).then_some(run)
+}
+
+/// Bring the window that shows this chat forward. False if none does.
+#[tauri::command]
+pub async fn shell_focus_chat(session: String) -> bool {
+    call("FocusChat", &(session,)).await.unwrap_or(false)
+}
+
+/// The state of every chat with a dot: [{session, state}], as JSON.
+#[tauri::command]
+pub async fn shell_states() -> String {
+    call("States", &()).await.unwrap_or_else(|| "[]".to_string())
+}

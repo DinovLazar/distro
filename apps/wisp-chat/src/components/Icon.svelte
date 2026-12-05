@@ -31,6 +31,12 @@
     <path d="M4 6l4 4 4-4" />
   {:else if name === "minimize"}
     <path d="M4 8h8" />
+  {:else if name === "search"}
+    <circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3 3" />
+  {:else if name === "compose"}
+    <path d="M13.5 8.5v4a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12.5V4A1.5 1.5 0 0 1 4 2.5h4" /><path d="M11.5 2a1.4 1.4 0 0 1 2 2L8 9.5l-2.5.5.5-2.5z" />
+  {:else if name === "back"}
+    <path d="M10 3 5 8l5 5" />
   {:else if name === "maximize"}
     <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
   {/if}

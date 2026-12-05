@@ -30,19 +30,34 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   `reasoning_effort`: unset, low, medium, high, xhigh), hidden for models
   without it. Sent with each message as `provider`, `model` and
   `model_options`; remembered for the next chats.
-- `wisp-chat --chat <session id>` reopens an earlier chat.
+- **Linked chats** (Phase 3.02, D-3.02-1 to 3):
+  - `wisp-chat --chat <id> [--run <id>]` opens a chat, however it was started
+    (Super, this app, or Hermes's own doors). If Will is still on it, the
+    answer so far shows at once and the rest streams in (with its allow/deny
+    question, if any). The taskbar widget opens chats this way.
+  - **All chats** (`wisp-chat --all`, the widget's "Show all chats", or the
+    top-left button): every saved chat, newest first, grouped by day, with a
+    search; chats from outside Wisp carry a label ("Terminal"), chats Will is
+    on show their dot colour. The new-chat screen lists three recent chats.
+  - Chats started here get a **taskbar dot** too (D-3.02-2). A chat on screen
+    in a focused window turns gray as soon as Will finishes, and its question
+    asks in the chat instead of popping up over the dots.
+  - The app tells the Wisp GNOME Shell extension what it does over D-Bus
+    (`src-tauri/src/link.rs`, the extension's `link.js`). Without GNOME or the
+    extension the app still works on its own.
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts` |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
-| `src-tauri/src/lib.rs` | Commands, attachments, `--chat` |
+| `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) |
+| `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
 | `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |
 
 Colours and sizes come from `design/tokens/tokens.css`; Inter and JetBrains
@@ -73,7 +88,8 @@ not on `PATH`.
 
 ## Open ends
 
-- Chats from the spotlight and dots do not open here yet, and the widget's
-  "Show all chats" opens a new chat: linking them is Phase 3.02.
-- The top-left button only says extended-view is coming (Phase 3.03 / Part 4).
+- The top-left button opens All chats until extended-view exists (Phase 3.03
+  / Part 4), which later takes the list into its side panel.
+- An allow/deny answered over the dots shows in the chat as "answered
+  elsewhere": Hermes's event does not say what the answer was.
 - Pasting a picture from the clipboard is not supported yet (drop or "+").

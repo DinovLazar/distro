@@ -1,9 +1,10 @@
 // The chat widget (Phase 2.04): drops down from the taskbar dots on hover or
 // click. Lists the 5 newest chats, each with its name, what it is doing and
 // how long Will has been working on it. A "Show all chats" row under them
-// opens the harness app (extended-view, Part 4) (the user, 5 Dec). Clicking a
-// chat opens it; until chat-view exists (Part 3) that shows the answer as a
-// notification. Look: the "calm list" the user picked (D-2.04-2).
+// opens the chat list in the Wisp app until the harness app (extended-view,
+// Part 4) exists (D-2.04-1, D-3.02-1). Clicking a chat opens it in the Wisp
+// app (Phase 3.02, see link.js). Look: the "calm list" the user picked
+// (D-2.04-2).
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';

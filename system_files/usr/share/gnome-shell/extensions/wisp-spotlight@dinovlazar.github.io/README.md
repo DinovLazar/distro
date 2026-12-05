@@ -1,6 +1,6 @@
 # Wisp spotlight (GNOME Shell extension)
 
-Phases 2.02 to 2.05. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
+Phases 2.02 to 2.05, linked with the Wisp app in Phase 3.02. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
@@ -21,7 +21,14 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 
 ## Chat widget (Phase 2.04)
 
-**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). **Show all chats** under them opens the harness app (extended-view, Part 4, planned id `io.github.dinovlazar.Wisp.desktop`); until it exists it says so (D-2.04-1). Clicking a chat shows its answer as a notification until chat-view (Part 3) exists; a green dot then turns gray.
+**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). Clicking a chat opens it in the Wisp app, live if Will is still on it; a green dot then turns gray. **Show all chats** opens the All chats list in the Wisp app until the harness app (extended-view, Part 4) exists (D-2.04-1, D-3.02-1). Without the Wisp app installed, a click shows the answer as a notification.
+
+## Linked chats (Phase 3.02)
+
+- Chats from Super carry a chat id (`wisp-<time>-<rand>`), so the Wisp app can open them.
+- Chats started in the Wisp app get dots too (D-3.02-2); a follow-up in a chat that still has a dot reuses it.
+- A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
+- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3).
 
 ## Allow/deny popups (Phase 2.05)
 
@@ -46,6 +53,7 @@ Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share
 | `dots.js` | The taskbar dots: layout, colours, blinking |
 | `widget.js` | The chat widget that drops down from the dots |
 | `approvals.js` | The allow/deny popups under the dots |
+| `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

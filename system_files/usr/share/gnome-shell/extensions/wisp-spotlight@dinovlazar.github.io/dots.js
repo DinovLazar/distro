@@ -51,8 +51,11 @@ let nextChatId = 1;
 
 // One chat as the dots (and later the widget) know it.
 export class Chat {
-    constructor(prompt) {
+    // `sessionId` is the chat's id in Will's engine, the same one the Wisp
+    // app uses (linked chats, Phase 3.02).
+    constructor(prompt, sessionId) {
         this.id = nextChatId++;
+        this.sessionId = sessionId;
         this.prompt = prompt;
         this.title = prompt.length > 48 ? `${prompt.slice(0, 47)}…` : prompt;
         this.startedAt = GLib.get_monotonic_time();
