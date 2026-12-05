@@ -30,6 +30,10 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 - A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
 - `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3).
 
+## Scheduled jobs (Phase 4.03)
+
+Will's scheduled jobs (crons, made in the Wisp app's Crons page) run on their own. `crons.js` looks at Hermes's chats from cron runs every 30 seconds (`/api/sessions?source=cron`; Hermes has no event stream for them): a run gets a white dot while Will works, and when it finishes the dot goes **green** and a **notification** ("Scheduled job done: <name>", with the start of Will's answer) pops up; clicking it opens the chat in the Wisp app (D-4.03-2). A run without an answer gets a gray dot and a "had a problem" notification; a run whose check saw nothing new just drops its dot. Runs that ended before the shell started are left alone.
+
 ## Allow/deny popups (Phase 2.05)
 
 When Will needs a yes, its dot blinks yellow and a popup **drops down under the dots by itself**. It does **not take the keyboard**, so typing in another app can never answer it (D-2.05-2). It shows the chat, what Will wants to do in plain words, and the command or file.
@@ -54,6 +58,7 @@ Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share
 | `widget.js` | The chat widget that drops down from the dots |
 | `approvals.js` | The allow/deny popups under the dots |
 | `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
+| `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

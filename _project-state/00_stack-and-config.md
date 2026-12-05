@@ -149,3 +149,15 @@ The only home for the stack: base system, build tooling, components and their ex
 | Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
 | Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
 | Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |
+
+## 2026-12-05 · Phase 4.03 crons, skills and plugins (D-4.03-1 to 6)
+
+| Item | Value | Decision |
+|---|---|---|
+| Crons | Hermes API server `/api/jobs` (`GET ?include_disabled=true`, `POST` `{name, prompt, schedule, deliver: "local"}`, `POST /{id}/pause`, `/resume`, `/run`, `DELETE /{id}`); a job's runs are the chats `cron_<id>_*` from `GET /api/sessions?source=cron` | D-4.03-1, D-4.03-6 |
+| Skills | Read from `$HERMES_HOME/skills/**/SKILL.md` (front matter `name`, `description`; `.bundled_manifest` = built in, `.hub/lock.json` = added, the rest made by Will); on/off via `hermes config get/set skills.disabled`; `hermes skills search <q> --source all --limit 20 --json`, `install <id> --yes [--force]`, `uninstall <name> --yes` | D-4.03-3, D-4.03-6 |
+| Plugins | `hermes plugins list --json` (bundled ones hidden except disk-cleanup and security-guidance), `enable <name> --no-allow-tool-override`, `disable`, `search <q> --json`, `install <catalog name or https://github.com/o/r> --enable --yes-deps`, `remove` | D-4.03-4, D-4.03-6 |
+| `hermes` binary | `$WISP_HERMES_BIN`, then `$PATH`, `~/.local/bin/hermes`, `~/.hermes/hermes-agent/venv/bin/hermes`, `/usr/bin/hermes`, `/usr/local/bin/hermes`; run with `NO_COLOR=1 TERM=dumb COLUMNS=200`, no stdin | D-4.03-6 |
+| Taskbar | Extension `crons.js` polls `GET /api/sessions?source=cron&limit=20` every 30 s; end reasons `cron_complete` (green), `cron_incomplete_no_output` (failed), `cron_suppressed` (no dot); notification text from `GET /api/sessions/{id}/messages`; `MessageTray.Source` + `Notification` `activated` | D-4.03-2 |
+| New dependencies | None (Rust, npm and extension) | — |
+| Tested against | Stand-ins `apps/wisp-chat/src-tauri/test-fixtures/` that print what Hermes Agent main `47892f63` (5 Dec 2026) prints, read from its source; the cloud container was not allowed to install Hermes this time. Rust `cargo test` 6 pass; svelte-check clean; `crons.js` logic checked in Node | — |

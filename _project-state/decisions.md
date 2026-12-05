@@ -491,3 +491,33 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, technical)
 - **Decision:** Wisp keeps its own project list in `~/.config/wisp/projects.json` (`apps/wisp-chat/src-tauri/src/projects.rs`): name, folder, notes and chat ids. Hermes's own `projects.db` is not used: it matches chats to projects by the folder a terminal session started in, which Hermes's API server can't set. Each message in a project's chat sends the project's name, folder and notes as the run's `instructions`, which Hermes adds to the end of the system prompt. Rename, pin and delete use Hermes's `PATCH` and `DELETE /api/sessions/{id}`; a project's page reads its chats one by one (`GET /api/sessions/{id}`), so old chats show without paging.
 - **Consequences:** Will is told the folder in words and moves there itself. If Hermes's API server later lets a run start in a folder, Wisp can pass the project's folder directly.
+
+### D-4.03-1 · 2026-12-05 · How you make a scheduled job (cron)
+- **Status:** Accepted (user picked "Both")
+- **Context:** Phase 4.03 (crons, plugins and skills). Will's crons are Hermes Agent's cron jobs, which Hermes can also make from any chat.
+- **Decision:** The Crons page has a **New job** button that opens a short form in the panel: "What should Will do?" and "When?" in plain words ("every weekday at 8am", "every 2h", "in 30m"), with quick picks (Every morning, Weekdays 9am, Every hour, Mondays, In 1 hour once). Under it, **"Or just ask Will in a chat"** starts a new chat with "Make a scheduled job: " waiting in the message box.
+- **Alternatives considered:** The form only; asking Will in a chat only.
+
+### D-4.03-2 · 2026-12-05 · How Wisp tells you a scheduled job finished
+- **Status:** Accepted (user picked "Dot and notification")
+- **Decision:** Each run of a job is a chat of its own, marked Scheduled in the chat list. While Will works on it, it has a white taskbar dot like any chat; when it finishes the dot goes **green**, and a **GNOME notification** says "Scheduled job done: <name>" with the start of Will's answer. Clicking the notification (or the dot's row in the widget) opens the chat in the Wisp app. A run that ends without an answer gets a gray dot and a "had a problem" notification; a run whose check found nothing new (Hermes's "suppressed" runs) just drops its dot.
+- **Alternatives considered:** Green dot only; notification only; quietly in the chat list.
+
+### D-4.03-3 · 2026-12-05 · Where new skills come from
+- **Status:** Accepted (user picked "Official + community hubs")
+- **Decision:** "Add skills" on the Skills page searches the official skills (the ~140 that Nous Research reviews and ships with Hermes) and the community hubs (skills.sh, ClawHub, LobeHub and the others Hermes knows). Hermes safety-scans every skill before it installs. A skill the scan has doubts about is added only after the user presses "Add anyway"; a skill the scan finds dangerous is never added. There is no box to paste any link. On 2026-12-05 the user added: **Will can also make his own skills when asked**, so the page has a "Made by Will" group and a "Teach Will a new skill" link that starts a chat for it.
+- **Alternatives considered:** Official skills only; anywhere, including any GitHub link.
+
+### D-4.03-4 · 2026-12-05 · Where new plugins come from
+- **Status:** Accepted (user picked "Catalog + GitHub link")
+- **Decision:** "Add plugins" searches Hermes's plugin catalog (each entry reviewed by a Nous maintainer and pinned to an exact commit) with one-click Add, and has an **"Install from a link"** box for any GitHub plugin. Before a link installs, Wisp warns: "Nobody reviewed this plugin. It runs code on your computer, with your permissions. Only add it if you trust whoever made it", and the user must press "Install anyway".
+- **Alternatives considered:** The catalog only; no adding until the app store.
+
+### D-4.03-5 · 2026-12-05 · What the three pages show
+- **Status:** Accepted (Claude, layout; within D-4.01-1 and D-4.03-1 to 4)
+- **Decision:** All three pages open inside the 280 px right panel (D-4.01-1). **Crons:** the jobs, running ones first, each with a status dot, its schedule in words and "Next: Tomorrow 8:00" (or Paused, Running now); a job opens in place with what Will does, its last run, Run now, Pause / Resume, Delete (asks once) and its last ten runs, which open in the middle. **Skills:** a search over Will's skills, in three groups, Made by Will, Added and Built in, each with an on/off switch; an added skill can be removed. "Add skills" opens as a sub-page (the back arrow and Esc come back). **Plugins:** only add-ons are listed: Wisp's own (`wisp-autonomy`) first, then what the user added and Hermes's two stand-alone ones (disk-cleanup, security-guidance). Hermes's other ~90 bundled plugins are AI providers, phone-chat connections and search or memory back ends; they belong to Settings and Phone chat (Phase 4.04). Turning off `wisp-autonomy` asks first, because Will then stops following the Careful / Balanced / Free level. A scheduled run's chat is read-only in Hermes, so the Wisp app says "A scheduled run can't be continued. Start a new chat to follow up."
+
+### D-4.03-6 · 2026-12-05 · How crons, skills and plugins are built
+- **Status:** Accepted (Claude, technical)
+- **Decision:** Crons use Hermes's API server (`/api/jobs`: list, create, pause, resume, run, delete), with `deliver: local`; a job's runs are the chats whose id starts with `cron_<job id>_` (`apps/wisp-chat/src-tauri/src/crons.rs`). Skills and plugins have no API-server routes, so the app runs Hermes's own command line (`src-tauri/src/hermes.rs`; `hermes` from `$WISP_HERMES_BIN`, `$PATH`, `~/.local/bin`, Hermes's installer folder or `/usr/bin`): `config get/set skills.disabled`, `skills search --json`, `skills install --yes [--force]`, `skills uninstall --yes`, `plugins list --json`, `plugins enable --no-allow-tool-override`, `plugins disable`, `plugins search --json`, `plugins install --enable --yes-deps`, `plugins remove`. The skill list reads the SKILL.md files under `~/.hermes/skills/` itself (Hermes's `/v1/skills` leaves out switched-off skills). The taskbar side is `crons.js` in the Wisp GNOME Shell extension: every 30 seconds it reads `/api/sessions?source=cron`, because Hermes has no event stream for cron runs.
+- **Consequences:** Hermes's safety scan, catalog pins and config rules stay Hermes's. If Hermes adds API routes for skills and plugins, `skills.rs` and `plugins.rs` can switch to them without the pages changing.
