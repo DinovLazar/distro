@@ -106,17 +106,38 @@
   box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
 }
 
-/* Stand-in for the taskbar dots (Phase 2.03 decides colours and layout). */
-.wisp-sparks {
-  spacing: 4px;
-  padding: 0 6px;
+/* Taskbar dots (Phase 2.03, D-2.03-1): two rows at the right end of the
+   top bar. Colours from design/tokens dot-white/yellow/green/gray. */
+.wisp-dots {
+  spacing: 6px;
+  padding: 0 8px 0 6px;
 }
 
-.wisp-spark {
-  width: 8px;
-  height: 8px;
+.wisp-dot {
+  width: 7px;
+  height: 7px;
+  min-width: 7px;
+  min-height: 7px;
   border-radius: 4px;
-  background-color: #4F6BFF;
+  padding: 0;
+  border: none;
+  background-color: #FFFFFF;
+}
+
+.wisp-dot-white { background-color: #FFFFFF; }
+.wisp-dot-yellow { background-color: #F5B83D; }
+.wisp-dot-green { background-color: #3CCB7F; }
+.wisp-dot-gray { background-color: #B9BAC0; }
+
+.wisp-dot:hover {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.wisp-dots-more {
+  font-family: "Inter", "Cantarell", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #B9BAC0;
 }
 
 /* Gray autofill on top of the entry. Font and padding must match .wisp-entry. */
@@ -124,4 +145,164 @@
   font-size: 20px;
   padding: 6px 0;
   color: #9A9CA3; /* not transparent: Clutter multiplies every span by this alpha */
+}
+
+/* Chat widget (Phase 2.04): drops down from the dots. Wisp card style:
+   white surface, 18px radius, raised shadow, Inter; type scale from tokens
+   (title 15, body 14, small 13, caption 12). */
+.wisp-widget {
+  min-width: 344px;
+  font-family: "Inter", "Cantarell", sans-serif;
+  color: #111214;
+}
+
+.wisp-widget .popup-menu-content {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(17, 18, 20, 0.08);
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.18);
+  padding: 6px;
+}
+
+.wisp-widget-header {
+  spacing: 12px;
+  padding: 10px 12px 12px;
+}
+
+.wisp-widget-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background-color: #EEF1FF;
+}
+
+.wisp-widget-will {
+  icon-size: 26px;
+}
+
+.wisp-widget-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111214;
+}
+
+.wisp-widget-summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: #5C5E66;
+  padding-top: 1px;
+}
+
+.wisp-widget .wisp-widget-row {
+  spacing: 12px;
+  padding: 9px 12px;
+  margin: 1px 0;
+  border-radius: 12px;
+  color: #111214;
+  transition-duration: 120ms;
+}
+
+.wisp-widget .wisp-widget-row:hover,
+.wisp-widget .wisp-widget-row:focus {
+  background-color: #F2F1ED;
+  color: #111214;
+}
+
+.wisp-widget .wisp-widget-row:active {
+  background-color: #E4E3DE;
+  color: #111214;
+}
+
+/* A chat that needs a yes stands out softly. */
+.wisp-widget .wisp-widget-row-needs-you {
+  background-color: #FFF6E3;
+}
+
+.wisp-widget .wisp-widget-row-needs-you:hover,
+.wisp-widget .wisp-widget-row-needs-you:focus {
+  background-color: #FCEBC6;
+}
+
+/* A little piece of the black top bar with the chat's dot in it. */
+.wisp-widget-chip {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background-color: #15171E;
+}
+
+.wisp-widget-chat {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111214;
+}
+
+.wisp-widget-row-seen .wisp-widget-chat,
+.wisp-widget-row-failed .wisp-widget-chat {
+  color: #5C5E66;
+  font-weight: 500;
+}
+
+.wisp-widget-status {
+  font-size: 12px;
+  font-weight: 500;
+  color: #5C5E66;
+  padding-top: 1px;
+}
+
+.wisp-widget-row-needs-you .wisp-widget-status {
+  color: #9A6400;
+  font-weight: 600;
+}
+
+.wisp-widget-row-ready .wisp-widget-status {
+  color: #1F8A52;
+  font-weight: 600;
+}
+
+.wisp-widget-time {
+  font-size: 12px;
+  font-weight: 500;
+  font-feature-settings: "tnum";
+  color: #9A9CA3;
+  padding-top: 2px;
+}
+
+.wisp-widget .wisp-widget-more {
+  margin: 6px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: #F2F1ED;
+  transition-duration: 120ms;
+}
+
+.wisp-widget .wisp-widget-more:hover,
+.wisp-widget .wisp-widget-more:focus {
+  background-color: #E9E8E3;
+}
+
+.wisp-widget .wisp-widget-more:active {
+  background-color: #E4E3DE;
+}
+
+.wisp-widget-more-box {
+  spacing: 6px;
+}
+
+.wisp-widget-more-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3D55E6;
+}
+
+.wisp-widget-more-icon {
+  icon-size: 14px;
+  color: #3D55E6;
+}
+
+.wisp-widget-chip .wisp-dot {
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  min-height: 8px;
 }

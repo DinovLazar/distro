@@ -30,11 +30,12 @@ The user expects to add and change a lot during testing.
 ### The dots
 - One dot per **active chat**, however many there are.
 - The dots sit in **two rows**.
-- Dot colours: **yellow, green and gray** show the progress of the chats. (Open: what each colour means.)
+- Dot colours show the progress of the chats (D-2.03-1, the user, 2026-12-05): **white** = Will is working, **yellow, blinking** = Will needs you, **green** = an answer is ready, **gray** = seen.
+- The dots sit just left of the tray icons and the volume, network and power icons, which stay at the far right (the user, 2026-12-05). The newest chat is on the right of the dots; the two rows fill column by column. Past 12 chats the oldest hide behind a "+N". A seen dot leaves 10 minutes later.
 
 ### The small widget
 - **Hovering over** or **clicking** the dots opens a **small widget on top of them**.
-- It lists **all the active and very recent chats**, with **chat names** and **how long each has been working**.
+- It lists the **5 newest chats**, with **chat names**, what each is doing and **how long each has been working**. A **"Show all chats"** button under them opens the harness app (extended-view) (the user, 2026-12-05; D-2.04-1).
 - **Clicking a chat** opens it in **chat-view** (Part 2).
 
 ### Allow/deny popups

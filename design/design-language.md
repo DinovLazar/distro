@@ -60,11 +60,11 @@ UI font: **Inter**. Code and terminal font: **JetBrains Mono**. Both use the SIL
 | `canvas` | `#FAFAF8` | App backgrounds |
 | `border` | `#E4E3DE` | Hairlines and dividers |
 | `accent` | `#4F6BFF` | The logo cursor, focus rings, highlights |
-| `dot-green` / `dot-yellow` / `dot-gray` | `#3CCB7F` / `#F5B83D` / `#B9BAC0` | Taskbar chat dots |
+| `dot-white` / `dot-yellow` / `dot-green` / `dot-gray` | `#FFFFFF` / `#F5B83D` / `#3CCB7F` / `#B9BAC0` | Taskbar chat dots |
 
 - Primary buttons are near-black (`text`) with white text. Blue is kept for the brand and for focus, so it stays special.
 - `accent` is about 4.4:1 against white, just under the 4.5:1 that small text needs. Use it for icons, rings and large text. For small blue text, darken it (for example to `#3D55E6`).
-- **(open)** What each dot colour means (Q15). The round 2 boards used green = done, yellow = working and gray = idle only as an example.
+- What each dot colour means (D-2.03-1): **white** = Will is working, **yellow, blinking** = Will needs you, **green** = an answer is ready, **gray** = seen.
 - **(open)** Dark theme. Only the light, soft look has been chosen so far.
 
 ## 6. Shape and depth: "soft + depth"

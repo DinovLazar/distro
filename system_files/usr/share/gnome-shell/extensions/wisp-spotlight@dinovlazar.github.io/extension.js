@@ -4,8 +4,9 @@
 // overview instead (D-2.02-1). The apps view stays on Super+A.
 // Type to find apps and files, or send a sentence to Will.
 //
-// Taskbar dots (2.03), the widget (2.04) and allow/deny popups (2.05) come
-// later; the single dot drawn here is a stand-in so a running chat is visible.
+// A prompt flies to the right of the top bar and becomes a taskbar dot
+// (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
+// 2.04). Allow/deny popups (2.05) come later.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -18,6 +19,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
 import {Searcher} from './search.js';
 
@@ -25,6 +27,8 @@ const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
 const FLY_MS = 480;
+// Planned desktop id of the Tauri chat app (chat-view + extended-view).
+const HARNESS_APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 
 // ---------------------------------------------------------------------------
 // Super key: take over GNOME's overlay-key handler, give it back on disable.
@@ -461,57 +465,13 @@ class Spotlight {
 }
 
 // ---------------------------------------------------------------------------
-// Stand-in for the taskbar dots (Phase 2.03): one dot per running chat.
-
-class Sparks {
-    constructor() {
-        this.box = new St.BoxLayout({style_class: 'wisp-sparks', y_align: Clutter.ActorAlign.CENTER});
-        Main.panel._rightBox.insert_child_at_index(this.box, 0);
-    }
-
-    add() {
-        const dot = new St.Widget({style_class: 'wisp-spark', y_align: Clutter.ActorAlign.CENTER});
-        this.box.add_child(dot);
-        this._pulse(dot);
-        return dot;
-    }
-
-    _pulse(dot) {
-        // With animations off (slow graphics, some VMs) ease() finishes at once,
-        // so looping would recurse forever: keep the dot still instead.
-        if (!dot.get_parent() || !St.Settings.get().enable_animations)
-            return;
-        dot.ease({
-            opacity: dot.opacity > 200 ? 110 : 255,
-            duration: 700,
-            mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-            onComplete: () => this._pulse(dot),
-        });
-    }
-
-    remove(dot) {
-        dot.remove_all_transitions();
-        dot.destroy();
-    }
-
-    // Where a new dot will appear, in stage coordinates.
-    target() {
-        const [x, y] = this.box.get_transformed_position();
-        const [w, h] = this.box.get_transformed_size();
-        return [x + w + 6, y + h / 2];
-    }
-
-    destroy() {
-        this.box.destroy();
-    }
-}
-
-// ---------------------------------------------------------------------------
 
 export default class WispSpotlightExtension extends Extension {
     enable() {
         this._engine = new Engine();
-        this._sparks = new Sparks();
+        this._dots = new Dots(this.dir);
+        this._dots.onChatClicked = chat => this._showChat(chat);
+        this._dots.onShowAll = () => this._openHarness();
         this._spotlight = new Spotlight(this);
         this._lastTap = 0;
         this._superKey = new SuperKey(() => this._onSuper());
@@ -520,9 +480,9 @@ export default class WispSpotlightExtension extends Extension {
     disable() {
         this._superKey?.destroy();
         this._spotlight?.destroy();
-        this._sparks?.destroy();
+        this._dots?.destroy();
         this._engine?.destroy();
-        this._superKey = this._spotlight = this._sparks = this._engine = null;
+        this._superKey = this._spotlight = this._dots = this._engine = null;
     }
 
     _onSuper() {
@@ -543,11 +503,15 @@ export default class WispSpotlightExtension extends Extension {
         this._spotlight.toggle();
     }
 
-    // The prompt flies from the bar to the top-right corner and becomes a dot.
-    sendToWill(prompt, fromActor) {
+    // The prompt flies from the bar into its dot's slot in the top bar's
+    // right corner, and the dot lights up where it lands.
+    async sendToWill(prompt, fromActor) {
         const [sx, sy] = fromActor.get_transformed_position();
         const [sw, sh] = fromActor.get_transformed_size();
         this._spotlight.close(false);
+
+        const chat = this._dots.add(new Chat(prompt));
+        this._startChat(chat).catch(logError);
 
         const spark = new St.Label({style_class: 'wisp-flying-prompt', text: prompt});
         spark.clutter_text.ellipsize = 3;
@@ -555,41 +519,88 @@ export default class WispSpotlightExtension extends Extension {
         spark.set_position(sx, sy);
         spark.set_size(sw, sh);
 
+        const target = await this._dots.target(chat);
+        if (!this._dots || !target) {
+            spark.destroy();
+            return;
+        }
+        const [tx, ty] = target;
+
         // Text fades out early so it reads as shrinking into a light.
         spark.clutter_text.ease({opacity: 0, duration: FLY_MS / 2});
-
-        const [tx, ty] = this._sparks.target();
         spark.ease({
-            x: tx - 5, y: ty - 5, width: 10, height: 10,
+            x: tx - 4, y: ty - 4, width: 8, height: 8,
             duration: FLY_MS,
             mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
             onComplete: () => {
                 spark.destroy();
-                this._startChat(prompt).catch(logError);
+                this._dots?.reveal(chat);
             },
         });
     }
 
-    async _startChat(prompt) {
-        const dot = this._sparks.add();
-        let reply = '';
-        const finish = (title, body) => {
-            this._sparks?.remove(dot);
+    _setState(chat, state) {
+        chat.state = state;
+        if (state !== ChatState.WORKING && state !== ChatState.NEEDS_YOU)
+            chat.finishedAt ||= GLib.get_monotonic_time();
+        this._dots?.update(chat);
+    }
+
+    async _startChat(chat) {
+        const fail = (title, body) => {
+            chat.error = body;
+            this._setState(chat, ChatState.FAILED);
             Main.notify(title, body);
         };
         try {
-            await this._engine.startChat(prompt, {
+            chat.runId = await this._engine.startChat(chat.prompt, {
                 onDelta: text => {
-                    reply += text;
+                    chat.reply += text;
                 },
-                onDone: output => finish('Will', (output || reply).trim().slice(0, 400)),
-                onError: e => finish('Will hit a problem', e.message),
+                onApproval: () => this._setState(chat, ChatState.NEEDS_YOU),
+                onTool: () => {
+                    if (chat.state === ChatState.NEEDS_YOU)
+                        this._setState(chat, ChatState.WORKING);
+                },
+                onDone: output => {
+                    chat.reply = (output || chat.reply).trim();
+                    this._setState(chat, ChatState.READY);
+                },
+                onError: e => fail('Will hit a problem', e.message),
             });
         } catch (e) {
             if (e.kind === 'not-set-up')
-                finish('Will is not set up yet', 'Connect an AI first. Until setup exists, see the Wisp spotlight README.');
+                fail('Will is not set up yet', 'Connect an AI first. Until setup exists, see the Wisp spotlight README.');
             else
-                finish('Will could not start', e.message);
+                fail('Will could not start', e.message);
+        }
+    }
+
+    // "Show all chats" opens the harness app (extended-view, Part 4). It does
+    // not exist yet, so look for it by its planned id and explain otherwise.
+    _openHarness() {
+        const app = Shell.AppSystem.get_default().lookup_app(HARNESS_APP_ID);
+        if (app)
+            app.activate();
+        else
+            Main.notify('All chats', 'The full Wisp app (extended-view) is not built yet. It comes in Part 4.');
+    }
+
+    // Stand-in for chat-view (Part 3): show the answer.
+    _showChat(chat) {
+        switch (chat.state) {
+        case ChatState.WORKING:
+            Main.notify('Will is working', chat.title);
+            break;
+        case ChatState.NEEDS_YOU:
+            Main.notify('Will needs your yes', `${chat.title}\nAllow/deny popups come in a later step.`);
+            break;
+        case ChatState.FAILED:
+            Main.notify('Will hit a problem', chat.error);
+            break;
+        default:
+            Main.notify('Will', chat.reply.slice(0, 400) || '(no answer)');
+            this._setState(chat, ChatState.SEEN);
         }
     }
 }

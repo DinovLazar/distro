@@ -46,7 +46,15 @@ export class EngineError extends Error {
 
 export class Engine {
     constructor() {
-        this._session = new Soup.Session({timeout: 0, idle_timeout: 30});
+        // Every running chat keeps one event stream open, and libsoup allows
+        // only 2 connections per host by default: a third chat would wait
+        // for one of the first two to finish. Allow plenty.
+        this._session = new Soup.Session({
+            timeout: 0,
+            idle_timeout: 30,
+            max_conns: 128,
+            max_conns_per_host: 64,
+        });
         this._cancellable = new Gio.Cancellable();
     }
 

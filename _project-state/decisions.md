@@ -222,3 +222,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Yes, add tray icons. The image installs Fedora's `gnome-shell-extension-appindicator` (66 in Fedora 45, the same extension Ubuntu ships) and turns it on for every user.
 - **Alternatives considered:** No tray icons, keep the bar clean.
 - **Consequences:** First package added to the image. Tray icons sit to the left of the status icons.
+
+### D-2.03-1 · 2026-12-05 · Taskbar dot colours: white working, yellow blinking needs you, green ready, gray seen
+- **Status:** Accepted (user)
+- **Context:** Q15: what the taskbar dots' colours mean. Claude offered three options and recommended "yellow working, green done, gray seen, pulsing when Will needs a yes". The user tapped that option, then a minute later corrected it in words: "yellow needs you blinking white working".
+- **Decision:** **White** = Will is working. **Yellow, blinking** = Will needs you (an allow/deny). **Green** = an answer is ready and not looked at yet. **Gray** = seen (also used when a chat failed). Green and gray keep the meanings from the picked option. A new token `dot-white` (#FFFFFF) joins `dot-yellow`, `dot-green` and `dot-gray`.
+- **Alternatives considered:** Yellow working, green done, gray seen; green working, yellow needs you, gray done; gray working, yellow needs you, green done.
+- **Consequences:** Answers Q15. White reads well on the black Ubuntu-style top bar (D-7.04-1) and keeps colour for the two states that want attention. The dot blinks with a timer, not an animation loop, so it blinks even where GNOME turns animations off (many VMs). A seen dot leaves the bar 10 minutes later (Claude's choice, easy to change). Placement (the user, after the first preview): the dots sit just left of the tray, volume, network and power icons, which keep the far right.
+
+### D-2.04-1 · 2026-12-05 · The chat widget shows 5 chats and a "Show all chats" button
+- **Status:** Accepted (user)
+- **Context:** Phase 2.04, pulled into the dots PR because the user asked to see the drop-down. The product spec said the widget lists "all the active and very recent chats".
+- **Decision:** The user: "keep it maxed at 5 chats with a button under to show more that will just open up the harness app". The widget drops down from the dots on hover or click: a header with Will's icon and a summary ("2 working · 1 needs you"), then the 5 newest chats (colour dot, name, status, time working, live), then a "Show all chats" button that opens the harness app (extended-view).
+- **Alternatives considered:** A scrolling list of every recent chat.
+- **Consequences:** The widget stays small. The harness app does not exist yet (Part 4): the button looks for the planned app id `io.github.dinovlazar.Wisp.desktop` and otherwise says the app is not built yet. Clicking a chat shows its answer as a notification until chat-view exists (Part 3).
