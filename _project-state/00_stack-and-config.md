@@ -105,3 +105,12 @@ The only home for the stack: base system, build tooling, components and their ex
 | Chat app in the image | Compiled in a `quay.io/fedora/fedora:45` stage (rust, cargo, nodejs, npm, webkit2gtk4.1-devel, gtk3-devel, libsoup3-devel, librsvg2-devel); image gains `webkit2gtk4.1` | D-3.01-3 |
 | Voice messages | `pw-record` (PipeWire) or `arecord`, then Hermes's local faster-whisper (`speech.transcription`, Hermes `voice` extra) | D-3.01-2 |
 | Engine link (chat-view) | Hermes API server: `POST /v1/runs` with `session_id`, image parts in `input`, SSE events, `/v1/runs/{id}/approval`, `/stop`, `/api/sessions/{id}` and `/messages`, `/api/model/options` for the model picker (per-request `provider`, `model`, `model_options.reasoning_effort`, D-3.01-5). Tested 2026-12-05 against Hermes main `5578674c` (Python 3.14) with a stand-in model | D-2.01-2 |
+
+## 2026-12-05 — Icon themes (Phase 7.03)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Icon themes | `Wisp-Flat` (default) and `Wisp-Facet`, freedesktop icon themes in `/usr/share/icons/`, scalable SVG only, `Inherits=Adwaita,hicolor`; icon cache built in `build.sh` | D-7.03-4, D-7.03-5 |
+| Default | `org.gnome.desktop.interface icon-theme='Wisp-Flat'` in `zz0-wisp.gschema.override` | D-7.03-4 |
+| Generator | Node + Playwright scripts in `design/icons/src/` (no runtime dependency) | D-7.03-5 |
+| Default icon theme (replaces the row above) | Yaru, Fedora package `yaru-icon-theme` 25.10.3-5.fc45 (installed by the 5 Dec 2026 build); `icon-theme='Yaru'`; Wisp-Flat and Wisp-Facet stay as options | D-7.03-6 |
