@@ -86,3 +86,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Top bar | GNOME Shell extension `wisp-topbar@dinovlazar.github.io` v0.1 (stylesheet only), `shell-version` 51, on for every user | D-7.04-1 |
 | Tray icons | Fedora package `gnome-shell-extension-appindicator` 66 (`appindicatorsupport@rgcjonas.gmail.com`), on for every user | D-7.04-2 |
 | File search | GNOME Files' search provider (localsearch), the overview's own source | D-2.02-2 |
+
+## 2026-12-05 — Chat-view (Phase 3.01)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Chat app shell | Tauri 2 (crate `tauri` 2.x, CLI 2.13), Rust 2021 edition; plugins dialog 2 and opener 2; `reqwest` 0.12 without TLS (engine is on 127.0.0.1), `tokio` 1 | D-2.01-3 |
+| Chat app UI | Svelte 5.56, TypeScript 6.0, Vite 8, `@sveltejs/vite-plugin-svelte` 7; marked 18 + DOMPurify 3 for Markdown; `@fontsource-variable/inter` and `/jetbrains-mono` | D-3.01-1 |
+| Chat app in the image | Compiled in a `quay.io/fedora/fedora:45` stage (rust, cargo, nodejs, npm, webkit2gtk4.1-devel, gtk3-devel, libsoup3-devel, librsvg2-devel); image gains `webkit2gtk4.1` | D-3.01-3 |
+| Voice messages | `pw-record` (PipeWire) or `arecord`, then Hermes's local faster-whisper (`speech.transcription`, Hermes `voice` extra) | D-3.01-2 |
+| Engine link (chat-view) | Hermes API server: `POST /v1/runs` with `session_id`, image parts in `input`, SSE events, `/v1/runs/{id}/approval`, `/stop`, `/api/sessions/{id}` and `/messages`. Tested 2026-12-05 against Hermes main `5578674c` (Python 3.14) with a stand-in model | D-2.01-2 |

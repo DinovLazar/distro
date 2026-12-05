@@ -1,0 +1,365 @@
+//! Talks to Will's engine: Hermes Agent's local API server (D-2.01-2).
+//!
+//! The engine listens on 127.0.0.1 (default port 8642) and wants a bearer
+//! key. Both are read from Hermes's own settings file, `~/.hermes/.env`
+//! (or `$HERMES_HOME/.env`), the same place the GNOME Shell extension reads.
+//! The key stays here in Rust: the web view never sees it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::time::Duration;
+
+use base64::Engine as _;
+use futures_util::StreamExt;
+use serde::Serialize;
+use serde_json::{json, Value};
+use tauri::ipc::Channel;
+
+const DEFAULT_PORT: u16 = 8642;
+/// Pictures bigger than this are refused: they would only slow the chat down.
+const MAX_IMAGE_BYTES: u64 = 15 * 1024 * 1024;
+
+pub fn hermes_home() -> PathBuf {
+    if let Some(home) = std::env::var_os("HERMES_HOME") {
+        return PathBuf::from(home);
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    home.join(".hermes")
+}
+
+fn read_env_file() -> HashMap<String, String> {
+    let mut env = HashMap::new();
+    let Ok(text) = std::fs::read_to_string(hermes_home().join(".env")) else {
+        return env;
+    };
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else { continue };
+        let mut v = v.trim();
+        if v.len() >= 2
+            && ((v.starts_with('"') && v.ends_with('"')) || (v.starts_with('\'') && v.ends_with('\'')))
+        {
+            v = &v[1..v.len() - 1];
+        }
+        env.insert(k.trim().to_string(), v.to_string());
+    }
+    env
+}
+
+/// Errors the chat window knows how to explain.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", content = "message", rename_all = "kebab-case")]
+pub enum EngineError {
+    /// Hermes has no API server key yet (Will is not set up).
+    NotSetUp(String),
+    /// Nothing answers on the port (the engine is not running).
+    Offline(String),
+    /// The engine answered, but with an error.
+    Failed(String),
+}
+
+impl EngineError {
+    fn failed(e: impl std::fmt::Display) -> Self {
+        EngineError::Failed(e.to_string())
+    }
+}
+
+struct Config {
+    base: String,
+    key: String,
+}
+
+fn config() -> Result<Config, EngineError> {
+    let env = read_env_file();
+    let enabled = env
+        .get("API_SERVER_ENABLED")
+        .map(|v| v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
+    let key = env.get("API_SERVER_KEY").cloned().unwrap_or_default();
+    if !enabled || key.is_empty() {
+        return Err(EngineError::NotSetUp("Will is not set up yet.".into()));
+    }
+    let port = env
+        .get("API_SERVER_PORT")
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(DEFAULT_PORT);
+    Ok(Config { base: format!("http://127.0.0.1:{port}"), key })
+}
+
+fn client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .build()
+        .expect("http client")
+}
+
+fn offline(e: reqwest::Error) -> EngineError {
+    EngineError::Offline(format!("Will's engine is not running ({e})."))
+}
+
+async fn get_json(cfg: &Config, path: &str) -> Result<Value, EngineError> {
+    let res = client()
+        .get(format!("{}{}", cfg.base, path))
+        .bearer_auth(&cfg.key)
+        .timeout(Duration::from_secs(30))
+        .send()
+        .await
+        .map_err(offline)?;
+    let status = res.status();
+    if status == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Value::Null);
+    }
+    if !status.is_success() {
+        return Err(EngineError::Failed(format!("Will's engine answered {status}.")));
+    }
+    res.json().await.map_err(EngineError::failed)
+}
+
+/// Is Will ready to talk? Ok(()) or the reason why not.
+#[tauri::command]
+pub async fn engine_status() -> Result<(), EngineError> {
+    let cfg = config()?;
+    client()
+        .get(format!("{}/health", cfg.base))
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(offline)?;
+    Ok(())
+}
+
+fn image_data_url(path: &str) -> Result<String, EngineError> {
+    let meta = std::fs::metadata(path).map_err(|e| EngineError::Failed(format!("Can't read {path}: {e}")))?;
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err(EngineError::Failed(format!(
+            "{path} is too big to send as a picture (over 15 MB)."
+        )));
+    }
+    let bytes = std::fs::read(path).map_err(|e| EngineError::Failed(format!("Can't read {path}: {e}")))?;
+    let mime = match path.rsplit('.').next().map(|e| e.to_ascii_lowercase()).as_deref() {
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("bmp") => "image/bmp",
+        _ => "image/png",
+    };
+    Ok(format!(
+        "data:{mime};base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
+/// A small preview of a picture for the composer and the chat.
+#[tauri::command]
+pub async fn image_preview(path: String) -> Result<String, EngineError> {
+    image_data_url(&path)
+}
+
+/// Send one message and stream Will's answer back over `on_event`.
+///
+/// `text` already carries the "[Attached file: …]" lines for files and
+/// folders (Will reads them with its own file tools). `images` are paths of
+/// pictures, sent as image parts so a vision model can see them.
+/// Returns the run id at once; the events follow on the channel.
+#[tauri::command]
+pub async fn send_message(
+    session_id: String,
+    text: String,
+    images: Vec<String>,
+    on_event: Channel<Value>,
+) -> Result<String, EngineError> {
+    let cfg = config()?;
+    let input = if images.is_empty() {
+        Value::String(text)
+    } else {
+        let mut parts = vec![json!({"type": "text", "text": text})];
+        for path in &images {
+            parts.push(json!({"type": "image_url", "image_url": {"url": image_data_url(path)?}}));
+        }
+        json!([{"role": "user", "content": parts}])
+    };
+    let res = client()
+        .post(format!("{}/v1/runs", cfg.base))
+        .bearer_auth(&cfg.key)
+        .timeout(Duration::from_secs(60))
+        .json(&json!({"input": input, "session_id": session_id}))
+        .send()
+        .await
+        .map_err(offline)?;
+    let status = res.status();
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    if !status.is_success() {
+        let detail = body
+            .pointer("/error/message")
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        return Err(EngineError::Failed(format!("Will's engine answered {status}. {detail}")));
+    }
+    let run_id = body
+        .get("run_id")
+        .and_then(Value::as_str)
+        .ok_or_else(|| EngineError::failed("Will's engine gave no run id."))?
+        .to_string();
+
+    let follow_id = run_id.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = follow(&cfg, &follow_id, &on_event).await {
+            let _ = on_event.send(json!({"event": "run.failed", "error": e}));
+        }
+    });
+    Ok(run_id)
+}
+
+/// Read the run's event stream (SSE) and pass every event to the window.
+async fn follow(cfg: &Config, run_id: &str, on_event: &Channel<Value>) -> Result<(), String> {
+    let res = client()
+        .get(format!("{}/v1/runs/{run_id}/events", cfg.base))
+        .bearer_auth(&cfg.key)
+        .header("Accept", "text/event-stream")
+        .send()
+        .await
+        .map_err(|e| format!("Lost Will's engine ({e})."))?;
+    if !res.status().is_success() {
+        return Err(format!("Will's engine answered {}.", res.status()));
+    }
+    let mut stream = res.bytes_stream();
+    let mut buf: Vec<u8> = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| format!("Lost Will's engine ({e})."))?;
+        buf.extend_from_slice(&chunk);
+        while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+            let line: Vec<u8> = buf.drain(..=nl).collect();
+            let line = String::from_utf8_lossy(&line);
+            let line = line.trim_end();
+            // ids, ": keepalive" comments and blank lines are skipped
+            let Some(data) = line.strip_prefix("data:") else { continue };
+            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+            let name = event.get("event").and_then(Value::as_str).unwrap_or("").to_string();
+            let _ = on_event.send(event);
+            if matches!(
+                name.as_str(),
+                "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted"
+            ) {
+                return Ok(());
+            }
+        }
+    }
+    Err("Will's engine closed the chat stream early.".into())
+}
+
+/// Answer an allow/deny question. `choice` is "once", "always" or "deny".
+/// Returns false when the question had already gone (timed out or answered).
+#[tauri::command]
+pub async fn answer_approval(
+    run_id: String,
+    request_id: Option<String>,
+    generation: Option<i64>,
+    choice: String,
+) -> Result<bool, EngineError> {
+    let cfg = config()?;
+    // Newer Hermes runs want exactly these three fields (see approvals.js).
+    let body = match (&request_id, generation) {
+        (Some(id), Some(g)) => json!({"request_id": id, "execution_generation": g, "choice": choice}),
+        (Some(id), None) => json!({"request_id": id, "choice": choice}),
+        _ => json!({"choice": choice}),
+    };
+    let res = client()
+        .post(format!("{}/v1/runs/{run_id}/approval", cfg.base))
+        .bearer_auth(&cfg.key)
+        .timeout(Duration::from_secs(30))
+        .json(&body)
+        .send()
+        .await
+        .map_err(offline)?;
+    match res.status().as_u16() {
+        200..=299 => Ok(true),
+        404 | 409 => Ok(false),
+        s => Err(EngineError::Failed(format!("Will's engine answered {s}."))),
+    }
+}
+
+/// Stop Will mid-answer.
+#[tauri::command]
+pub async fn stop_run(run_id: String) -> Result<(), EngineError> {
+    let cfg = config()?;
+    client()
+        .post(format!("{}/v1/runs/{run_id}/stop", cfg.base))
+        .bearer_auth(&cfg.key)
+        .timeout(Duration::from_secs(15))
+        .json(&json!({}))
+        .send()
+        .await
+        .map_err(offline)?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct ChatMessage {
+    role: String,
+    text: String,
+    images: usize,
+}
+
+#[derive(Serialize)]
+pub struct Chat {
+    title: Option<String>,
+    messages: Vec<ChatMessage>,
+}
+
+fn message_text(content: &Value) -> (String, usize) {
+    match content {
+        Value::String(s) => (s.clone(), 0),
+        Value::Array(parts) => {
+            let mut text = Vec::new();
+            let mut images = 0;
+            for p in parts {
+                match p.get("type").and_then(Value::as_str) {
+                    Some("text") | Some("input_text") => {
+                        text.push(p.get("text").and_then(Value::as_str).unwrap_or("").to_string())
+                    }
+                    Some("image_url") | Some("input_image") => images += 1,
+                    _ => {}
+                }
+            }
+            (text.join("\n"), images)
+        }
+        _ => (String::new(), 0),
+    }
+}
+
+/// The chat's title, or None while Will has not named it yet.
+#[tauri::command]
+pub async fn chat_title(session_id: String) -> Result<Option<String>, EngineError> {
+    let cfg = config()?;
+    let meta = get_json(&cfg, &format!("/api/sessions/{session_id}")).await?;
+    Ok(meta
+        .pointer("/session/title")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .filter(|t| !t.trim().is_empty()))
+}
+
+/// Load an earlier chat (opened with `--chat <id>`): its title and the
+/// user's and Will's messages, without tool calls and internal notes.
+#[tauri::command]
+pub async fn load_chat(session_id: String) -> Result<Chat, EngineError> {
+    let cfg = config()?;
+    let title = chat_title(session_id.clone()).await?;
+    let list = get_json(&cfg, &format!("/api/sessions/{session_id}/messages?inline_images=false")).await?;
+    let mut messages = Vec::new();
+    for m in list.get("data").and_then(Value::as_array).into_iter().flatten() {
+        let role = m.get("role").and_then(Value::as_str).unwrap_or("");
+        if role != "user" && role != "assistant" {
+            continue;
+        }
+        let (text, images) = message_text(m.get("content").unwrap_or(&Value::Null));
+        if text.trim().is_empty() && images == 0 {
+            continue; // an assistant turn that only called tools
+        }
+        messages.push(ChatMessage { role: role.to_string(), text, images });
+    }
+    Ok(Chat { title, messages })
+}

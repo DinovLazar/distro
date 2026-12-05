@@ -1,8 +1,8 @@
-NEXT: Boot-test the spotlight (Phase 2.02) and the taskbar dots (Phase 2.03) in the VM once the image is built: tap Super, double-tap Super, open an app and a file, send a few prompts (needs Hermes set up per the extension README) and watch the dots: white while working, green when done, gray after you open it, yellow and blinking when Will asks for a yes. Hover or click the dots for the chat widget. Check the Ubuntu-style top bar and tray icons in the same boot. Then file the completion reports for Phases 2.02, 2.03 and 2.04 and move to Phase 2.05 (agent actions and the allow/deny popups).
+NEXT: Boot-test in the VM: the spotlight, taskbar dots, widget and allow/deny popups (Phases 2.02 to 2.05), and the new chat app (Phase 3.01): open "Wisp" from the apps view, chat with Will, add a file, folder and picture, record a voice message (the speech model downloads the first time), and say yes or no to a delete. Needs Hermes set up by hand (see the extension README; install it with the `voice` extra). Then file the completion reports for Phases 2.02 to 2.05 and 3.01, and move to Phase 3.02 (linked chats).
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-05 (Phase 2.02 spotlight, the Ubuntu-style top bar, the Phase 2.03 taskbar dots and the Phase 2.04 chat widget built, waiting for the VM test)
+Last updated: 2026-12-05 (Phase 3.01 chat-view built, waiting for the VM test with Phases 2.02 to 2.05)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -21,7 +21,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Test VM on the Ubuntu PC | In use: distro-gnome and distro-kde (comparison) in VirtualBox |
 | Desktop environment | GNOME, stock except an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2, waiting for the VM test). Left dock later (Q30). KDE Plasma tried and dropped 2026-12-04 |
 | 1. Built-in AI: spotlight, taskbar dots, widget | Spotlight v0.1 (D-2.02-1, D-2.02-2) and taskbar dots (D-2.03-1) built, tested in a headless GNOME Shell 46 session with a stand-in engine, waiting for the VM test. The chat widget (D-2.04-1) drops down from the dots; until chat-view exists, clicking a chat shows its answer as a notification, and "Show all chats" waits for the harness app (Part 4). Allow/deny popups (2.05) not started |
-| 2. Chat-view | Not started |
+| 2. Chat-view | Phase 3.01 built (D-3.01-1 to 4): the Tauri + Svelte app `apps/wisp-chat/`, launcher "Wisp", compiled in the image build. One clean chat with Will, Markdown answers, stop, allow/deny inside the chat, files, folders and pictures, voice messages turned into text on the PC. Tested in the cloud against Hermes with a stand-in model (not real speech-to-text); waiting for the VM test. Linked chats (3.02) and the extended-view button (3.03) next |
 | 3. Extended-view (harness mode) | Not started |
 | 5. Agent folder and projects folder | Not started |
 | Skill recording | Not started |

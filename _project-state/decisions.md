@@ -236,3 +236,28 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The user: "keep it maxed at 5 chats with a button under to show more that will just open up the harness app". The widget drops down from the dots on hover or click: a header with Will's icon and a summary ("2 working · 1 needs you"), then the 5 newest chats (colour dot, name, status, time working, live), then a "Show all chats" button that opens the harness app (extended-view).
 - **Alternatives considered:** A scrolling list of every recent chat.
 - **Consequences:** The widget stays small. The harness app does not exist yet (Part 4): the button looks for the planned app id `io.github.dinovlazar.Wisp.desktop` and otherwise says the app is not built yet. Clicking a chat shows its answer as a notification until chat-view exists (Part 3).
+
+### D-3.01-1 · 2026-12-05 · Chat-view's screens are written in Svelte
+- **Status:** Accepted (user)
+- **Context:** Phase 3.01 starts the Tauri chat app (D-2.01-3), whose window is a web UI. Claude asked what to write it with and recommended Svelte.
+- **Decision:** Svelte 5 with TypeScript, built by Vite (no SvelteKit). The app lives in `apps/wisp-chat/`.
+- **Alternatives considered:** React; plain TypeScript with no framework.
+- **Consequences:** A small, fast window that should scale to the extended-view panels (Part 4). Markdown via marked + DOMPurify; Inter and JetBrains Mono are bundled with the app.
+
+### D-3.01-2 · 2026-12-05 · Voice messages become text on the PC
+- **Status:** Accepted (user)
+- **Context:** The spec says chat-view can "send a voice message". Hermes Agent has no speech-to-text over its API, but its own Python code can transcribe locally (faster-whisper) or through online services.
+- **Decision:** On this PC, free and private: the app records the microphone and Hermes's local speech-to-text turns it into text in the composer, where the user can read it before sending. No online service is used, and none is fallen back to.
+- **Alternatives considered:** Through an online service (OpenAI or Groq key); leaving voice out of Phase 3.01.
+- **Consequences:** When Hermes goes into the image it needs its `voice` extra. The speech model (~150 MB) downloads on first use, so the first voice message is slow. Not yet tested with a real model: the cloud test machine cannot download it.
+
+### D-3.01-3 · 2026-12-05 · The chat app is compiled inside the image build
+- **Status:** Accepted (user)
+- **Context:** CLAUDE.md says apps are mostly Flatpaks, but chat-view is part of Wisp itself, like the spotlight extension. Claude recommended building it in the image.
+- **Decision:** A throwaway Fedora 45 stage in the `Containerfile` compiles the app on every image build and copies `/usr/bin/wisp-chat` into the image. The launcher (`io.github.dinovlazar.Wisp.desktop`, named "Wisp") and the icon come from `system_files/`. The image gains the WebKitGTK 4.1 runtime (`webkit2gtk4.1`), which the app needs.
+- **Alternatives considered:** A Flatpak; not in the image yet.
+- **Consequences:** One pipeline, a few minutes longer per build. The widget's "Show all chats" now finds the app (it opens a new chat until extended-view exists).
+
+### D-3.01-4 · 2026-12-05 · Claude's choices inside Phase 3.01 (easy to change)
+- **Status:** Accepted (Claude, reported to the user)
+- **Decision:** (1) When Will needs a yes during a chat-view chat, the question shows inside that chat, with the same buttons and always-ask rules as the dots' popups (D-2.05-1), because chat-view chats are not yet linked to the dots (Phase 3.02 decides how both meet). (2) The window draws its own 52 px header (harness button, title, close) instead of GNOME's frame, as in the app style (section 7 of the design language). (3) Files and folders are passed to Will as `[Attached …: /path]` lines; pictures also as image parts. (4) Each chat-view chat is a Hermes session named `wisp-<time>-<random>`. (5) The app name on the launcher is "Wisp", from the planned app id.

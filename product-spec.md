@@ -54,6 +54,7 @@ How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - Inside the chat you can still **add a folder, add a file, add an image, send a voice message**, and so on.
 - **No side panels** on the left or right.
 - A **small button in the top-left corner** switches to **extended-view** ("harness mode"); the **two side panels pop up**.
+- How 3.01 works (D-3.01-1 to 4, 2026-12-05): files and folders are added with "+" or by dropping them; pictures are sent so Will can see them; a **voice message** is turned into text **on the PC** (never an online service) and lands in the message box to check before sending. When Will needs a yes during the chat, the question shows **inside the chat** with the same buttons as the popups over the dots.
 
 ## Part 3 — Extended-view (harness mode)
 
