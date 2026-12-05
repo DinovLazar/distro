@@ -35,28 +35,38 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     (Super, this app, or Hermes's own doors). If Will is still on it, the
     answer so far shows at once and the rest streams in (with its allow/deny
     question, if any). The taskbar widget opens chats this way.
-  - **All chats** (`wisp-chat --all`, the widget's "Show all chats", or the
-    top-left button): every saved chat, newest first, grouped by day, with a
+  - **All chats**: every saved chat, newest first, grouped by day, with a
     search; chats from outside Wisp carry a label ("Terminal"), chats Will is
-    on show their dot colour. The new-chat screen lists three recent chats.
+    on show their dot colour. Since Phase 3.03 it is extended-view's left
+    panel. The new-chat screen lists three recent chats.
   - Chats started here get a **taskbar dot** too (D-3.02-2). A chat on screen
     in a focused window turns gray as soon as Will finishes, and its question
     asks in the chat instead of popping up over the dots.
   - The app tells the Wisp GNOME Shell extension what it does over D-Bus
     (`src-tauri/src/link.rs`, the extension's `link.js`). Without GNOME or the
     extension the app still works on its own.
+- **Switch button** (Phase 3.03, D-3.03-1 to 3): the top-left button (or
+  **Ctrl+B**) turns chat-view into **extended-view**. The window grows by
+  280 px on both sides, so the chat stays put, and two panels slide out: on
+  the left **Chats** (All chats, New chat, the open chat highlighted), on the
+  right **Harness** (Projects, Crons, Plugins, Settings, Memory,
+  Self-building), greyed until Part 4. Switching back gives the room back.
+  No room on the screen: the window fills it. `wisp-chat --all` (the widget's
+  "Show all chats") opens in extended-view. The shell extension moves the
+  window (`Extend` on its D-Bus object); without it the app resizes itself
+  (`src/lib/extend.ts`), which on Wayland grows to the right only.
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `HarnessPanel` (the right panel), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
-| `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) |
+| `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
 | `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
 | `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |
 
@@ -88,8 +98,9 @@ not on `PATH`.
 
 ## Open ends
 
-- The top-left button opens All chats until extended-view exists (Phase 3.03
-  / Part 4), which later takes the list into its side panel.
+- Extended-view's right panel is a preview: its parts arrive in Part 4.
+- GNOME doesn't animate a client's own resize, so the window frame changes in
+  one step; the panels slide in after it.
 - An allow/deny answered over the dots shows in the chat as "answered
   elsewhere": Hermes's event does not say what the answer was.
 - Pasting a picture from the clipboard is not supported yet (drop or "+").

@@ -43,7 +43,7 @@ pub async fn shell_started(session: String, run: String, title: String) {
     let _: Option<()> = call("Started", &(session, run, title)).await;
 }
 
-/// What this window shows ("list", "" for a new chat, or a chat id) and
+/// What this window shows ("" for a new chat, or a chat id) and
 /// whether it has the keyboard.
 #[tauri::command]
 pub async fn shell_viewing(view: String, focused: bool) {
@@ -61,6 +61,15 @@ pub async fn shell_active_run(session: String) -> Option<String> {
 #[tauri::command]
 pub async fn shell_focus_chat(session: String) -> bool {
     call("FocusChat", &(session,)).await.unwrap_or(false)
+}
+
+/// The switch button (Phase 3.03): ask the shell to grow this window by
+/// `side` px on both sides for extended-view's panels (`on`), or to give
+/// that room back. False without the extension, or before the window is on
+/// screen; the app then resizes the window itself.
+#[tauri::command]
+pub async fn shell_extend(on: bool, side: i32) -> bool {
+    call("Extend", &(std::process::id(), on, side)).await.unwrap_or(false)
 }
 
 /// The state of every chat with a dot: [{session, state}], as JSON.

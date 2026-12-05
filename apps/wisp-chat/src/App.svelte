@@ -4,13 +4,20 @@
   // Linked chats (Phase 3.02): any chat, however it was started, opens here,
   // live if Will is still on it; the chat list shows them all (D-3.02-1);
   // and the taskbar dots follow the chats started here (D-3.02-2).
+  // Switch button (Phase 3.03): the top-left button turns chat-view into
+  // extended-view, whose two panels pop out on both sides of the chat:
+  // all chats on the left, the harness parts on the right (D-3.03-1, 2).
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import avatar from "./assets/will-avatar.png";
+  import { fly } from "svelte/transition";
+  import { cubicOut } from "svelte/easing";
   import ChatList from "./components/ChatList.svelte";
   import Composer from "./components/Composer.svelte";
+  import HarnessPanel from "./components/HarnessPanel.svelte";
   import Header from "./components/Header.svelte";
+  import Icon from "./components/Icon.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
@@ -36,6 +43,7 @@
     type EngineEvent,
   } from "./lib/engine";
   import { chatName, whenLabel } from "./lib/chats";
+  import { growForPanels, PANEL, shrinkAfterPanels } from "./lib/extend";
   import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
   import { loadChoice, type ModelChoice } from "./lib/models";
   import { toolLabel } from "./lib/tools";
@@ -43,7 +51,12 @@
 
   const win = getCurrentWindow();
 
-  let view = $state<"chat" | "list">("chat");
+  let extended = $state(false); // extended-view's panels are out
+  let leaving = $state(false); // the panels are fading before they close
+  let switching = false;
+  let pinned = $state<number | null>(null); // the chat's width while the window resizes
+  let center: HTMLElement;
+  let stamp = $state(0); // tells the chat list to reload
   let chatId = $state<string | null>(null);
   let recent = $state<ChatSummary[]>([]);
   let focused = $state(true);
@@ -80,21 +93,23 @@
     if (!chatId) return;
     try {
       const t = await chatTitle(chatId);
-      if (t) title = t;
+      if (t && t !== title) {
+        title = t;
+        stamp++;
+      }
     } catch {
       // keep the old title
     }
   }
 
   $effect(() => {
-    if (view === "list") win.setTitle("All chats – Wisp");
-    else win.setTitle(title === "New chat" ? "Wisp" : `${title} – Wisp`);
+    win.setTitle(title === "New chat" ? "Wisp" : `${title} – Wisp`);
   });
 
   // Tell the taskbar dots what this window shows: an answer on screen
   // counts as seen, and its questions ask here instead of in a popup.
   $effect(() => {
-    shellViewing(view === "list" ? "list" : (chatId ?? ""), focused);
+    shellViewing(chatId ?? "", focused);
   });
 
   function newChat() {
@@ -103,19 +118,40 @@
     turns = [];
     items = [];
     previews = {};
-    view = "chat";
     loadRecent();
     composer?.focus();
   }
 
-  async function showList() {
-    view = "list";
+  // The switch button. The window grows (or shrinks) by a panel's width on
+  // both sides while the chat keeps its width, so it stays put on screen;
+  // the panels slide in once there is room, and fade before it goes.
+  async function setExtended(on: boolean) {
+    if (switching || on === extended) return;
+    switching = true;
+    try {
+      if (on) {
+        pinned = center?.clientWidth ?? null;
+        await growForPanels();
+        extended = true;
+        pinned = null;
+      } else {
+        leaving = true;
+        await new Promise((r) => setTimeout(r, 140));
+        pinned = center?.clientWidth ?? null;
+        extended = false;
+        leaving = false;
+        await shrinkAfterPanels();
+        pinned = null;
+      }
+    } finally {
+      switching = false;
+    }
+    if (!on) composer?.focus();
   }
 
   // A chat picked in the list: its own window if another one shows it.
   async function pick(id: string) {
     if (id !== chatId && (await shellFocusChat(id))) return;
-    view = "chat";
     if (id !== chatId || current) await openChat(id);
     else scrollDown(true);
   }
@@ -283,6 +319,7 @@
         }
         turn.status = "done";
         turn.activity = null;
+        stamp++;
         refreshTitle();
         setTimeout(refreshTitle, 4000); // Hermes names a chat just after its first answer
         break;
@@ -303,7 +340,10 @@
   }
 
   async function send(text: string) {
-    if (!chatId) chatId = await newChatId();
+    if (!chatId) {
+      chatId = await newChatId();
+      setTimeout(() => stamp++, 1500); // Hermes saves the chat once the run starts
+    }
     const sent = items;
     const userTurn: UserTurn = { id: nextId++, role: "user", text: text.trim(), items: sent, previews: { ...previews } };
     turns.push(userTurn);
@@ -359,8 +399,9 @@
     (async () => {
       await checkEngine();
       const start = await launch();
-      if (start.list) view = "list";
-      else if (start.chat && engine === "ready") await openChat(start.chat, start.run);
+      // "Show all chats" in the taskbar widget opens extended-view (D-3.03-1).
+      if (start.list) setExtended(true);
+      if (start.chat && engine === "ready") await openChat(start.chat, start.run);
       else if (engine === "ready") loadRecent();
       composer?.focus();
     })();
@@ -374,6 +415,15 @@
       })
       .then((un) => cleanups.push(un));
     win.onFocusChanged((e) => (focused = e.payload)).then((un) => cleanups.push(un));
+    // Ctrl+B flips between chat-view and extended-view, like a sidebar.
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        setExtended(!extended);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    cleanups.push(() => window.removeEventListener("keydown", onKey));
     const syncMax = async () => (maximized = await win.isMaximized());
     syncMax();
     win.onResized(syncMax).then((un) => cleanups.push(un));
@@ -381,19 +431,26 @@
   });
 </script>
 
-<div class="window" class:maximized>
-  <Header
-    title={view === "list" ? "All chats" : title}
-    mode={view === "list" ? "back" : "list"}
-    onLeft={() => (view === "list" ? (chatId || turns.length ? (view = "chat") : newChat()) : showList())}
-  />
+<div class="window" class:maximized class:leaving style:--panel="{PANEL}px">
+  {#if extended}
+    <!-- Extended-view, left: every chat (D-3.03-1). -->
+    <aside class="panel left" transition:fly={{ x: -24, duration: 220, easing: cubicOut }}>
+      <div class="panel-head" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>Chats</h2>
+        <button class="icon-btn" title="New chat" aria-label="New chat" onclick={newChat}>
+          <Icon name="compose" size={15} />
+        </button>
+      </div>
+      <div class="panel-body">
+        <ChatList onOpen={pick} active={chatId} {stamp} autofocus={false} />
+      </div>
+    </aside>
+  {/if}
+
+  <div class="center" bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
+  <Header {title} {extended} showClose={!extended} onSwitch={() => setExtended(!extended)} />
 
   <main bind:this={scroller}>
-    {#if view === "list"}
-      <div class="col list-col">
-        <ChatList onOpen={pick} onNew={newChat} />
-      </div>
-    {:else}
     <div class="col" class:empty={turns.length === 0}>
       {#if engine === "checking" || opening}
         <!-- nothing yet: a blank chat for a moment is calmer than a flash -->
@@ -414,11 +471,11 @@
           <img src={avatar} alt="" />
           <h2>What can I do for you?</h2>
           <p>Ask anything, or add a file, folder or picture with <b>+</b>. You can also talk: press the microphone.</p>
-          {#if recent.length}
+          {#if recent.length && !extended}
             <div class="recent">
               <div class="recent-head">
                 <span>Recent chats</span>
-                <button onclick={showList}>All chats</button>
+                <button onclick={() => setExtended(true)}>All chats</button>
               </div>
               {#each recent as chat (chat.id)}
                 <button class="recent-row" onclick={() => pick(chat.id)}>
@@ -439,12 +496,10 @@
         {/each}
       {/if}
     </div>
-    {/if}
   </main>
 
   {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
-  {#if view === "chat"}
   <Composer
     bind:this={composer}
     bind:items
@@ -456,6 +511,21 @@
     onStop={stop}
     onAdd={addPaths}
   />
+  </div>
+
+  {#if extended}
+    <!-- Extended-view, right: the harness parts, greyed until Part 4 (D-3.03-1). -->
+    <aside class="panel right" transition:fly={{ x: 24, duration: 220, easing: cubicOut }}>
+      <div class="panel-head" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>Harness</h2>
+        <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
+          <Icon name="close" size={10} />
+        </button>
+      </div>
+      <div class="panel-body">
+        <HarnessPanel />
+      </div>
+    </aside>
   {/if}
 
   {#if dropping}
@@ -470,13 +540,76 @@
     position: relative;
     height: 100%;
     display: flex;
-    flex-direction: column;
     background: var(--wisp-surface);
     border-radius: var(--wisp-radius-window);
-    box-shadow: inset 0 0 0 1px rgba(17, 18, 20, 0.08);
     overflow: hidden;
   }
-  .window.maximized { border-radius: 0; box-shadow: none; }
+  /* the hairline edge, drawn over the panels too */
+  .window::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px rgba(17, 18, 20, 0.08);
+    pointer-events: none;
+    z-index: 8;
+  }
+  .window.maximized { border-radius: 0; }
+  .window.maximized::after { content: none; }
+  .center {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Extended-view's panels: the canvas colour, a hairline from the chat. */
+  .panel {
+    flex: none;
+    width: var(--panel);
+    display: flex;
+    flex-direction: column;
+    background: var(--wisp-canvas);
+    transition: opacity 0.14s ease-out, transform 0.14s ease-out;
+  }
+  .panel.left { border-right: 1px solid var(--wisp-border); }
+  .panel.right { border-left: 1px solid var(--wisp-border); }
+  .leaving .panel { opacity: 0; }
+  .leaving .panel.left { transform: translateX(-16px); }
+  .leaving .panel.right { transform: translateX(16px); }
+  .panel-head {
+    height: 52px;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px 0 22px;
+    user-select: none;
+  }
+  .panel-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; color: var(--wisp-text-secondary); cursor: default; }
+  .panel-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--wisp-radius-control);
+    display: grid;
+    place-items: center;
+    color: var(--wisp-text-secondary);
+  }
+  .icon-btn:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
+  .close {
+    width: 24px;
+    height: 24px;
+    margin-right: 10px;
+    border-radius: 50%;
+    background: var(--wisp-surface-sunken);
+    display: grid;
+    place-items: center;
+    color: var(--wisp-text-secondary);
+  }
+  .close:hover { background: #E9E8E3; color: var(--wisp-text); }
   main { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable both-edges; }
   .col {
     width: min(680px, 100% - 48px);
@@ -493,7 +626,6 @@
   .hello img { width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 6px 20px rgba(17, 18, 20, 0.15); margin-bottom: 10px; }
   .hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
   .hello p { max-width: 400px; color: var(--wisp-text-secondary); }
-  .list-col { justify-content: flex-start; padding-top: 16px; }
   .recent {
     width: min(420px, 100%);
     margin-top: 26px;

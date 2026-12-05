@@ -5,22 +5,28 @@
 //
 //   Started(session, run, title)   the app started a run: give it a dot and
 //                                  follow it like a chat from Super (D-3.02-2)
-//   Viewing(view, pid, focused)    which chat a Wisp window shows ("list" for
-//                                  the chat list, "" for a new chat) and
-//                                  whether it has the keyboard
+//   Viewing(view, pid, focused)    which chat a Wisp window shows ("" for a
+//                                  new chat) and whether it has the keyboard
 //   ActiveRun(session) -> run      the run Will is still working on in that
 //                                  chat, or "" (so the app can follow it)
 //   FocusChat(session) -> bool     bring the window that shows this chat to
 //                                  the front, if one does
 //   States() -> json               the state of every chat with a dot, for
 //                                  the dots in the app's chat list
+//   Extend(pid, on, side) -> bool  the switch button (Phase 3.03): grow the
+//                                  window by `side` px on both sides for
+//                                  extended-view's panels, or give the room
+//                                  back; false if the window isn't found
 //
 // The other way round, the shell opens chats in the app: a click on a chat in
 // the widget brings its window forward or starts `wisp-chat --chat <id>`;
-// "Show all chats" does the same with `wisp-chat --all` (D-3.02-1).
+// "Show all chats" brings forward a window in extended-view, whose left
+// panel lists every chat, or starts `wisp-chat --all` (D-3.03-1).
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+
+import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -49,11 +55,18 @@ const IFACE = `
     <method name="States">
       <arg type="s" direction="out" name="json"/>
     </method>
+    <method name="Extend">
+      <arg type="u" direction="in" name="pid"/>
+      <arg type="b" direction="in" name="on"/>
+      <arg type="i" direction="in" name="side"/>
+      <arg type="b" direction="out" name="done"/>
+    </method>
   </interface>
 </node>`;
 
 const APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 const BINARY = 'wisp-chat';
+const MIN_WIDTH = 420; // the app's own smallest width (tauri.conf.json)
 
 export class ChatLink {
     /**
@@ -63,6 +76,7 @@ export class ChatLink {
     constructor(host) {
         this._host = host;
         this._windows = new Map(); // pid -> {view, focused}
+        this._extended = new Map(); // pid -> how its window grew (Extend)
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, OBJECT_PATH);
     }
@@ -71,6 +85,7 @@ export class ChatLink {
         this._dbus.unexport();
         this._dbus = null;
         this._windows.clear();
+        this._extended.clear();
     }
 
     // --- D-Bus methods -----------------------------------------------------
@@ -96,6 +111,21 @@ export class ChatLink {
 
     States() {
         return JSON.stringify(this._host.states());
+    }
+
+    // The switch button (Phase 3.03, D-3.03-2): extended-view's two panels
+    // pop out on both sides, so the window grows by the same width left and
+    // right and the chat stays where it was on screen. Wayland apps cannot
+    // move their own windows, so the shell does it.
+    Extend(pid, on, side) {
+        const win = this._window(pid);
+        if (!win)
+            return false;
+        if (on)
+            this._grow(pid, win, side);
+        else
+            this._shrink(pid, win, side);
+        return true;
     }
 
     // --- for the extension ---------------------------------------------------
@@ -125,9 +155,71 @@ export class ChatLink {
         return this._launch(args);
     }
 
-    // "Show all chats" (D-3.02-1): the chat list in the Wisp app.
+    // "Show all chats" (D-2.04-1, D-3.03-1): the Wisp app in extended-view,
+    // whose left panel lists every chat.
     openList() {
-        return this._focus('list') || this._launch(['--all']);
+        this._prune();
+        for (const pid of this._extended.keys()) {
+            const win = this._window(pid);
+            if (win) {
+                Main.activateWindow(win);
+                return true;
+            }
+        }
+        return this._launch(['--all']);
+    }
+
+    _grow(pid, win, side) {
+        if (isMaximized(win)) {
+            // already full size: the panels fit inside
+            this._extended.set(pid, {how: 'kept'});
+            return;
+        }
+        const r = win.get_frame_rect();
+        const area = win.get_work_area_current_monitor();
+        const width = r.width + 2 * side;
+        if (width > area.width) {
+            // no room on this screen: fill it, and give it back later
+            this._extended.set(pid, {how: 'maximized'});
+            maximize(win);
+            return;
+        }
+        // Grow on both sides, then slide back onto the screen if an edge
+        // went past it.
+        let x = r.x - side;
+        x = Math.max(area.x, Math.min(x, area.x + area.width - width));
+        const y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
+        const height = Math.min(r.height, area.height);
+        win.move_resize_frame(true, x, y, width, height);
+        this._extended.set(pid, {
+            how: 'grown',
+            before: {x: r.x, y: r.y, width: r.width, height: r.height},
+            after: {x, y, width, height},
+        });
+    }
+
+    _shrink(pid, win, side) {
+        const was = this._extended.get(pid);
+        this._extended.delete(pid);
+        if (isMaximized(win)) {
+            // Maximised to make room: back to the old size. Maximised by
+            // the user: leave it.
+            if (was?.how === 'maximized')
+                unmaximize(win);
+            return;
+        }
+        const r = win.get_frame_rect();
+        if (was?.how === 'grown' && sameRect(r, was.after)) {
+            // untouched since it grew: exactly where it was
+            const b = was.before;
+            win.move_resize_frame(true, b.x, b.y, b.width, b.height);
+            return;
+        }
+        if (was?.how === 'kept' || was?.how === 'maximized')
+            return; // it was full size: the panels just close
+        // Moved or resized meanwhile: take the panels' room off both sides.
+        const width = Math.max(MIN_WIDTH, r.width - 2 * side);
+        win.move_resize_frame(true, r.x + Math.round((r.width - width) / 2), r.y, width, r.height);
     }
 
     _focus(view) {
@@ -152,9 +244,11 @@ export class ChatLink {
 
     // Forget windows that have closed.
     _prune() {
-        for (const pid of [...this._windows.keys()]) {
-            if (!this._window(pid))
-                this._windows.delete(pid);
+        for (const map of [this._windows, this._extended]) {
+            for (const pid of [...map.keys()]) {
+                if (!this._window(pid))
+                    map.delete(pid);
+            }
         }
     }
 
@@ -182,4 +276,32 @@ export class ChatLink {
             return false;
         }
     }
+}
+
+// GNOME 49 dropped the flags from maximize() and unmaximize() and replaced
+// get_maximized() with is_maximized(); older shells (the headless tests run
+// GNOME Shell 46) still need them.
+function isMaximized(win) {
+    if (typeof win.is_maximized === 'function')
+        return win.is_maximized();
+    return win.get_maximized() === Meta.MaximizeFlags.BOTH;
+}
+
+function maximize(win) {
+    if (typeof win.set_maximize_flags === 'function')
+        win.maximize();
+    else
+        win.maximize(Meta.MaximizeFlags.BOTH);
+}
+
+function unmaximize(win) {
+    if (typeof win.set_unmaximize_flags === 'function')
+        win.unmaximize();
+    else
+        win.unmaximize(Meta.MaximizeFlags.BOTH);
+}
+
+function sameRect(a, b) {
+    return Math.abs(a.x - b.x) <= 2 && Math.abs(a.y - b.y) <= 2 &&
+        Math.abs(a.width - b.width) <= 2 && Math.abs(a.height - b.height) <= 2;
 }

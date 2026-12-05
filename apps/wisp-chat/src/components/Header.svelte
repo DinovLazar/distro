@@ -2,28 +2,31 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import Icon from "./Icon.svelte";
 
-  // Top-left: the chat list until extended-view exists (Part 4, D-3.02-1),
-  // or back to the chat from the list.
-  let { title, mode, onLeft }: { title: string; mode: "list" | "back"; onLeft: () => void } = $props();
+  // Top-left: the switch button (Phase 3.03) between chat-view and
+  // extended-view. It stays on the chat's own header, so it doesn't move
+  // on screen when the panels pop out around the chat (D-3.03-2).
+  let {
+    title,
+    extended,
+    onSwitch,
+    showClose = true,
+  }: { title: string; extended: boolean; onSwitch: () => void; showClose?: boolean } = $props();
   const win = getCurrentWindow();
+  const label = $derived(extended ? "Back to chat view (Ctrl+B)" : "Extended view (Ctrl+B)");
 </script>
 
-<!-- 52 px header: chats button top-left, chat title in the centre (section 7).
-     The empty parts drag the window; a double click maximises it. -->
+<!-- 52 px header: switch button top-left, chat title in the centre
+     (section 7). The empty parts drag the window; a double click maximises it. -->
 <header data-tauri-drag-region>
-  {#if mode === "list"}
-    <button class="harness" title="All chats" aria-label="All chats" onclick={onLeft}>
-      <Icon name="harness" />
-    </button>
-  {:else}
-    <button class="harness" title="Back" aria-label="Back" onclick={onLeft}>
-      <Icon name="back" />
+  <button class="harness" class:on={extended} title={label} aria-label={label} aria-pressed={extended} onclick={onSwitch}>
+    <Icon name="harness" />
+  </button>
+  <h1 data-tauri-drag-region title={title}>{title}</h1>
+  {#if showClose}
+    <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
+      <Icon name="close" size={10} />
     </button>
   {/if}
-  <h1 data-tauri-drag-region title={title}>{title}</h1>
-  <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
-    <Icon name="close" size={10} />
-  </button>
 </header>
 
 <style>
@@ -38,6 +41,7 @@
     user-select: none;
   }
   h1 {
+    grid-column: 2;
     font-size: 15px;
     font-weight: 600;
     text-align: center;
@@ -55,9 +59,11 @@
     display: grid;
     place-items: center;
     color: var(--wisp-text-secondary);
-    transition: background 0.15s;
+    transition: background 0.15s, color 0.15s;
   }
   .harness:hover { background: #E9E8E3; color: var(--wisp-text); }
+  .harness.on { background: var(--wisp-primary-button); color: #fff; }
+  .harness.on:hover { background: #2A2C31; }
   .close {
     justify-self: end;
     width: 24px;
