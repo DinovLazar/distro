@@ -368,3 +368,28 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, technical; within D-3.03-1 and D-3.03-2)
 - **Decision:** The switch is the existing soft 32 px button top-left in the chat's header (design-language section 7); it stays on the chat's header, so it doesn't move on screen when the panels open, and it turns dark while extended-view is on. **Ctrl+B** does the same. The app starts in chat-view (the clean chat), except from "Show all chats". The window move is a new `Extend(pid, on, side)` method on the extension's D-Bus object (`link.js`, D-3.02-3) that grows or shrinks the window's frame with mutter; without the extension (or before the window is on screen) the app resizes itself through Tauri, which on Wayland can only grow to the right. Mutter's maximise calls are written for GNOME 49+ and older shells alike.
 - **Consequences:** The window frame moves in one step (GNOME doesn't animate a client resize); the panels slide in after it and fade out before it shrinks, so the chat never jumps.
+
+### D-4.01-1 · 2026-12-05 · A harness part opens inside the right panel
+- **Status:** Accepted (user picked "Inside the right panel")
+- **Context:** Phase 4.01 (side panels). Each part of the harness in extended-view's right panel needs somewhere to open.
+- **Decision:** Clicking a part opens its page inside the 280 px right panel, with a back arrow (Esc also goes back) and the part's name in the panel's header. The chat stays in the middle the whole time.
+- **Alternatives considered:** Open in the middle in place of the chat (recommended by Claude, for room); a large sheet over the chat and panels.
+- **Consequences:** Part pages (4.02 to 4.06) are designed for a narrow column. Wide content such as forms or charts will need a compact layout, or a later decision to let the panel grow.
+
+### D-4.01-2 · 2026-12-05 · What the right panel lists
+- **Status:** Accepted (user picked "Add Skills, Usage, Activity, Phone")
+- **Context:** Phase 4.01. Answers Q16 and Q24 for now. Hermes Agent's own dashboard has Status, Sessions, Config, API Keys, Logs, Analytics, Cron, Profiles, Skills, MCP, Webhooks, Pairing, Channels and System pages.
+- **Decision:** The right panel lists Crons, Activity (Will's log of what it did), Usage (tokens and cost), Skills, Plugins, Memory, Self-building, Settings and Phone chat (talking to Will from Telegram, WhatsApp, Signal, Discord or Slack, through Hermes's gateway). Projects moved to the left panel (D-4.01-3).
+- **Alternatives considered:** Add only Skills and Usage (Claude's recommendation); keep the original six.
+- **Consequences:** The roadmap gains the new parts: Skills joins 4.03, and Usage, Activity and Phone chat join 4.04 (D-4.01-4).
+
+### D-4.01-3 · 2026-12-05 · Projects sit in the left panel, above the chats
+- **Status:** Accepted (user picked "Yes, Projects above chats")
+- **Context:** Phase 4.01. Projects group chats, and roadmap 4.02 builds old chats and projects together.
+- **Decision:** The left panel shows Projects at the top and Chats under it, like ChatGPT and Claude. Until 4.02, Projects holds one greyed "New project" row marked 4.02.
+- **Alternatives considered:** Keep Projects as a harness part on the right.
+
+### D-4.01-4 · 2026-12-05 · How the side panels are laid out
+- **Status:** Accepted (Claude, layout; within D-4.01-1 to 3)
+- **Decision:** Right panel: three small headings, **Work** (Crons, Activity, Usage), **Will** (Skills, Plugins, Memory, Self-building) and **Setup** (Settings, Phone chat). Each row has an icon, a name, a one-line description and a chevron; Memory and Self-building carry an "Off" pill (D-0.00-6). A part's page shows its icon, a sentence on what it is for, "Here you will" with what it will do, and "Coming in phase 4.0x" until that phase is built. Left panel: a "New chat" button in the header (replacing the "Chats" title and its icon button), then Projects, then Chats with its search. Both panels stay 280 px. Skills goes to phase 4.03; Usage, Activity and Phone chat go to 4.04. The part list and page texts live in `apps/wisp-chat/src/lib/parts.ts`.
+- **Consequences:** The user can rename or regroup parts, or move a part to another phase, without changing the layout.

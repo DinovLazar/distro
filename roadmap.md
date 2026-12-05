@@ -43,10 +43,10 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 
 | # | Name | What it delivers |
 |---|---|---|
-| 4.01 | Side panels | The two panels that pop up on both sides |
+| 4.01 | Side panels | Built 2026-12-05 (D-4.01-1 to 4), waiting for the VM test: left panel New chat, Projects (held until 4.02), Chats; right panel the harness parts in three groups (Work, Will, Setup), each opening as a page inside the panel |
 | 4.02 | Old chats and projects | |
-| 4.03 | Crons and plugins | |
-| 4.04 | Settings | API keys or subscription, MCPs, and more |
+| 4.03 | Crons, plugins and skills | Skills added by D-4.01-2 |
+| 4.04 | Settings, usage, activity and phone chat | API keys or subscription, MCPs, and more; Usage, Activity and Phone chat added by D-4.01-2 |
 | 4.05 | Memory (off by default) | |
 | 4.06 | Self-building (off by default) | |
 | 4.07 | Skill recording | Screen-record a job, send it to the agent, keep the learned skill in the agent folder |

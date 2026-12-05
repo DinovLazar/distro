@@ -7,6 +7,9 @@
   // Switch button (Phase 3.03): the top-left button turns chat-view into
   // extended-view, whose two panels pop out on both sides of the chat:
   // all chats on the left, the harness parts on the right (D-3.03-1, 2).
+  // Side panels (Phase 4.01): projects above the chats on the left; on the
+  // right the harness parts in groups, each opening as a page inside the
+  // panel while the chat stays in the middle (D-4.01-1 to 3).
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
@@ -18,6 +21,7 @@
   import HarnessPanel from "./components/HarnessPanel.svelte";
   import Header from "./components/Header.svelte";
   import Icon from "./components/Icon.svelte";
+  import ProjectList from "./components/ProjectList.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
@@ -433,15 +437,17 @@
 
 <div class="window" class:maximized class:leaving style:--panel="{PANEL}px">
   {#if extended}
-    <!-- Extended-view, left: every chat (D-3.03-1). -->
+    <!-- Extended-view, left: projects, then every chat (D-3.03-1, D-4.01-3). -->
     <aside class="panel left" transition:fly={{ x: -24, duration: 220, easing: cubicOut }}>
       <div class="panel-head" data-tauri-drag-region>
-        <h2 data-tauri-drag-region>Chats</h2>
-        <button class="icon-btn" title="New chat" aria-label="New chat" onclick={newChat}>
+        <button class="new-chat" title="New chat" onclick={newChat}>
           <Icon name="compose" size={15} />
+          <span>New chat</span>
         </button>
       </div>
       <div class="panel-body">
+        <ProjectList />
+        <h3 class="section">Chats</h3>
         <ChatList onOpen={pick} active={chatId} {stamp} autofocus={false} />
       </div>
     </aside>
@@ -514,17 +520,10 @@
   </div>
 
   {#if extended}
-    <!-- Extended-view, right: the harness parts, greyed until Part 4 (D-3.03-1). -->
+    <!-- Extended-view, right: the harness parts, each opening as a page
+         inside the panel (D-4.01-1, D-4.01-2). -->
     <aside class="panel right" transition:fly={{ x: 24, duration: 220, easing: cubicOut }}>
-      <div class="panel-head" data-tauri-drag-region>
-        <h2 data-tauri-drag-region>Harness</h2>
-        <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
-          <Icon name="close" size={10} />
-        </button>
-      </div>
-      <div class="panel-body">
-        <HarnessPanel />
-      </div>
+      <HarnessPanel onClose={() => win.close()} />
     </aside>
   {/if}
 
@@ -585,31 +584,30 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 0 12px 0 22px;
+    padding: 0 12px 0 12px;
     user-select: none;
   }
-  .panel-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.01em; color: var(--wisp-text-secondary); cursor: default; }
   .panel-body { flex: 1; min-height: 0; overflow-y: auto; }
-  .icon-btn {
-    width: 32px;
+  .new-chat {
     height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 12px 0 10px;
     border-radius: var(--wisp-radius-control);
-    display: grid;
-    place-items: center;
-    color: var(--wisp-text-secondary);
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--wisp-text);
   }
-  .icon-btn:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
-  .close {
-    width: 24px;
-    height: 24px;
-    margin-right: 10px;
-    border-radius: 50%;
-    background: var(--wisp-surface-sunken);
-    display: grid;
-    place-items: center;
+  .new-chat :global(svg) { color: var(--wisp-text-secondary); }
+  .new-chat:hover { background: var(--wisp-surface-sunken); }
+  .section {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
     color: var(--wisp-text-secondary);
+    padding: 8px 20px 6px;
   }
-  .close:hover { background: #E9E8E3; color: var(--wisp-text); }
   main { flex: 1; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable both-edges; }
   .col {
     width: min(680px, 100% - 48px);

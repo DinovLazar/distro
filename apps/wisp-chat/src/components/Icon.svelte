@@ -47,6 +47,16 @@
     <path d="M8 2.5c-3 0-5 2.2-5 4.8 0 1.7.9 3 2.2 3.8v2.4h5.6v-2.4C12.1 10.3 13 9 13 7.3c0-2.6-2-4.8-5-4.8z" /><path d="M6.2 7.5 8 6l1.8 1.5" />
   {:else if name === "build"}
     <path d="M9.8 2.6a3.2 3.2 0 0 0-3.9 4.1L2.4 10.2a1.3 1.3 0 0 0 1.9 1.9l3.5-3.5a3.2 3.2 0 0 0 4.1-3.9L10 6.6 8.9 6.5 8.8 5.4z" /><path d="M10.5 11.5h3M12 10v3" />
+  {:else if name === "skills"}
+    <path d="M8 1.8 9.4 6.6 14.2 8 9.4 9.4 8 14.2 6.6 9.4 1.8 8 6.6 6.6z" />
+  {:else if name === "usage"}
+    <path d="M2.5 13.5h11" /><path d="M4.5 13.5V9M8 13.5V4.5M11.5 13.5V7" />
+  {:else if name === "activity"}
+    <path d="M1.8 8.5h2.7L6.3 4l3.4 8 1.8-4h2.7" />
+  {:else if name === "phone"}
+    <rect x="4.2" y="1.5" width="7.6" height="13" rx="2" /><path d="M7 12h2" />
+  {:else if name === "next"}
+    <path d="M6 3l5 5-5 5" />
   {:else if name === "maximize"}
     <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
   {/if}
