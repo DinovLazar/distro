@@ -282,3 +282,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 ### D-3.01-4 · 2026-12-05 · Claude's choices inside Phase 3.01 (easy to change)
 - **Status:** Accepted (Claude, reported to the user)
 - **Decision:** (1) When Will needs a yes during a chat-view chat, the question shows inside that chat, with the same buttons and always-ask rules as the dots' popups (D-2.05-1), because chat-view chats are not yet linked to the dots (Phase 3.02 decides how both meet). (2) The window draws its own 52 px header (harness button, title, close) instead of GNOME's frame, as in the app style (section 7 of the design language). (3) Files and folders are passed to Will as `[Attached …: /path]` lines; pictures also as image parts. (4) Each chat-view chat is a Hermes session named `wisp-<time>-<random>`. (5) The app name on the launcher is "Wisp", from the planned app id.
+
+### D-3.01-5 · 2026-12-05 · A model and effort picker in the chat
+- **Status:** Accepted (user asked: "add a model and effort choose selector")
+- **Context:** Hermes lets each request name a provider, a model and a reasoning effort, and lists every signed-in provider's models at `/api/model/options`.
+- **Decision:** A small pill in the message box ("claude-opus-5-5 · High") opens a panel: the models grouped by provider, with "Will's default" on top, and an effort row Auto / Low / Medium / High / Max (Hermes's `reasoning_effort` unset / low / medium / high / xhigh). The effort row hides for models that have none. The choice goes with each message and is remembered for the next chats. It sits inside the chat, in line with "no options outside the chat" (Part 2).
+- **Consequences:** Placement, labels and the five effort steps are Claude's choices, easy to change. Picking a model whose provider is not reachable fails like any engine error.

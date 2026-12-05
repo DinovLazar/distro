@@ -13,3 +13,4 @@ and files). Not yet tested in the VM.
 | `04-attached.png` | A picture and a folder added with "+", waiting over the composer |
 | `05-allow-deny.png` | Will asks for a yes inside the chat (an always-ask delete: Deny / Allow once) |
 | `07-voice.png` | Recording a voice message |
+| `09-model-picker.png` | The model and effort picker in the message box (sample model list) |

@@ -35,7 +35,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 
 | # | Name | What it delivers |
 |---|---|---|
-| 3.01 | Clean chat | Built 2026-12-05 (D-3.01-1 to 4), waiting for the VM test: one chat, no side panels; add folder, file, image, voice message (`apps/wisp-chat/`) |
+| 3.01 | Clean chat | Built 2026-12-05 (D-3.01-1 to 5), waiting for the VM test: one chat, no side panels; add folder, file, image, voice message; model and effort picker (`apps/wisp-chat/`) |
 | 3.02 | Linked chats | Every chat, however started, saved and visible everywhere |
 | 3.03 | Switch button | Top-left button to extended-view |
 

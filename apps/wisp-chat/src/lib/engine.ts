@@ -1,6 +1,7 @@
 // The window's side of the link to Will's engine. The Rust side
 // (src-tauri/src/engine.rs) holds the key and does the HTTP.
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { ModelChoice } from "./models";
 
 export type EngineError = {
   kind: "not-set-up" | "offline" | "failed";
@@ -42,11 +43,12 @@ export function sendMessage(
   sessionId: string,
   text: string,
   images: string[],
+  choice: ModelChoice,
   onEvent: (e: EngineEvent) => void,
 ): Promise<string> {
   const channel = new Channel<EngineEvent>();
   channel.onmessage = onEvent;
-  return invoke<string>("send_message", { sessionId, text, images, onEvent: channel });
+  return invoke<string>("send_message", { sessionId, text, images, choice: { ...choice }, onEvent: channel });
 }
 
 export const voiceStart = () => invoke<void>("voice_start");

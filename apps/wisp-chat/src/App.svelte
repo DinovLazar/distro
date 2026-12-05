@@ -27,6 +27,7 @@
     type EngineError,
     type EngineEvent,
   } from "./lib/engine";
+  import { loadChoice, type ModelChoice } from "./lib/models";
   import { toolLabel } from "./lib/tools";
   import { addWillText, willApprovals, willText, type Turn, type UserTurn, type WillTurn } from "./lib/turns";
 
@@ -37,6 +38,7 @@
   let turns = $state<Turn[]>([]);
   let engine = $state<"checking" | "ready" | EngineError>("checking");
   let items = $state<Attachment[]>([]);
+  let choice = $state<ModelChoice>(loadChoice());
   let previews = $state<Record<string, string>>({});
   let dropping = $state(false);
   let toast = $state("");
@@ -227,7 +229,9 @@
     await scrollDown(true);
     try {
       const images = sent.filter((a) => a.kind === "image").map((a) => a.path);
-      turn.runId = await sendMessage(chatId, withAttachments(text, sent), images, (e) => onEvent(turn, e));
+      turn.runId = await sendMessage(chatId, withAttachments(text, sent), images, choice, (e) =>
+        onEvent(turn, e),
+      );
     } catch (e) {
       const err = asEngineError(e);
       turn.status = "error";
@@ -330,6 +334,7 @@
   <Composer
     bind:this={composer}
     bind:items
+    bind:choice
     {previews}
     busy={!!current}
     disabled={!ready}

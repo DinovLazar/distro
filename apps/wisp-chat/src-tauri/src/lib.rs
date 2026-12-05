@@ -78,6 +78,7 @@ pub fn run() {
             engine::chat_title,
             engine::load_chat,
             engine::image_preview,
+            engine::model_options,
             voice::voice_start,
             voice::voice_stop,
             voice::voice_cancel,

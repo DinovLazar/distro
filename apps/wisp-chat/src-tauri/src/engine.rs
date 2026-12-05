@@ -158,6 +158,76 @@ pub async fn image_preview(path: String) -> Result<String, EngineError> {
     image_data_url(&path)
 }
 
+/// The model and effort the user picked in the chat. Empty fields mean
+/// "Will's default" (Hermes's own settings).
+#[derive(serde::Deserialize, Default)]
+pub struct ModelChoice {
+    provider: Option<String>,
+    model: Option<String>,
+    effort: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct ModelInfo {
+    id: String,
+    /// The model can think longer (an effort level means something).
+    reasoning: bool,
+}
+
+#[derive(Serialize)]
+pub struct ProviderInfo {
+    slug: String,
+    name: String,
+    models: Vec<ModelInfo>,
+}
+
+#[derive(Serialize)]
+pub struct ModelOptions {
+    /// Will's default provider and model (Hermes's config).
+    provider: String,
+    model: String,
+    providers: Vec<ProviderInfo>,
+}
+
+/// The models Will can use right now: every provider that is signed in and
+/// lists models, from Hermes's own picker inventory.
+#[tauri::command]
+pub async fn model_options() -> Result<ModelOptions, EngineError> {
+    let cfg = config()?;
+    let data = get_json(&cfg, "/api/model/options").await?;
+    let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
+    let mut providers = Vec::new();
+    for p in data.get("providers").and_then(Value::as_array).into_iter().flatten() {
+        if p.get("authenticated").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let caps = p.get("capabilities");
+        let models: Vec<ModelInfo> = p
+            .get("models")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| ModelInfo {
+                id: id.to_string(),
+                reasoning: caps
+                    .and_then(|c| c.get(id))
+                    .and_then(|c| c.get("reasoning"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+            })
+            .collect();
+        if models.is_empty() {
+            continue;
+        }
+        providers.push(ProviderInfo { slug: text(p.get("slug")), name: text(p.get("name")), models });
+    }
+    // Will's default provider first.
+    let current = text(data.get("provider"));
+    providers.sort_by_key(|p| p.slug != current);
+    Ok(ModelOptions { provider: current, model: text(data.get("model")), providers })
+}
+
 /// Send one message and stream Will's answer back over `on_event`.
 ///
 /// `text` already carries the "[Attached file: …]" lines for files and
@@ -169,6 +239,7 @@ pub async fn send_message(
     session_id: String,
     text: String,
     images: Vec<String>,
+    choice: Option<ModelChoice>,
     on_event: Channel<Value>,
 ) -> Result<String, EngineError> {
     let cfg = config()?;
@@ -181,11 +252,21 @@ pub async fn send_message(
         }
         json!([{"role": "user", "content": parts}])
     };
+    let mut body = json!({"input": input, "session_id": session_id});
+    let choice = choice.unwrap_or_default();
+    let filled = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
+    if let (Some(provider), Some(model)) = (filled(choice.provider), filled(choice.model)) {
+        body["provider"] = json!(provider);
+        body["model"] = json!(model);
+    }
+    if let Some(effort) = filled(choice.effort) {
+        body["model_options"] = json!({"reasoning_effort": effort});
+    }
     let res = client()
         .post(format!("{}/v1/runs", cfg.base))
         .bearer_auth(&cfg.key)
         .timeout(Duration::from_secs(60))
-        .json(&json!({"input": input, "session_id": session_id}))
+        .json(&body)
         .send()
         .await
         .map_err(offline)?;

@@ -5,11 +5,14 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { tick } from "svelte";
   import { voiceCancel, voiceStart, voiceStop, type Attachment } from "../lib/engine";
+  import type { ModelChoice } from "../lib/models";
   import Chips from "./Chips.svelte";
+  import ModelPicker from "./ModelPicker.svelte";
   import Icon from "./Icon.svelte";
 
   let {
     items = $bindable([]),
+    choice = $bindable(),
     previews,
     busy,
     disabled,
@@ -18,6 +21,7 @@
     onAdd,
   }: {
     items: Attachment[];
+    choice: ModelChoice;
     previews: Record<string, string>;
     busy: boolean;
     disabled: boolean;
@@ -152,6 +156,7 @@
         oninput={grow}
         onkeydown={onKey}
       ></textarea>
+      <ModelPicker bind:choice {disabled} />
       <button class="ib" aria-label="Record a voice message" title="Voice message" disabled={disabled}
         onclick={startVoice}>
         <Icon name="mic" />

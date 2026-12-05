@@ -24,6 +24,12 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   (faster-whisper) turns it into text in the composer, to read and send.
   Nothing goes to an online service; if local speech-to-text is not installed
   it says so instead of falling back to the cloud.
+- **Model and effort picker** in the message box (the user asked, 5 Dec):
+  every model of every signed-in provider, from Hermes's `/api/model/options`,
+  plus "Will's default"; effort Auto / Low / Medium / High / Max (Hermes's
+  `reasoning_effort`: unset, low, medium, high, xhigh), hidden for models
+  without it. Sent with each message as `provider`, `model` and
+  `model_options`; remembered for the next chats.
 - `wisp-chat --chat <session id>` reopens an earlier chat.
 
 ## Files
@@ -31,10 +37,10 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `tools.ts` (friendly tool names), `turns.ts` |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts` |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
-| `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history |
+| `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
 | `src-tauri/src/lib.rs` | Commands, attachments, `--chat` |
 | `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |

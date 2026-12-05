@@ -28,7 +28,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
 
 ## apps/ (Wisp's own programs)
-- apps/wisp-chat/ — chat-view (Phase 3.01, D-3.01-1 to 4): Tauri 2 + Svelte 5 app `wisp-chat`. README.md (what it does, build, open ends), package.json and package-lock.json, vite.config.ts, svelte.config.js, tsconfig.json, index.html, src/ (App.svelte, components/, lib/, assets/will-avatar.png, app.css), src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/default.json, icons/ from the Wisp app icon, src/lib.rs, engine.rs, voice.rs, main.rs)
+- apps/wisp-chat/ — chat-view (Phase 3.01, D-3.01-1 to 4): Tauri 2 + Svelte 5 app `wisp-chat`. README.md (what it does, build, open ends), package.json and package-lock.json, vite.config.ts, svelte.config.js, tsconfig.json, index.html, src/ (App.svelte, components/ incl. ModelPicker.svelte, lib/ incl. models.ts, assets/will-avatar.png, app.css), src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/default.json, icons/ from the Wisp app icon, src/lib.rs, engine.rs, voice.rs, main.rs)
 
 ## system_files/ (Wisp's own pieces, Phase 2.02)
 - system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/ — the Super spotlight (Phase 2.02): extension.js (Super key, bar, autofill, fly animation, chat states), dots.js (the taskbar dots, Phase 2.03), widget.js (the chat widget over the dots, Phase 2.04), approvals.js (the allow/deny popups, Phase 2.05), search.js (apps and files), engine.js (talks to Hermes Agent), stylesheet.css, wisp-mark.svg, will-icon.svg (copy of design/character/icon/will-icon.svg), metadata.json, README.md (how to connect the engine and debug)
@@ -52,7 +52,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/character/v1/ — first fox drawing: sitting, sleeping, avatar, flat silhouettes (light and dark)
 - design/character/src/ — generators: will.html (v2), fox-v1.html (v1) and render.js (Playwright renderer)
 - design/onboarding/ — onboarding mockups v1: 12 PNG screens (Part 1 setup, Part 2 meet Will), README, and src/ (HTML, render script, wallpaper and fox images used to draw them)
-- design/chat-view/ — previews of chat-view v0.1 (new chat, conversation, attachments, allow/deny, voice), with a README
+- design/chat-view/ — previews of chat-view v0.1 (new chat, conversation, attachments, allow/deny, voice, model picker), with a README
 - design/spotlight/ — screenshots of spotlight v0.1 from a test GNOME Shell session, with a README
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables
