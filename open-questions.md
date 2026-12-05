@@ -12,9 +12,9 @@ Options listed here are starting points to research when the question comes up, 
 | Q10 | Every preinstalled app | Phase 7.01 | Asked one by one. Picked 2026-12-05: Blur my Shell (D-7.01-1) and the app list (D-7.01-2 to 13). Still open: which app opens videos by default (VLC or Showtime), and fastfetch showing the Wisp ASCII logo. More apps can be added any time |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user. Icons done 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6) |
-| Q16 | Which Hermes Agent features should extended-view have? | Part 4 | Partly answered 2026-12-05 (D-4.01-2): Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings, Phone chat, plus Projects and chats on the left. More can be added |
+| Q16 | Which Hermes Agent features should extended-view have? | Part 4 | Partly answered 2026-12-05 (D-4.01-2): Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings, Phone chat, plus Projects and chats on the left. More can be added. Projects and old chats built in 4.02 (D-4.02-1 to 5) |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
-| Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
+| Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | Partly: since 4.02 each project is a folder (D-4.02-1), made in `~/Projects` for now |
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | Partly answered 2026-12-05 (D-4.01-2, D-4.01-3); see Q16 |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |

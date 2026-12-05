@@ -1,20 +1,103 @@
 <script lang="ts">
   // Projects, at the top of extended-view's left panel, above the chats
-  // (Phase 4.01, D-4.01-3). A project groups chats and files; phase 4.02
-  // builds them together with old chats. Until then the place is held.
+  // (Phase 4.01, D-4.01-3). Phase 4.02: a project is a folder with its
+  // chats (D-4.02-1). "New project" asks for a name and makes its folder;
+  // clicking a project opens its page inside the panel.
+  import { tick } from "svelte";
+  import { chatCount, createProject, type Project } from "../lib/projects";
   import Icon from "./Icon.svelte";
+
+  let {
+    projects,
+    current = null,
+    onOpen,
+    onCreated,
+    onError,
+  }: {
+    projects: Project[];
+    /** The project of the chat on screen, highlighted. */
+    current?: string | null;
+    onOpen: (p: Project) => void;
+    onCreated: (p: Project) => void;
+    onError: (message: string) => void;
+  } = $props();
+
+  let naming = $state(false);
+  let name = $state("");
+  let busy = $state(false);
+  let input = $state<HTMLInputElement>();
+
+  async function startNew() {
+    naming = true;
+    name = "";
+    await tick();
+    input?.focus();
+  }
+
+  async function create() {
+    if (busy) return;
+    if (!name.trim()) {
+      naming = false;
+      return;
+    }
+    busy = true;
+    try {
+      const p = await createProject(name);
+      naming = false;
+      onCreated(p);
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <section aria-label="Projects">
   <h3>Projects</h3>
-  <div class="row" aria-disabled="true" title="Projects arrive in phase 4.02">
-    <span class="icon"><Icon name="folder" size={14} /></span>
-    <span class="text">
-      <span class="name">New project</span>
-      <span class="about">Group chats and files</span>
-    </span>
-    <span class="soon">4.02</span>
-  </div>
+  {#if naming}
+    <div class="row naming">
+      <span class="icon new"><Icon name="folder" size={14} /></span>
+      <span class="text">
+        <input
+          bind:this={input}
+          bind:value={name}
+          placeholder="Name the project"
+          aria-label="Project name"
+          maxlength="80"
+          spellcheck="false"
+          disabled={busy}
+          onkeydown={(e) => {
+            if (e.key === "Enter") create();
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              naming = false;
+            }
+          }}
+          onblur={() => !busy && (name.trim() ? create() : (naming = false))}
+        />
+        <span class="about">Gets its own folder in ~/Projects</span>
+      </span>
+    </div>
+  {:else}
+    <button class="row" onclick={startNew}>
+      <span class="icon new"><Icon name="plus" size={14} /></span>
+      <span class="text">
+        <span class="name">New project</span>
+        <span class="about">A folder with its own chats</span>
+      </span>
+    </button>
+  {/if}
+  {#each projects as p (p.id)}
+    <button class="row" class:current={p.id === current} data-project={p.id} title={p.name} onclick={() => onOpen(p)}>
+      <span class="icon"><Icon name="folder" size={14} /></span>
+      <span class="text">
+        <span class="name">{p.name}</span>
+        <span class="about">{chatCount(p.chats.length)}</span>
+      </span>
+      <span class="go"><Icon name="next" size={12} /></span>
+    </button>
+  {/each}
 </section>
 
 <style>
@@ -33,27 +116,40 @@
     gap: 10px;
     padding: 6px 10px;
     border-radius: var(--wisp-radius-control);
-    cursor: default;
+    text-align: left;
   }
+  button.row:hover { background: var(--wisp-surface-sunken); }
+  .row.current { background: #E9E8E3; }
   .icon {
     width: 28px;
     height: 28px;
     border-radius: 9px;
-    border: 1px dashed #D3D2CC;
     display: grid;
     place-items: center;
-    color: var(--t3);
+    background: var(--wisp-surface);
+    box-shadow: 0 0 0 1px var(--wisp-border);
+    color: var(--accent-text);
   }
+  .icon.new { background: none; box-shadow: none; border: 1px dashed #D3D2CC; color: var(--wisp-text-secondary); }
   .text { display: flex; flex-direction: column; min-width: 0; }
-  .name { font-size: 13.5px; font-weight: 500; line-height: 1.4; color: var(--wisp-text-secondary); }
+  .name { font-size: 13.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .about { font-size: 12px; line-height: 1.4; color: var(--t3); }
-  .soon {
-    font-size: 10.5px;
-    font-weight: 600;
-    color: var(--t3);
-    border: 1px solid var(--wisp-border);
-    border-radius: var(--wisp-radius-pill);
-    padding: 0 7px;
-    line-height: 18px;
+  .go { color: var(--t3); opacity: 0; display: grid; place-items: center; }
+  button.row:hover .go, button.row:focus-visible .go { opacity: 1; }
+  input {
+    min-width: 0;
+    height: 24px;
+    padding: 0 8px;
+    margin-left: -8px;
+    border: 0;
+    border-radius: 7px;
+    outline: 2px solid var(--wisp-accent);
+    background: var(--wisp-surface);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--wisp-text);
   }
+  input::placeholder { color: var(--t3); font-weight: 400; }
+  .naming .about { margin-top: 2px; }
 </style>

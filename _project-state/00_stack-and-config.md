@@ -141,3 +141,11 @@ The only home for the stack: base system, build tooling, components and their ex
 | Will's engine | Hermes Agent v0.23.6 (commit a6d60eda), `/usr/lib/wisp/hermes`; its pm-pinned Python 3.14.9, uv 0.13.5, Node 26.12.1, ffmpeg 9.0.1, ripgrep 15.2.0; extras all, anthropic, voice, messaging, documents; ~2.1 GB on disk | D-7.01-13 |
 | Engine service | `wisp-engine.service` (systemd user, enabled globally), `hermes gateway`, API server 127.0.0.1:8642 | D-7.01-13 |
 
+## 2026-12-05 — Old chats and projects (Phase 4.02)
+
+| What | Choice | Decision |
+|---|---|---|
+| Project list | Wisp's own JSON file, `~/.config/wisp/projects.json` (`$XDG_CONFIG_HOME` honoured): name, folder, notes, chat ids. No new dependencies | D-4.02-5 |
+| Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
+| Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
+| Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |

@@ -3,10 +3,12 @@
 //! The window is the web UI in `../src`; this side talks to Will's engine
 //! (`engine.rs`), records voice messages (`voice.rs`), looks at the files
 //! the user attaches and keeps the taskbar dots in step (`link.rs`,
-//! linked chats, Phase 3.02).
+//! linked chats, Phase 3.02) and keeps the list of projects
+//! (`projects.rs`, Phase 4.02).
 
 mod engine;
 mod link;
+mod projects;
 mod voice;
 
 use serde::Serialize;
@@ -105,6 +107,17 @@ pub fn run() {
             engine::run_status,
             engine::follow_run,
             engine::list_chats,
+            engine::rename_chat,
+            engine::pin_chat,
+            engine::delete_chat,
+            engine::chats_by_id,
+            projects::list_projects,
+            projects::create_project,
+            projects::rename_project,
+            projects::set_project_notes,
+            projects::delete_project,
+            projects::move_chat,
+            projects::open_project_folder,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

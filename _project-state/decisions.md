@@ -465,3 +465,29 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, technical; within D-7.01-2 to 13)
 - **Decision:** An image can't carry Flatpaks (a `flatpak install` during the build doesn't survive into the booted system), so the Flathub apps are listed in `/usr/share/flatpak/preinstall.d/wisp.preinstall` (Flatpak's own preinstall format, Flatpak 1.17 or newer) and `wisp-flatpak-apps.service` runs `flatpak preinstall` at every boot once the network is up: it installs what is missing, retries every five minutes without internet, and never puts back an app the user removed. The service adds Flathub if it is missing (its remote file is fetched at build time), switches off any filter Fedora puts on it and ranks it above Fedora's own Flatpak remote. Terminal tools and GNOME Tweaks are Fedora packages in `build.sh`. Hermes is built in its own Containerfile stage by `build_files/hermes-build.sh`, following Hermes's Docker recipe: Hermes's package manager fetches its pinned, hash-checked tools, builds a sealed Python environment from Hermes's `uv.lock`, writes launchers for the fixed path, and an install stamp says the image updates it. The chat app's speech-to-text finds the image's Hermes Python (`voice.rs`).
 - **Consequences:** On first boot the apps appear a few minutes after login, while about 3 to 4 GB of apps and runtimes download in the background. Tested in the cloud (Ubuntu 24.04): Hermes builds, runs read-only as a normal user, serves `/health` on 127.0.0.1:8642 and loads the autonomy plugin. The Fedora build and the first-boot install are checked by the image build and the VM test.
+
+### D-4.02-1 · 2026-12-05 · A project is a folder with its chats
+- **Status:** Accepted (user picked "A folder with its chats")
+- **Context:** Phase 4.02 (old chats and projects). The product spec's projects folder (Phase 6.02) says every project made with the agent gets its own folder; Hermes Agent's own projects are folders too.
+- **Decision:** Each project has a name, its own folder, notes for Will and its chats. A new project gets a new, empty folder, `~/Projects/<name>` for now (Q23 decides where the projects folder lives). Will works in that folder, keeps the project's documents and code there, and reads the project's notes in every chat of the project.
+- **Alternatives considered:** Chats with shared notes and files and nothing on disk (like ChatGPT or Claude projects); just a named group of chats.
+- **Consequences:** Phase 6.02 builds on this: the projects folder is where these folders go. Q23 is partly answered: `~/Projects` until the user decides.
+
+### D-4.02-2 · 2026-12-05 · How chats get into a project
+- **Status:** Accepted (user picked "Start inside, move later")
+- **Decision:** A project has its own New chat button, and any chat can be moved into a project, to another project or out of it from its menu. A chat is in one project at most.
+- **Alternatives considered:** Will suggests a project for each new chat; a chat belongs to the project it was started in and never moves.
+
+### D-4.02-3 · 2026-12-05 · What you can do with an old chat
+- **Status:** Accepted (Claude, within D-3.02-1 and D-4.01-3)
+- **Decision:** Every chat row in the left panel has a menu (a "…" button on hover, or a right click): Rename (in place), Pin to the top / Unpin, Move to a project (D-4.02-2) and Delete, which asks once more because it can't be undone. Pinned chats show under "Pinned" above the date groups. A chat in a project stays in the main chat list too, with the project's name as a small tag, so search still finds every chat. All of it goes to Hermes's own chat store, so the taskbar widget and Hermes's other doors see the same names.
+- **Alternatives considered:** Archive instead of delete; hiding project chats from the main list (as ChatGPT does).
+
+### D-4.02-4 · 2026-12-05 · How projects look
+- **Status:** Accepted (Claude, layout; within D-4.01-1, D-4.01-3, D-4.02-1 and D-4.02-2)
+- **Decision:** In the left panel, Projects lists "New project" (asks for a name in place, then opens the new project with a new chat in it) and every project with its number of chats. A project opens as a page inside the left panel, like a harness part in the right one (back arrow, Esc): "New chat in this project", its folder (click to open it in Files), "Notes for Will", and its chats with their own search. The page's menu renames the project (its folder keeps its name), opens the folder, or removes the project; removing keeps its chats in the chat list and its folder with everything in it. In the chat's header a project chat shows "Project / Chat title"; clicking the project's name opens its page.
+
+### D-4.02-5 · 2026-12-05 · How projects are built
+- **Status:** Accepted (Claude, technical)
+- **Decision:** Wisp keeps its own project list in `~/.config/wisp/projects.json` (`apps/wisp-chat/src-tauri/src/projects.rs`): name, folder, notes and chat ids. Hermes's own `projects.db` is not used: it matches chats to projects by the folder a terminal session started in, which Hermes's API server can't set. Each message in a project's chat sends the project's name, folder and notes as the run's `instructions`, which Hermes adds to the end of the system prompt. Rename, pin and delete use Hermes's `PATCH` and `DELETE /api/sessions/{id}`; a project's page reads its chats one by one (`GET /api/sessions/{id}`), so old chats show without paging.
+- **Consequences:** Will is told the folder in words and moves there itself. If Hermes's API server later lets a run start in a folder, Wisp can pass the project's folder directly.

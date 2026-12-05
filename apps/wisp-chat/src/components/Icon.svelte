@@ -57,6 +57,14 @@
     <rect x="4.2" y="1.5" width="7.6" height="13" rx="2" /><path d="M7 12h2" />
   {:else if name === "next"}
     <path d="M6 3l5 5-5 5" />
+  {:else if name === "pin"}
+    <path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6z" /><path d="M8 8.5V14" />
+  {:else if name === "trash"}
+    <path d="M2.5 4.5h11M6.5 4.5V3a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1.5" /><path d="M4 4.5l.7 8.6a1.5 1.5 0 0 0 1.5 1.4h3.6a1.5 1.5 0 0 0 1.5-1.4l.7-8.6" />
+  {:else if name === "more"}
+    <circle cx="3.5" cy="8" r=".9" fill="currentColor" /><circle cx="8" cy="8" r=".9" fill="currentColor" /><circle cx="12.5" cy="8" r=".9" fill="currentColor" />
+  {:else if name === "open"}
+    <path d="M9.5 2.5h4v4M13.5 2.5 8 8" /><path d="M12 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V5.5A1.5 1.5 0 0 1 4 4h2.5" />
   {:else if name === "maximize"}
     <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
   {/if}
