@@ -1,0 +1,5 @@
+# Keep local build leftovers out of the image build context
+apps/*/node_modules
+apps/*/dist
+apps/*/src-tauri/target
+cosign.key

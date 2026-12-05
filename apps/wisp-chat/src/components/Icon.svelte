@@ -1,0 +1,37 @@
+<script lang="ts">
+  // The few line icons chat-view needs, drawn like the mockups (1.6 px strokes).
+  let { name, size = 16 }: { name: string; size?: number } = $props();
+</script>
+
+<svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"
+  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {#if name === "harness"}
+    <rect x="2" y="2.5" width="12" height="11" rx="2.5" /><path d="M6 2.5v11" />
+  {:else if name === "plus"}
+    <path d="M8 3v10M3 8h10" />
+  {:else if name === "mic"}
+    <rect x="5.5" y="1.5" width="5" height="8" rx="2.5" /><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" />
+  {:else if name === "send"}
+    <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" />
+  {:else if name === "stop"}
+    <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none" />
+  {:else if name === "close"}
+    <path d="M4 4l8 8M12 4l-8 8" />
+  {:else if name === "check"}
+    <path d="M3 8.5 6.5 12 13 4.5" />
+  {:else if name === "file"}
+    <path d="M4 1.5h5l3.5 3.5v9.5H4z" /><path d="M9 1.5V5h3.5" />
+  {:else if name === "folder"}
+    <path d="M1.5 4a1.5 1.5 0 0 1 1.5-1.5h3l1.5 1.5H13A1.5 1.5 0 0 1 14.5 5.5v6.5A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12z" />
+  {:else if name === "image"}
+    <rect x="1.5" y="2.5" width="13" height="11" rx="2" /><circle cx="5.5" cy="6.5" r="1.3" /><path d="m2 12 4-4 3 3 2-2 3.5 3.5" />
+  {:else if name === "copy"}
+    <rect x="5" y="5" width="9" height="9" rx="2" /><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" />
+  {:else if name === "chevron"}
+    <path d="M4 6l4 4 4-4" />
+  {:else if name === "minimize"}
+    <path d="M4 8h8" />
+  {:else if name === "maximize"}
+    <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
+  {/if}
+</svg>

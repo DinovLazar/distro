@@ -24,13 +24,19 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - .github/workflows/build-disk.yml — builds the ISO and qcow2 when run by hand
 - cosign.pub — public signing key (the private key is `cosign.key`, git-ignored, kept only on the Mac and in the SIGNING_SECRET repo secret)
 - .gitignore — keeps cosign.key and build output out of git
+- .dockerignore — keeps local app build leftovers (node_modules, dist, target) out of the image build context
 - LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
+
+## apps/ (Wisp's own programs)
+- apps/wisp-chat/ — chat-view (Phase 3.01, D-3.01-1 to 4): Tauri 2 + Svelte 5 app `wisp-chat`. README.md (what it does, build, open ends), package.json and package-lock.json, vite.config.ts, svelte.config.js, tsconfig.json, index.html, src/ (App.svelte, components/ incl. ModelPicker.svelte, lib/ incl. models.ts, assets/will-avatar.png, app.css), src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/default.json, icons/ from the Wisp app icon, src/lib.rs, engine.rs, voice.rs, main.rs)
 
 ## system_files/ (Wisp's own pieces, Phase 2.02)
 - system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/ — the Super spotlight (Phase 2.02): extension.js (Super key, bar, autofill, fly animation, chat states), dots.js (the taskbar dots, Phase 2.03), widget.js (the chat widget over the dots, Phase 2.04), approvals.js (the allow/deny popups, Phase 2.05), search.js (apps and files), engine.js (talks to Hermes Agent), stylesheet.css, wisp-mark.svg, will-icon.svg (copy of design/character/icon/will-icon.svg), metadata.json, README.md (how to connect the engine and debug)
 - system_files/usr/share/wisp/hermes-plugins/wisp-autonomy/ — Hermes Agent plugin for the autonomy levels (Phase 2.05, D-2.05-3): plugin.yaml, __init__.py (the pre_tool_call hook), policy.py (which steps ask on Careful, Balanced and Free), README.md (how to install it into Hermes)
 - tests/test_wisp_autonomy.py — tests for the wisp-autonomy rules (`python3 -m unittest discover -s tests`)
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
+- system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
+- system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon (copy of design/logo/variants/wisp-app-icon.svg)
 - system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar and the tray icons (AppIndicator) extensions
 
 ## design/ (brand, Phase 7.02)
@@ -46,6 +52,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/character/v1/ — first fox drawing: sitting, sleeping, avatar, flat silhouettes (light and dark)
 - design/character/src/ — generators: will.html (v2), fox-v1.html (v1) and render.js (Playwright renderer)
 - design/onboarding/ — onboarding mockups v1: 12 PNG screens (Part 1 setup, Part 2 meet Will), README, and src/ (HTML, render script, wallpaper and fox images used to draw them)
+- design/chat-view/ — previews of chat-view v0.1 (new chat, conversation, attachments, allow/deny, voice, model picker), with a README
 - design/spotlight/ — screenshots of spotlight v0.1 from a test GNOME Shell session, with a README
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables

@@ -1,0 +1,18 @@
+/* Wisp chat-view: "light and soft" (design-language.md, section 7). */
+:root {
+  --t3: #8B8D94;
+  --accent-text: #3D55E6; /* accent darkened for small text (section 5) */
+  --danger: #C2412D;
+  font-family: "Inter Variable", var(--wisp-font-ui);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--wisp-text);
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; }
+#app { height: 100%; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--wisp-accent); outline-offset: 2px; }
+code, pre, kbd { font-family: "JetBrains Mono Variable", var(--wisp-font-mono); }
+::selection { background: rgba(79, 107, 255, 0.18); }
