@@ -208,3 +208,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Suggestions sit under the bar. The picked suggestion autofills in gray after the typed text ("fire" + "fox — Open app"). Tab, the arrow keys or the mouse pick another one, and typing just continues. The last row is always "Ask Will" (user: "allways have the last suggestion under all the others be send to will"). A sentence of 3+ words with no matching name starts with "Ask Will" picked; Ctrl+Enter always sends to Will. An app that is not installed gets an "Ask Will to install" row. Right arrow or End takes the autofill into the bar.
 - **Alternatives considered:** Matches always first; Will always first; a prefix for Will.
 - **Consequences:** Answers Q17. Apps come from GNOME's app index and files from the Files app's search provider, the same sources as the overview.
+
+### D-7.04-1 · 2026-12-05 · GNOME's top bar styled after Ubuntu's; the left dock waits
+- **Status:** Accepted (user)
+- **Context:** The user asked to "customize the top bar to look like the ubuntu gnome top bar", the first GNOME customisation they have allowed (D-1.01-2 kept GNOME stock until asked). Claude asked whether that meant the top bar only or Ubuntu's left dock too, and recommended "top bar now, dock later".
+- **Decision:** Top bar now, dock later (picked on the card). A small extension, `wisp-topbar@dinovlazar.github.io`, restyles the bar like Ubuntu's (Yaru): solid black at 32 px everywhere including the overview, tighter round pill buttons, semibold labels. Wisp's own font (Inter) and accent (blue) stand in for Ubuntu's font and orange (D-7.02-3, D-7.02-4).
+- **Alternatives considered:** Top bar only, with no dock planned; top bar and a left dock together.
+- **Consequences:** Ubuntu 26.04's bar is already close to stock GNOME, so the change is small on screen; tray icons (D-7.04-2) are the biggest visible difference. The right end of the bar stays free for the taskbar dots (Phase 2.03). The dock is open question Q30.
+
+### D-7.04-2 · 2026-12-05 · Tray icons in the top bar (AppIndicator extension)
+- **Status:** Accepted (user)
+- **Context:** Ubuntu shows apps' tray icons (Discord, Steam, Dropbox) in the top bar; stock Fedora GNOME hides them. This adds a package, so the user picks (D-0.00-5). Claude recommended yes.
+- **Decision:** Yes, add tray icons. The image installs Fedora's `gnome-shell-extension-appindicator` (66 in Fedora 45, the same extension Ubuntu ships) and turns it on for every user.
+- **Alternatives considered:** No tray icons, keep the bar clean.
+- **Consequences:** First package added to the image. Tray icons sit to the left of the status icons.

@@ -21,6 +21,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
 | Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
+| Q30 | Should Wisp get a left dock like Ubuntu's (an always-visible app launcher)? | Part 7 | The user chose "top bar now, dock later" (D-7.04-1). Leave room for the taskbar dots |
 
 ## Answered
 

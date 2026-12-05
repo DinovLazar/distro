@@ -13,7 +13,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
 - Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45
-- build_files/build.sh — every change to the system image goes here (none yet)
+- build_files/build.sh — every change to the system image goes here (installs the tray icons extension, copies system_files/)
 - system_files/ — files copied into the image root
 - system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Silverblue's default) so disk images can be built
 - disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest
@@ -28,7 +28,8 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 
 ## system_files/ (Wisp's own pieces, Phase 2.02)
 - system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/ — the Super spotlight (Phase 2.02): extension.js (Super key, bar, autofill, fly animation, stand-in dot), search.js (apps and files), engine.js (talks to Hermes Agent), stylesheet.css, wisp-mark.svg, will-icon.svg (copy of design/character/icon/will-icon.svg), metadata.json, README.md (how to connect the engine and debug)
-- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns the spotlight extension on
+- system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
+- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar and the tray icons (AppIndicator) extensions
 
 ## design/ (brand, Phase 7.02)
 - design/README.md — what is in the design folder
