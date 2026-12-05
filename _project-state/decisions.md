@@ -317,3 +317,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Keeping the Wisp logo tile in Yaru.
 - **Consequences:** The Wisp app-icon tile (`design/logo/variants/wisp-app-icon.svg`) stays a logo variant but no longer marks the app. Regenerate the hicolor copy from `Wisp-Flat` if Will's flat icon changes.
 
+### D-2.04-2 · 2026-12-05 · The chat widget gets the "calm list" look
+- **Status:** Accepted (user picked A, "A calm list")
+- **Context:** The user asked for the widget to look "more clean and professional". Claude showed three looks, each built in the real widget and rendered in GNOME Shell: A calm list, B grouped by state with a dark button, C labelled status pills.
+- **Decision:** A. Each chat has a plain status dot in its top-bar colour (white gets a thin gray ring so it shows on the white card), a medium-weight title, a status line and the time on the right. No dark chips and no coloured row fill; the yellow dot has a soft halo instead. A hairline sits under the header, and "Show all chats" is a plain row with the chat count and a chevron above a hairline. Newest chat stays on top.
+- **Alternatives considered:** B (grouped under Needs you / Working / Ready, dark pill button); C (a labelled pill per chat instead of a dot).
+- **Consequences:** Only the look changed; what the widget does (D-2.04-1) is the same. Renders in the project files under `wisp-widget-v2/`.
