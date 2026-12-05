@@ -1,0 +1,6 @@
+name: wisp-autonomy
+version: 0.1.0
+description: Wisp's autonomy levels (Careful, Balanced, Free) for Will. Decides which tool calls need the user's yes; the yes is asked in Wisp's allow/deny popup.
+author: Wisp
+provides_hooks:
+  - pre_tool_call

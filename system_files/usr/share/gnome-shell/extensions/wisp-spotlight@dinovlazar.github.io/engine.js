@@ -1,5 +1,6 @@
 // Talks to Will's engine (Hermes Agent's local API server, D-2.01-2).
 // Phase 2.02 prototype: start a run, follow its event stream, report back.
+// Phase 2.05: pass approval requests up and send the user's answer back.
 //
 // The engine listens on 127.0.0.1 (default port 8642) and needs a bearer key.
 // For now both are read from ~/.hermes/.env (API_SERVER_KEY, API_SERVER_PORT).
@@ -86,7 +87,8 @@ export class Engine {
      * Start a chat with Will.
      *
      * @param {string} prompt - what the user typed
-     * @param {object} handlers - onDelta(text), onTool(name), onDone(output), onError(EngineError)
+     * @param {object} handlers - onDelta(text), onTool(name), onApproval(event),
+     *   onApprovalResolved(requestId), onDone(output), onError(EngineError)
      * @returns {Promise<string>} the run id
      */
     async startChat(prompt, handlers = {}) {
@@ -110,6 +112,40 @@ export class Engine {
                 handlers.onError?.(new EngineError('failed', e.message));
         });
         return runId;
+    }
+
+    /**
+     * Answer an approval request.
+     *
+     * @param {object} request - from approvals.js: runId, requestId, generation
+     * @param {string} choice - 'once' | 'always' | 'deny'
+     * @returns {Promise<boolean>} true if the engine took the answer, false if
+     *   the request had already gone (timed out, or answered elsewhere)
+     */
+    async answer(request, choice) {
+        const {base, key} = this._config();
+        // Newer Hermes runs want exactly these three fields; older ones take
+        // the choice and, optionally, which request it answers.
+        let body = {choice};
+        if (request.generation !== null && request.requestId)
+            body = {request_id: request.requestId, execution_generation: request.generation, choice};
+        else if (request.requestId)
+            body.request_id = request.requestId;
+        const msg = this._message('POST', `${base}/v1/runs/${request.runId}/approval`, key, body);
+        let bytes;
+        try {
+            bytes = await this._session.send_and_read_async(
+                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        } catch (e) {
+            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+        }
+        const status = msg.get_status();
+        if (status === Soup.Status.OK)
+            return true;
+        if (status === 404 || status === 409)
+            return false; // nothing pending any more
+        const text = new TextDecoder().decode(bytes?.get_data() ?? new Uint8Array());
+        throw new EngineError('failed', `Will's engine answered ${status}. ${text.slice(0, 200)}`);
     }
 
     async _follow(base, key, runId, handlers) {
@@ -142,8 +178,14 @@ export class Engine {
                 handlers.onTool?.(event.tool ?? '');
                 break;
             case 'approval.request':
-                // Allow/deny popups are Phase 2.05.
+                // Will waits for a yes: the allow/deny popup (Phase 2.05).
                 handlers.onApproval?.(event);
+                break;
+            case 'approval.responded':
+            case 'approval.resolved':
+            case 'approval.settled':
+                // Answered, here or somewhere else (another Wisp window).
+                handlers.onApprovalResolved?.(event.request_id ?? event.prompt_id ?? null);
                 break;
             case 'run.completed':
                 handlers.onDone?.(event.output ?? '');

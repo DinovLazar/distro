@@ -24,6 +24,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 - Spotlight (Phase 2.02): one tap of Super opens it, a double tap opens GNOME's overview, Super+A the apps view (D-2.02-1). Apple-style results: gray autofill, suggestions below, Tab or mouse to pick, "Ask Will" always the last row (D-2.02-2). Code in `system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/`.
 - Taskbar dots (Phase 2.03): white = working, yellow blinking = needs you, green = answer ready, gray = seen (D-2.03-1). Same extension, `dots.js`.
 - Chat widget (Phase 2.04): drops down from the dots on hover or click; 5 newest chats, then "Show all chats" opens the harness app (D-2.04-1). `widget.js`.
+- Allow/deny popups (Phase 2.05): drop down under the dots by themselves without taking the keyboard (D-2.05-2); Deny / Allow / Always allow, always-ask steps only Deny / Allow once (D-2.05-1). `approvals.js`. Which steps ask: the `wisp-autonomy` Hermes plugin in `system_files/usr/share/wisp/hermes-plugins/` (D-2.05-3).
 - Licence: NOT decided. Do not add a LICENSE file until the user picks one.
 - Build: image-based (bootc) from Fedora Silverblue 45, using the Universal Blue template, built on GitHub Actions. Apps mostly as Flatpaks.
 - Init system and every preinstalled app: ask the user when we get there.

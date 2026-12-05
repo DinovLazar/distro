@@ -236,3 +236,24 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The user: "keep it maxed at 5 chats with a button under to show more that will just open up the harness app". The widget drops down from the dots on hover or click: a header with Will's icon and a summary ("2 working · 1 needs you"), then the 5 newest chats (colour dot, name, status, time working, live), then a "Show all chats" button that opens the harness app (extended-view).
 - **Alternatives considered:** A scrolling list of every recent chat.
 - **Consequences:** The widget stays small. The harness app does not exist yet (Part 4): the button looks for the planned app id `io.github.dinovlazar.Wisp.desktop` and otherwise says the app is not built yet. Clicking a chat shows its answer as a notification until chat-view exists (Part 3).
+
+### D-2.05-1 · 2026-12-05 · The allow/deny popup's buttons: Deny, Allow, Always allow
+- **Status:** Accepted (user)
+- **Context:** Phase 2.05. Hermes Agent lets an answer cover one step (once), the chat (session), every chat from now on (always), or say no (deny). Claude asked on a card and recommended "Deny, Allow, plus a small Allow for this chat link". The user answered in words: "deny, allow, always allow".
+- **Decision:** Three buttons, left to right: **Deny**, **Allow** (blue, in the middle), **Always allow**. The first build had Allow on the right; after seeing the preview the user asked: "make allow the one in the middle". Allow covers this one step. Always allow is remembered by Hermes for that kind of step in every chat (it lands in `command_allowlist` in `~/.hermes/config.yaml`). Claude kept "Always allow" narrow: it covers one program and what it does (`flatpak install`), one folder in the home folder (`Documents`) or one tool, never a whole category. Steps on the always-ask list (D-2.01-4: deleting, admin or system changes, money or passwords, plus Will's own rules) and anything Hermes's own safety check flags show only **Deny** and **Allow once**, with a line saying why ("Deleting always asks, whatever level you picked").
+- **Alternatives considered:** Deny, Allow and "Allow for this chat"; only Deny and Allow; all four Hermes choices.
+- **Consequences:** Until the settings app exists (Part 4, Phase 4.04), an "Always allow" is undone by deleting its line under `command_allowlist` (`hermes config edit`). Claude's choice, easy to change: a request nobody answers waits 1 hour (`approvals.timeout: 3600`), then counts as a no.
+
+### D-2.05-2 · 2026-12-05 · The popup drops down by itself and leaves the keyboard alone
+- **Status:** Accepted (user)
+- **Context:** Phase 2.05: what happens on screen when Will asks. Claude recommended this option.
+- **Decision:** When Will asks, the popup drops down under the taskbar dots at once (the dot also blinks yellow, D-2.03-1), but it does not take the keyboard: whatever you are typing stays in your app, so a stray Enter cannot answer it. Answer with the mouse.
+- **Alternatives considered:** Only the dot blinks and the popup opens from the widget; the popup takes the keyboard (Enter allows, Escape denies).
+- **Consequences:** Several questions queue with a "1 of 2" count. The popup steps aside while the chat widget is open and comes back when it closes, never shows on the lock screen, and clicking a yellow chat in the widget brings its question back.
+
+### D-2.05-3 · 2026-12-05 · The autonomy levels are a Hermes plugin, `wisp-autonomy`
+- **Status:** Accepted (Claude, technical; follows D-2.01-2 and D-2.01-4)
+- **Context:** Hermes's own approvals only cover risky shell commands. D-2.01-4 needs more: installs, settings, files outside Will's folders, sending, and a per-user level.
+- **Decision:** A small Hermes plugin (`system_files/usr/share/wisp/hermes-plugins/wisp-autonomy/`) reads every tool call through Hermes's `pre_tool_call` hook and, when the level says so, hands it to Hermes's own approval gate, which sends the popup its question. The level lives in `~/.config/wisp/autonomy.json` (`{"level": "balanced", "free_folders": []}`) until the settings app exists. Hermes runs with `approvals.mode: manual`, so a command Hermes already flags is asked about once, by Hermes, not twice.
+- **Alternatives considered:** Forking Hermes's approval code; Hermes's approval-transport plugins (they replace the prompt surface, but the run API already reaches the extension).
+- **Consequences:** Best effort, not a sandbox: it reads commands and paths, and a determined program can hide what it does. Hermes's hard blocklist stays on underneath. The free folders (agent and projects folders) are empty until Q20 and Q23 place them, so on Balanced every file change in the home folder asks for now.

@@ -86,3 +86,12 @@ The only home for the stack: base system, build tooling, components and their ex
 | Top bar | GNOME Shell extension `wisp-topbar@dinovlazar.github.io` v0.1 (stylesheet only), `shell-version` 51, on for every user | D-7.04-1 |
 | Tray icons | Fedora package `gnome-shell-extension-appindicator` 66 (`appindicatorsupport@rgcjonas.gmail.com`), on for every user | D-7.04-2 |
 | File search | GNOME Files' search provider (localsearch), the overview's own source | D-2.02-2 |
+
+## 2026-12-05 — Allow/deny popups and autonomy levels (Phase 2.05)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Popups | `approvals.js` in `wisp-spotlight@dinovlazar.github.io` (v0.3): answers with `POST /v1/runs/{id}/approval` (`{request_id, execution_generation, choice}` on current Hermes, `{choice, request_id}` on older) | D-2.05-1, D-2.05-2 |
+| Autonomy levels | Hermes plugin `wisp-autonomy` 0.1.0 (Python, `pre_tool_call` hook returning `{"action": "approve"}`), shipped in `/usr/share/wisp/hermes-plugins/`; level in `~/.config/wisp/autonomy.json` | D-2.05-3 |
+| Hermes settings Wisp needs | `approvals.mode: manual`, `approvals.timeout: 3600`, `plugins.enabled: [wisp-autonomy]` in `~/.hermes/config.yaml` | D-2.05-1, D-2.05-3 |
+| Tested against | Hermes Agent main `28829d1f` (4 Dec 2026), Python 3.13, with a stand-in model; GNOME Shell 46 headless | — |

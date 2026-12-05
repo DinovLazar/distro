@@ -1,6 +1,6 @@
 # Wisp spotlight (GNOME Shell extension)
 
-Phases 2.02 to 2.04. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
+Phases 2.02 to 2.05. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
@@ -21,7 +21,22 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 
 ## Chat widget (Phase 2.04)
 
-**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). **Show all chats** under them opens the harness app (extended-view, Part 4, planned id `io.github.dinovlazar.Wisp.desktop`); until it exists it says so (D-2.04-1). Clicking a chat shows its answer as a notification until chat-view (Part 3) exists; a green dot then turns gray. The allow/deny popups are Phase 2.05.
+**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). **Show all chats** under them opens the harness app (extended-view, Part 4, planned id `io.github.dinovlazar.Wisp.desktop`); until it exists it says so (D-2.04-1). Clicking a chat shows its answer as a notification until chat-view (Part 3) exists; a green dot then turns gray.
+
+## Allow/deny popups (Phase 2.05)
+
+When Will needs a yes, its dot blinks yellow and a popup **drops down under the dots by itself**. It does **not take the keyboard**, so typing in another app can never answer it (D-2.05-2). It shows the chat, what Will wants to do in plain words, and the command or file.
+
+| Kind of step | Buttons (D-2.05-1) |
+|---|---|
+| Asks on your level: installing apps, changing settings, files outside Will's folders, sending or posting | **Deny**, **Allow**, **Always allow** |
+| Always asks: deleting, admin or system changes, money or passwords, Will's own rules, or anything Hermes's own safety check flags | **Deny**, **Allow once**, and a line saying why |
+
+- **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).
+- Several questions queue up ("1 of 2"). The popup steps aside while the chat widget is open; clicking a yellow chat in the widget brings its question back. It never shows on the lock screen.
+- No answer in an hour counts as a no (Hermes's `approvals.timeout`).
+
+Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
 
 ## Files
 
@@ -30,6 +45,7 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 | `extension.js` | Super key, the spotlight window, keyboard, fly animation, chat states |
 | `dots.js` | The taskbar dots: layout, colours, blinking |
 | `widget.js` | The chat widget that drops down from the dots |
+| `approvals.js` | The allow/deny popups under the dots |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |
@@ -49,6 +65,8 @@ API_SERVER_KEY=$(openssl rand -hex 32)
 EOT
 hermes gateway              # leave running; listens on 127.0.0.1:8642
 ```
+
+For the allow/deny popups, also turn on Wisp's autonomy plugin (see `/usr/share/wisp/hermes-plugins/wisp-autonomy/README.md`).
 
 The key must be long and random: Hermes refuses to start the API server with a short one. Without the engine, sending a prompt shows "Will is not set up yet".
 
