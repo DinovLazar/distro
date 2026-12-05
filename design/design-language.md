@@ -100,7 +100,7 @@ This is chat-view, option A from round 2:
 The default icon theme is **Yaru**, Ubuntu's icon theme (D-7.03-6). Wisp's own two themes ship as options (D-7.03-4, D-7.03-5); files, the full icon list and how to regenerate them are in `icons/README.md`:
 - **Wisp Flat**: flat colours, no gradients, each icon shaped like its object (folder, page, gear), with small details in a round badge.
 - **Wisp Facet**: the same icons in low-poly facets, lit from the top left like Will.
-- Wisp colours throughout: Wisp blue for files and folders, the accent blue (`#4F6BFF`) as the terminal's underscore and the settings gear's centre. The harness app's icon is Will's head with the blue dot, and it shows in every theme.
+- Wisp colours throughout: Wisp blue for files and folders, the accent blue (`#4F6BFF`) as the terminal's underscore and the settings gear's centre. In the Wisp themes the Wisp app's icon is Will's head with the blue dot; in Yaru it keeps the Wisp app-icon tile.
 - Anything the Wisp themes do not draw, including every symbolic icon, falls back to Adwaita. Switching themes in Settings waits for Wisp's settings app.
 
 ## 9. Character: Will

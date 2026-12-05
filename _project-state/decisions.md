@@ -258,6 +258,37 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Forking Hermes's approval code; Hermes's approval-transport plugins (they replace the prompt surface, but the run API already reaches the extension).
 - **Consequences:** Best effort, not a sandbox: it reads commands and paths, and a determined program can hide what it does. Hermes's hard blocklist stays on underneath. The free folders (agent and projects folders) are empty until Q20 and Q23 place them, so on Balanced every file change in the home folder asks for now.
 
+### D-3.01-1 · 2026-12-05 · Chat-view's screens are written in Svelte
+- **Status:** Accepted (user)
+- **Context:** Phase 3.01 starts the Tauri chat app (D-2.01-3), whose window is a web UI. Claude asked what to write it with and recommended Svelte.
+- **Decision:** Svelte 5 with TypeScript, built by Vite (no SvelteKit). The app lives in `apps/wisp-chat/`.
+- **Alternatives considered:** React; plain TypeScript with no framework.
+- **Consequences:** A small, fast window that should scale to the extended-view panels (Part 4). Markdown via marked + DOMPurify; Inter and JetBrains Mono are bundled with the app.
+
+### D-3.01-2 · 2026-12-05 · Voice messages become text on the PC
+- **Status:** Accepted (user)
+- **Context:** The spec says chat-view can "send a voice message". Hermes Agent has no speech-to-text over its API, but its own Python code can transcribe locally (faster-whisper) or through online services.
+- **Decision:** On this PC, free and private: the app records the microphone and Hermes's local speech-to-text turns it into text in the composer, where the user can read it before sending. No online service is used, and none is fallen back to.
+- **Alternatives considered:** Through an online service (OpenAI or Groq key); leaving voice out of Phase 3.01.
+- **Consequences:** When Hermes goes into the image it needs its `voice` extra. The speech model (~150 MB) downloads on first use, so the first voice message is slow. Not yet tested with a real model: the cloud test machine cannot download it.
+
+### D-3.01-3 · 2026-12-05 · The chat app is compiled inside the image build
+- **Status:** Accepted (user)
+- **Context:** CLAUDE.md says apps are mostly Flatpaks, but chat-view is part of Wisp itself, like the spotlight extension. Claude recommended building it in the image.
+- **Decision:** A throwaway Fedora 45 stage in the `Containerfile` compiles the app on every image build and copies `/usr/bin/wisp-chat` into the image. The launcher (`io.github.dinovlazar.Wisp.desktop`, named "Wisp") and the icon come from `system_files/`. The image gains the WebKitGTK 4.1 runtime (`webkit2gtk4.1`), which the app needs.
+- **Alternatives considered:** A Flatpak; not in the image yet.
+- **Consequences:** One pipeline, a few minutes longer per build. The widget's "Show all chats" now finds the app (it opens a new chat until extended-view exists).
+
+### D-3.01-4 · 2026-12-05 · Claude's choices inside Phase 3.01 (easy to change)
+- **Status:** Accepted (Claude, reported to the user)
+- **Decision:** (1) When Will needs a yes during a chat-view chat, the question shows inside that chat, with the same buttons and always-ask rules as the dots' popups (D-2.05-1), because chat-view chats are not yet linked to the dots (Phase 3.02 decides how both meet). (2) The window draws its own 52 px header (harness button, title, close) instead of GNOME's frame, as in the app style (section 7 of the design language). (3) Files and folders are passed to Will as `[Attached …: /path]` lines; pictures also as image parts. (4) Each chat-view chat is a Hermes session named `wisp-<time>-<random>`. (5) The app name on the launcher is "Wisp", from the planned app id.
+
+### D-3.01-5 · 2026-12-05 · A model and effort picker in the chat
+- **Status:** Accepted (user asked: "add a model and effort choose selector")
+- **Context:** Hermes lets each request name a provider, a model and a reasoning effort, and lists every signed-in provider's models at `/api/model/options`.
+- **Decision:** A small pill in the message box ("claude-opus-5-5 · High") opens a panel: the models grouped by provider, with "Will's default" on top, and an effort row Auto / Low / Medium / High / Max (Hermes's `reasoning_effort` unset / low / medium / high / xhigh). The effort row hides for models that have none. The choice goes with each message and is remembered for the next chats. It sits inside the chat, in line with "no options outside the chat" (Part 2).
+- **Consequences:** Placement, labels and the five effort steps are Claude's choices, easy to change. Picking a model whose provider is not reachable fails like any engine error.
+
 ### D-7.03-4 · 2026-12-05 · Icon pack: Flat by default, Facet as an option in Settings
 - **Status:** Accepted (user)
 - **Context:** Phase 7.03. The user asked for three icon pack styles with five apps each as a preview, and shared two images as inspiration only: a flat, colourful pack with object-shaped icons, and a glossy pack on rounded tiles. Claude drew A Flat, B Glossy tile and C Facet (low-poly, drawn like Will), each with Files, Terminal, Web browser, Settings and Text editor, and recommended B.
@@ -275,7 +306,7 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 ### D-7.03-6 · 2026-12-05 · Yaru is the default icon theme; Wisp Flat and Wisp Facet are options
 - **Status:** Accepted (user)
 - **Context:** After seeing the full Wisp packs and the redrawn Firefox icon, the user said: "ok add both icon packs in the distro as options but make Yaru the as the defult".
-- **Decision:** The image installs Fedora's `yaru-icon-theme` package (Yaru, Ubuntu's icon theme) and sets `icon-theme='Yaru'` in `zz0-wisp.gschema.override`. Wisp Flat and Wisp Facet stay in the image as options. The harness app's icon (Will, `io.github.dinovlazar.Wisp`) also goes into `hicolor`, so it shows whatever theme is picked.
+- **Decision:** The image installs Fedora's `yaru-icon-theme` package (Yaru, Ubuntu's icon theme) and sets `icon-theme='Yaru'` in `zz0-wisp.gschema.override`. Wisp Flat and Wisp Facet stay in the image as options.
 - **Alternatives considered:** Wisp Flat as the default (D-7.03-4, now replaced on this point).
-- **Consequences:** Yaru's colour is Ubuntu orange, not Wisp blue (its folders are orange). Fedora's packages site listed `yaru-icon-theme` for Fedora 42 to 44 and Rawhide on 5 Dec 2026, not yet for 45; the image build shows whether it installs on 45. Switching themes is still `gsettings` until Wisp's settings app exists.
+- **Consequences:** Yaru's colour is Ubuntu orange, not Wisp blue (its folders are orange). Fedora 45 has it (`yaru-icon-theme` 25.10.3-5.fc45, installed by the 5 Dec build). The Wisp app (`io.github.dinovlazar.Wisp`, chat-view, D-3.01-3) keeps the Wisp app-icon tile in `hicolor`, so that is what Yaru shows; inside the Wisp Flat and Facet themes the same id shows Will's head (the icon the user asked for "the will harness app"). Switching themes is still `gsettings` until Wisp's settings app exists.
 
