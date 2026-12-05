@@ -5,6 +5,11 @@
 [org.gnome.shell]
 enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'blur-my-shell@aunetx']
 
+# Icons: Yaru by default (D-7.03-6). Wisp Flat and Wisp Facet are the other choices:
+# gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Flat'   (or 'Wisp-Facet')
+[org.gnome.desktop.interface]
+icon-theme='Yaru'
+
 # Blur my Shell by default blurs only the overview (with its app folders) and
 # the lock screen (D-7.01-1). Everything else keeps its stock look: the top bar
 # stays solid black (D-7.04-1), and menus, notifications, Will's chat widget,

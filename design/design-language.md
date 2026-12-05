@@ -95,6 +95,14 @@ This is chat-view, option A from round 2:
 
 **Postponed** by the user on 4 Dec. The round 2 drafts (Orbit night, Ember dusk, Sail dawn, Buddy mint, Signal grid, Paper hills) are not part of the brand. None of them uses the chosen mark.
 
+## 8a. Icons
+
+The default icon theme is **Yaru**, Ubuntu's icon theme (D-7.03-6). Wisp's own two themes ship as options (D-7.03-4, D-7.03-5); files, the full icon list and how to regenerate them are in `icons/README.md`:
+- **Wisp Flat**: flat colours, no gradients, each icon shaped like its object (folder, page, gear), with small details in a round badge.
+- **Wisp Facet**: the same icons in low-poly facets, lit from the top left like Will.
+- Wisp colours throughout: Wisp blue for files and folders, the accent blue (`#4F6BFF`) as the terminal's underscore and the settings gear's centre. The Wisp app's icon is Will's head with the blue dot, in every theme (D-7.03-7).
+- Anything the Wisp themes do not draw, including every symbolic icon, falls back to Adwaita. Switching themes in Settings waits for Wisp's settings app.
+
 ## 9. Character: Will
 
 Will is the Wisp fox, and Will is the AI agent (D-7.02-7, D-7.02-8). The blue cursor dot is Will's light, and each taskbar dot is a spark from Will's tail. Will is drawn low-poly in Wisp blues with a pale muzzle and chest and a glowing tail tip that breaks into triangles of light, and has three animated moods: idle, working and sleeping. The story, personality, voice, look rules, files and the proposals for where Will appears are in `character/README.md`.
@@ -105,7 +113,7 @@ Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. P
 
 ## 10. Not decided yet
 
-Dark theme, the meaning of each dot colour, wallpapers, the icon pack, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
+Dark theme, the meaning of each dot colour, wallpapers, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
 
 ## 11. Where this came from
 

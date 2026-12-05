@@ -1,0 +1,34 @@
+[Icon Theme]
+Name=Wisp Flat
+Comment=Wisp default icons: flat colours, each icon shaped like its object
+Inherits=Adwaita,hicolor
+Example=folder
+Directories=scalable/apps,scalable/places,scalable/devices,scalable/mimetypes
+
+[scalable/apps]
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Applications
+
+[scalable/places]
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Places
+
+[scalable/devices]
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=Devices
+
+[scalable/mimetypes]
+Size=128
+MinSize=8
+MaxSize=512
+Type=Scalable
+Context=MimeTypes
