@@ -65,7 +65,7 @@ How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - **Everything you need from a harness, and more**: **crons, projects, plugins, old chats, settings**, and more **(open: full list)**.
 - Similar to **Nous Research's Hermes Agent**. (Open: which of its features matter most.)
 - **All chats are linked**: however a chat is started, it can be found in extended-view.
-- Until Part 4 builds its parts (Phase 3.03, the user, 2026-12-05; D-3.03-1): the **left panel** lists every chat (search, New chat), the **right panel** shows Projects, Crons, Plugins, Settings, Memory and Self-building as greyed "Part 4" rows.
+- The two side panels (Phase 4.01, the user, 2026-12-05; D-4.01-1 to 3): the **left panel** has New chat, then **Projects**, then every **chat** (search). The **right panel** lists the harness parts: **Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings** and **Phone chat** (talk to Will from Telegram, WhatsApp and the like). A part opens as a page **inside the right panel**, with a back arrow, while the chat stays in the middle.
 - Settings include API keys or a subscription, and MCPs (from the original concept). Allowed: API keys for Claude, OpenAI, Gemini and OpenRouter; Sign in with ChatGPT; local models; Claude Pro/Max through the official Claude Code program (D-2.01-1).
 - Memory and self-building exist but are **off by default** (D-0.00-6).
 

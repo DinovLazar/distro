@@ -55,14 +55,22 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   "Show all chats") opens in extended-view. The shell extension moves the
   window (`Extend` on its D-Bus object); without it the app resizes itself
   (`src/lib/extend.ts`), which on Wayland grows to the right only.
+- **Side panels** (Phase 4.01, D-4.01-1 to 4): the left panel has a
+  **New chat** button, then **Projects** (a held place until 4.02), then
+  **Chats**. The right panel, **Harness**, lists the parts under three
+  headings: Work (Crons, Activity, Usage), Will (Skills, Plugins, Memory,
+  Self-building; the last two marked Off) and Setup (Settings, Phone chat).
+  Each part opens as a page inside the panel, with a back arrow (or Esc),
+  while the chat stays in the middle. Until its phase is built, a page says
+  what it will hold and which phase brings it (`src/lib/parts.ts`).
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `HarnessPanel` (the right panel), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ProjectList` (Projects, above it), `HarnessPanel` (the right panel and its part pages), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
@@ -98,7 +106,7 @@ not on `PATH`.
 
 ## Open ends
 
-- Extended-view's right panel is a preview: its parts arrive in Part 4.
+- The harness pages and Projects are held places: phases 4.02 to 4.06 fill them in.
 - GNOME doesn't animate a client's own resize, so the window frame changes in
   one step; the panels slide in after it.
 - An allow/deny answered over the dots shows in the chat as "answered
