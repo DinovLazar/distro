@@ -253,6 +253,11 @@ pub async fn send_message(
         json!([{"role": "user", "content": parts}])
     };
     let mut body = json!({"input": input, "session_id": session_id});
+    // A chat in a project: Will hears the project's folder and notes
+    // with every message (D-4.02-1).
+    if let Some(instructions) = crate::projects::instructions_for(&session_id) {
+        body["instructions"] = json!(instructions);
+    }
     let choice = choice.unwrap_or_default();
     let filled = |v: Option<String>| v.filter(|s| !s.trim().is_empty());
     if let (Some(provider), Some(model)) = (filled(choice.provider), filled(choice.model)) {
@@ -498,6 +503,8 @@ pub struct ChatSummary {
     /// Where the chat was started: "api_server" for Wisp, or Hermes's own
     /// doors ("cli", "telegram", "cron", ...).
     source: String,
+    /// Kept at the top of the list (Phase 4.02).
+    pinned: bool,
 }
 
 #[derive(Serialize)]
@@ -506,34 +513,140 @@ pub struct ChatPage {
     more: bool,
 }
 
+/// One row of Hermes's chat list (or one chat), as the window shows it.
+fn summary(s: &Value) -> Option<ChatSummary> {
+    if s.get("is_internal_child").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
+    let id = text(s.get("id"));
+    if id.is_empty() {
+        return None;
+    }
+    let title = text(s.get("title"));
+    Some(ChatSummary {
+        id,
+        title: (!title.trim().is_empty()).then_some(title),
+        preview: text(s.get("preview")),
+        last_active: s
+            .get("last_active")
+            .or_else(|| s.get("started_at"))
+            .and_then(Value::as_f64)
+            .unwrap_or(0.0),
+        source: text(s.get("source")),
+        pinned: s.get("pinned").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
 /// Every saved chat, newest first, however it was started (D-3.02-1).
+/// Pinned chats come on the first page wherever they are (Phase 4.02).
 #[tauri::command]
 pub async fn list_chats(offset: u32, limit: u32) -> Result<ChatPage, EngineError> {
     let cfg = config()?;
     let limit = limit.clamp(1, 200);
     let page = get_json(&cfg, &format!("/api/sessions?limit={limit}&offset={offset}")).await?;
-    let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
-    let chats = page
-        .get("data")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter(|s| s.get("is_internal_child").and_then(Value::as_bool) != Some(true))
-        .map(|s| {
-            let title = text(s.get("title"));
-            ChatSummary {
-                id: text(s.get("id")),
-                title: (!title.trim().is_empty()).then_some(title),
-                preview: text(s.get("preview")),
-                last_active: s
-                    .get("last_active")
-                    .or_else(|| s.get("started_at"))
-                    .and_then(Value::as_f64)
-                    .unwrap_or(0.0),
-                source: text(s.get("source")),
-            }
-        })
-        .filter(|c| !c.id.is_empty())
-        .collect();
+    let chats = page.get("data").and_then(Value::as_array).into_iter().flatten().filter_map(summary).collect();
     Ok(ChatPage { chats, more: page.get("has_more").and_then(Value::as_bool).unwrap_or(false) })
+}
+
+// --- Old chats (Phase 4.02) ------------------------------------------------
+
+/// PATCH or DELETE one of Hermes's chats. Hermes says why it refused
+/// (a title already taken, say) in `error.message`.
+async fn change_session(cfg: &Config, method: reqwest::Method, id: &str, body: Option<Value>) -> Result<(), EngineError> {
+    let method_was_delete = method == reqwest::Method::DELETE;
+    let mut req = client()
+        .request(method, format!("{}/api/sessions/{id}", cfg.base))
+        .bearer_auth(&cfg.key)
+        .timeout(Duration::from_secs(30));
+    if let Some(body) = body {
+        req = req.json(&body);
+    }
+    let res = req.send().await.map_err(offline)?;
+    let status = res.status();
+    // Deleting a chat that is already gone is done, not an error.
+    let gone = status == reqwest::StatusCode::NOT_FOUND && method_was_delete;
+    if status.is_success() || gone {
+        return Ok(());
+    }
+    let body: Value = res.json().await.unwrap_or(Value::Null);
+    let detail = body.pointer("/error/message").and_then(Value::as_str).unwrap_or("");
+    Err(EngineError::Failed(if detail.is_empty() {
+        format!("Will's engine answered {status}.")
+    } else {
+        detail.to_string()
+    }))
+}
+
+/// Give a chat a new name.
+#[tauri::command]
+pub async fn rename_chat(session_id: String, title: String) -> Result<(), EngineError> {
+    let cfg = config()?;
+    let title: String = title.split_whitespace().collect::<Vec<_>>().join(" ");
+    change_session(&cfg, reqwest::Method::PATCH, &session_id, Some(json!({"title": title}))).await
+}
+
+/// Keep a chat at the top of the list, or let it go back.
+#[tauri::command]
+pub async fn pin_chat(session_id: String, pinned: bool) -> Result<(), EngineError> {
+    let cfg = config()?;
+    change_session(&cfg, reqwest::Method::PATCH, &session_id, Some(json!({"pinned": pinned}))).await
+}
+
+/// Delete a chat for good: Hermes drops it and its messages. It leaves its
+/// project too.
+#[tauri::command]
+pub async fn delete_chat(session_id: String) -> Result<(), EngineError> {
+    let cfg = config()?;
+    change_session(&cfg, reqwest::Method::DELETE, &session_id, None).await?;
+    crate::projects::forget_chat(&session_id);
+    Ok(())
+}
+
+/// The chats with these ids, for a project's page: they may be older than
+/// any page of the chat list. Chats Hermes no longer has are left out.
+#[tauri::command]
+pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineError> {
+    let cfg = config()?;
+    let paths: Vec<String> = ids.iter().map(|id| format!("/api/sessions/{id}")).collect();
+    let reads = paths.iter().map(|path| get_json(&cfg, path));
+    let mut out = Vec::new();
+    for meta in futures_util::future::join_all(reads).await {
+        let Some(s) = meta?.get("session").cloned() else { continue };
+        if let Some(chat) = summary(&s) {
+            out.push(chat);
+        }
+    }
+    out.sort_by(|a, b| b.last_active.total_cmp(&a.last_active));
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Against a running Hermes API server with chats `wisp-a` and `wisp-b`
+    /// (HERMES_HOME pointing at its settings):
+    /// `cargo test -- --ignored old_chats_live`.
+    #[test]
+    #[ignore]
+    fn old_chats_live() {
+        tauri::async_runtime::block_on(async {
+            rename_chat("wisp-a".into(), "  Garden   plan ".into()).await.unwrap();
+            pin_chat("wisp-b".into(), true).await.unwrap();
+            let got = chats_by_id(vec!["wisp-a".into(), "wisp-b".into(), "missing".into()]).await.unwrap();
+            assert_eq!(got.len(), 2);
+            let a = got.iter().find(|c| c.id == "wisp-a").unwrap();
+            assert_eq!(a.title.as_deref(), Some("Garden plan"));
+            assert!(got.iter().find(|c| c.id == "wisp-b").unwrap().pinned);
+            let page = list_chats(0, 50).await.unwrap();
+            assert!(page.chats.iter().any(|c| c.id == "wisp-b" && c.pinned));
+            pin_chat("wisp-b".into(), false).await.unwrap();
+            delete_chat("wisp-a".into()).await.unwrap();
+            delete_chat("wisp-a".into()).await.unwrap(); // already gone: still fine
+            let page = list_chats(0, 50).await.unwrap();
+            assert!(!page.chats.iter().any(|c| c.id == "wisp-a"));
+            assert!(page.chats.iter().any(|c| c.id == "wisp-b" && !c.pinned));
+        });
+    }
 }

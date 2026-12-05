@@ -128,3 +128,12 @@ The only home for the stack: base system, build tooling, components and their ex
 |---|---|---|
 | App ↔ shell link | D-Bus `io.github.dinovlazar.Wisp.Chats` exported by the spotlight extension (`Gio.DBusExportedObject`); the app uses `zbus` 5 (already in the dependency tree through the file dialog, now direct) | D-3.02-3 |
 | Engine link (linked chats) | `GET /api/sessions?limit&offset` for the chat list, `GET /v1/runs/{id}` for run status, `GET /v1/runs/{id}/events` (replays from the start) to follow a running chat; spotlight runs now pass `session_id`. Tested 2026-12-05 against Hermes main `5578674c` with a stand-in model, inside a headless GNOME Shell 46 | D-3.02-3 |
+
+## 2026-12-05 — Old chats and projects (Phase 4.02)
+
+| What | Choice | Decision |
+|---|---|---|
+| Project list | Wisp's own JSON file, `~/.config/wisp/projects.json` (`$XDG_CONFIG_HOME` honoured): name, folder, notes, chat ids. No new dependencies | D-4.02-5 |
+| Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
+| Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
+| Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |

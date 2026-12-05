@@ -75,6 +75,17 @@ export type ChatSummary = {
   preview: string;
   last_active: number; // seconds
   source: string;
+  /** Kept at the top of the list (Phase 4.02). */
+  pinned: boolean;
 };
 export const listChats = (offset: number, limit: number) =>
   invoke<{ chats: ChatSummary[]; more: boolean }>("list_chats", { offset, limit });
+
+// --- Old chats (Phase 4.02) --------------------------------------------------
+
+export const renameChat = (sessionId: string, title: string) => invoke<void>("rename_chat", { sessionId, title });
+export const pinChat = (sessionId: string, pinned: boolean) => invoke<void>("pin_chat", { sessionId, pinned });
+/** Deletes the chat for good, and takes it out of its project. */
+export const deleteChat = (sessionId: string) => invoke<void>("delete_chat", { sessionId });
+/** These chats, newest first, however old (a project's page). */
+export const chatsById = (ids: string[]) => invoke<ChatSummary[]>("chats_by_id", { ids });
