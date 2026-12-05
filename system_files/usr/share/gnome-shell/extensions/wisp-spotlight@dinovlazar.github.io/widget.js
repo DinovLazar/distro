@@ -15,6 +15,29 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 const TICK_MS = 1000;
 const MAX_ROWS = 5;
 
+// Three looks for the user to pick from (5 Dec): 'calm' (A, plain dots),
+// 'grouped' (B, chats under Needs you / Working / Ready) and 'pills'
+// (C, a labelled status pill). Only the picked one stays.
+const LAYOUTS = ['calm', 'grouped', 'pills'];
+const LAYOUT = LAYOUTS.includes(GLib.getenv('WISP_WIDGET_LAYOUT'))
+    ? GLib.getenv('WISP_WIDGET_LAYOUT') : 'calm';
+
+// Layout B: the groups, in this order. Seen and failed chats go under Earlier.
+const GROUPS = [
+    ['Needs you', ['needs-you']],
+    ['Working', ['working']],
+    ['Ready', ['ready']],
+    ['Earlier', ['seen', 'failed']],
+];
+
+// Layout C: the word in each pill.
+const PILL_LABELS = {
+    'working': 'Working',
+    'needs-you': 'Needs you',
+    'ready': 'Ready',
+    'failed': 'Didn’t finish',
+};
+
 // "8s", "2m 10s", "1h 5m"
 function formatDuration(us) {
     const s = Math.max(0, Math.floor(us / GLib.USEC_PER_SEC));
@@ -56,6 +79,7 @@ export class ChatWidget {
         this._tickId = 0;
 
         menu.actor.add_style_class_name('wisp-widget');
+        menu.actor.add_style_class_name(`wisp-widget-${LAYOUT}`);
 
         // Header: Will and a one-line summary.
         const header = new St.BoxLayout({style_class: 'wisp-widget-header'});
@@ -74,22 +98,38 @@ export class ChatWidget {
         titles.add_child(this._summary);
         header.add_child(titles);
         menu.box.add_child(header);
+        if (LAYOUT !== 'grouped')
+            menu.box.add_child(new St.Widget({style_class: 'wisp-widget-divider'}));
 
         this._section = new PopupMenu.PopupMenuSection();
         menu.addMenuItem(this._section);
 
         // Always under the list: everything else lives in the harness app.
-        this._showAll = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-more'});
+        //   A: [Show all chats  7]                    >   (a plain row)
+        //   B: [     Open all 7 chats  >     ]            (a dark pill button)
+        //   C:        Show all 7 chats  >                 (a blue link)
+        this._showAll = new PopupMenu.PopupBaseMenuItem({
+            style_class: `wisp-widget-more wisp-widget-more-${LAYOUT}`,
+        });
+        this._showAll._ornamentIcon?.hide();
         const more = new St.BoxLayout({
             style_class: 'wisp-widget-more-box',
             x_expand: true,
-            x_align: Clutter.ActorAlign.CENTER,
+            x_align: LAYOUT === 'calm' ? Clutter.ActorAlign.FILL : Clutter.ActorAlign.CENTER,
         });
         this._showAllLabel = new St.Label({
             style_class: 'wisp-widget-more-label',
             y_align: Clutter.ActorAlign.CENTER,
         });
         more.add_child(this._showAllLabel);
+        this._showAllCount = new St.Label({
+            style_class: 'wisp-widget-more-count',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        if (LAYOUT === 'calm') {
+            more.add_child(this._showAllCount);
+            more.add_child(new St.Widget({x_expand: true}));
+        }
         more.add_child(new St.Icon({
             icon_name: 'go-next-symbolic',
             style_class: 'wisp-widget-more-icon',
@@ -121,19 +161,55 @@ export class ChatWidget {
             parts.push(`${count('needs-you')} need${count('needs-you') === 1 ? 's' : ''} you`);
         if (count('ready'))
             parts.push(`${count('ready')} ready`);
-        this._summary.text = parts.length ? parts.join('  ·  ') : 'All caught up';
+        this._summary.text = parts.length ? parts.join(' · ') : 'All caught up';
 
         this._section.removeAll();
-        for (const chat of chats.slice(0, MAX_ROWS))
-            this._section.addMenuItem(this._row(chat));
-        const more = chats.length - MAX_ROWS;
-        this._showAllLabel.text = more > 0 ? `Show all ${chats.length} chats` : 'Show all chats';
+        const shown = chats.slice(0, MAX_ROWS);
+        if (LAYOUT === 'grouped') {
+            for (const [caption, states] of GROUPS) {
+                const group = shown.filter(c => states.includes(c.state));
+                if (!group.length)
+                    continue;
+                this._section.addMenuItem(this._caption(caption));
+                for (const chat of group)
+                    this._section.addMenuItem(this._row(chat));
+            }
+        } else {
+            for (const chat of shown)
+                this._section.addMenuItem(this._row(chat));
+        }
+
+        const n = chats.length;
+        if (LAYOUT === 'calm') {
+            this._showAllLabel.text = 'Show all chats';
+            this._showAllCount.text = n ? `${n}` : '';
+        } else {
+            const verb = LAYOUT === 'grouped' ? 'Open' : 'Show';
+            this._showAllLabel.text = n > 1 ? `${verb} all ${n} chats` : `${verb} all chats`;
+        }
     }
 
-    // [status chip] Title              2m 10s
-    //               Working…
-    // The chip is a little piece of the black top bar with the chat's dot in
-    // it, so the widget and the dots read as one thing.
+    // A small uppercase label over a group (layout B).
+    _caption(text) {
+        const item = new PopupMenu.PopupBaseMenuItem({
+            style_class: 'wisp-widget-caption',
+            reactive: false,
+            can_focus: false,
+        });
+        item._ornamentIcon?.hide();
+        item.add_child(new St.Label({
+            style_class: 'wisp-widget-caption-label',
+            text: text.toUpperCase(),
+            x_expand: true,
+        }));
+        return item;
+    }
+
+    // A: (dot)  Title              2m 10s     B: the same, with the dot in a
+    //           Working…                          round dark chip
+    // C: Title                (• Working)
+    //    2m 10s
+    // The dot has the same colour as the chat's dot in the top bar (D-2.03-1).
     _row(chat) {
         const {colour, status, time} = describe(chat);
         const item = new PopupMenu.PopupBaseMenuItem({
@@ -141,16 +217,22 @@ export class ChatWidget {
         });
         item._ornamentIcon?.hide();
 
-        const chip = new St.Bin({
-            style_class: 'wisp-widget-chip',
-            y_align: Clutter.ActorAlign.CENTER,
-        });
-        chip.set_child(new St.Widget({
-            style_class: `wisp-dot wisp-dot-${colour}`,
+        const dot = new St.Widget({
+            style_class: `wisp-widget-dot wisp-widget-dot-${colour}`,
             x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
-        }));
-        item.add_child(chip);
+        });
+        if (LAYOUT === 'calm') {
+            item.add_child(dot);
+        } else if (LAYOUT === 'grouped') {
+            // A little round piece of the black top bar with the dot in it.
+            const chip = new St.Bin({
+                style_class: 'wisp-widget-chip',
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            chip.set_child(dot);
+            item.add_child(chip);
+        }
 
         const text = new St.BoxLayout({
             vertical: true,
@@ -160,14 +242,33 @@ export class ChatWidget {
         const title = new St.Label({style_class: 'wisp-widget-chat', text: capitalise(chat.title)});
         title.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
         text.add_child(title);
-        text.add_child(new St.Label({style_class: 'wisp-widget-status', text: status}));
+        if (LAYOUT === 'pills') {
+            if (time)
+                text.add_child(new St.Label({style_class: 'wisp-widget-time wisp-widget-time-under', text: time}));
+        } else {
+            text.add_child(new St.Label({style_class: 'wisp-widget-status', text: status}));
+        }
         item.add_child(text);
 
-        item.add_child(new St.Label({
-            style_class: 'wisp-widget-time',
-            text: time,
-            y_align: Clutter.ActorAlign.START,
-        }));
+        if (LAYOUT === 'pills') {
+            const pill = new St.BoxLayout({
+                style_class: `wisp-widget-pill wisp-widget-pill-${chat.state}`,
+                y_align: Clutter.ActorAlign.CENTER,
+            });
+            pill.add_child(dot);
+            pill.add_child(new St.Label({
+                style_class: 'wisp-widget-pill-label',
+                text: PILL_LABELS[chat.state] ?? 'Seen',
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+            item.add_child(pill);
+        } else {
+            item.add_child(new St.Label({
+                style_class: 'wisp-widget-time',
+                text: time,
+                y_align: Clutter.ActorAlign.CENTER,
+            }));
+        }
 
         item.connect('activate', () => this._onChatClicked(chat));
         return item;
