@@ -4,13 +4,13 @@ Phases 2.02 and 2.03. Tap **Super** to open the spotlight; **double-tap Super** 
 
 - Type an app name: Enter opens it.
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
-- Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies into the top bar's right corner and becomes a **taskbar dot** (Phase 2.03).
+- Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies to the right of the top bar and becomes a **taskbar dot** (Phase 2.03).
 - An app that is not installed gets an "Ask Will to install" row.
 - Escape or a click outside closes it.
 
 ## Taskbar dots (Phase 2.03)
 
-One dot per active chat, at the right end of the top bar, in **two rows** filled column by column; the newest chat is on the right. Past 12 chats the oldest hide behind a "+N".
+One dot per active chat, on the right of the top bar just left of the tray, volume, network and power icons, in **two rows** filled column by column; the newest chat is on the right. Past 12 chats the oldest hide behind a "+N".
 
 | Colour | Means (D-2.03-1) |
 |---|---|

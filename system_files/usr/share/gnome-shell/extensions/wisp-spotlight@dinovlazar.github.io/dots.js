@@ -1,9 +1,9 @@
 // Taskbar dots (Phase 2.03).
 //
-// One dot per active chat, at the right end of the top bar, in two rows.
-// Dots fill column by column: the first chat is top-left, the second sits
-// under it, the third starts the next column. The newest chat is always on
-// the right, next to the corner, so the prompt's fly animation lands there.
+// One dot per active chat, on the right of the top bar just left of the tray
+// and system icons, in two rows. Dots fill column by column: the first chat
+// is top-left, the second sits under it, the third starts the next column.
+// The newest chat is always on the right, nearest the corner.
 //
 // What each colour means is D-2.03-1 (STATE_COLOURS below). The widget that opens
 // over the dots is Phase 2.04 and the allow/deny popups are Phase 2.05; until
@@ -98,8 +98,16 @@ export class Dots {
         this.box.add_child(this._grid);
         this.box.hide();
 
-        // Rightmost item of the top bar: the corner the prompt flies to.
-        Main.panel._rightBox.add_child(this.box);
+        // Left of everything on the right of the top bar (tray icons, then
+        // volume, network and power stay at the far right; the user, 5 Dec).
+        // Tray icons can arrive later and land at the start too, so keep
+        // the dots first.
+        const right = Main.panel._rightBox;
+        right.insert_child_at_index(this.box, 0);
+        this._childAddedId = right.connect('child-added', (_box, child) => {
+            if (child !== this.box && right.get_child_at_index(0) !== this.box)
+                right.set_child_at_index(this.box, 0);
+        });
     }
 
     get chats() {
@@ -293,6 +301,7 @@ export class Dots {
             dot.destroy(); // hidden dots (past 12) have no parent
         }
         this._dots.clear();
+        Main.panel._rightBox.disconnect(this._childAddedId);
         this.box.destroy();
     }
 }
