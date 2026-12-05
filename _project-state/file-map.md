@@ -13,7 +13,12 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
 - Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45
-- build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, copies system_files/)
+- build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, the terminal tools and Tweaks, copies system_files/, enables Wisp's services)
+- build_files/hermes-build.sh — builds Will's engine (Hermes Agent, pinned) into /usr/lib/wisp/hermes in its own Containerfile stage (D-7.01-13)
+- system_files/usr/share/flatpak/preinstall.d/wisp.preinstall — the Flathub apps Wisp preinstalls, one group per app with the decision that picked it (D-7.01-2 to 12)
+- system_files/usr/lib/systemd/system/wisp-flatpak-apps.service — installs that list at boot with `flatpak preinstall`, sets up Flathub (D-7.01-14)
+- system_files/usr/lib/systemd/user/wisp-engine.service — starts Will's engine (Hermes gateway and its local API server) at login (D-7.01-13)
+- system_files/usr/libexec/wisp/wisp-engine-setup — first-start setup for the engine: API server key, autonomy plugin, first config.yaml (D-7.01-13)
 - system_files/ — files copied into the image root
 - system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Silverblue's default) so disk images can be built
 - disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest

@@ -1,0 +1,42 @@
+#!/bin/bash
+# Prepares Will's engine (Hermes Agent, D-7.01-13) for this user, before
+# wisp-engine.service starts it. Safe to run every time: it only adds what is
+# missing and never changes a setting the user already has.
+#  - ~/.hermes/.env: turns on Hermes's local API server, which the spotlight,
+#    the dots and the Wisp app talk to, with a long random key (Hermes refuses
+#    a short one).
+#  - Wisp's autonomy plugin (D-2.05-3), linked into ~/.hermes/plugins.
+#  - ~/.hermes/config.yaml, only if there is none yet: manual approvals, a one
+#    hour answer window and the autonomy plugin on (see its README).
+set -eu
+
+HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
+mkdir -p "$HERMES_HOME/plugins"
+chmod 700 "$HERMES_HOME"
+
+env_file="$HERMES_HOME/.env"
+touch "$env_file"
+chmod 600 "$env_file"
+if ! grep -q '^API_SERVER_ENABLED=' "$env_file"; then
+    printf 'API_SERVER_ENABLED=true\n' >> "$env_file"
+fi
+if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
+    key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+    printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
+fi
+
+plugin=/usr/share/wisp/hermes-plugins/wisp-autonomy
+if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/wisp-autonomy" ]; then
+    ln -s "$plugin" "$HERMES_HOME/plugins/wisp-autonomy"
+fi
+
+if [ ! -e "$HERMES_HOME/config.yaml" ]; then
+    cat > "$HERMES_HOME/config.yaml" <<'YAML'
+# Written by Wisp the first time Will's engine started. Yours to change.
+approvals:
+  mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
+  timeout: 3600     # no answer in an hour counts as a no
+plugins:
+  enabled: [wisp-autonomy]
+YAML
+fi

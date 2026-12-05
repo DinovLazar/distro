@@ -95,14 +95,13 @@ npm run check                        # type check
 
 The image build compiles it in its own Fedora 45 stage (`Containerfile`,
 D-3.01-3) and installs `/usr/bin/wisp-chat`, the launcher and the icon
-(`system_files/usr/share/`). Hermes Agent is not in the image yet, so the app
-shows "Will isn't set up yet" until Hermes is installed by hand (see the
-spotlight extension's README).
+(`system_files/usr/share/`). Hermes Agent ships in the image too
+(`/usr/lib/wisp/hermes`, D-7.01-13), with the `voice` extra; `voice.rs` uses
+its Python. The speech model (~150 MB, "base") downloads on first use.
 
 For voice on a hand-installed Hermes: install it with the `voice` extra
-(`uv sync --extra voice`); the speech model (~150 MB, "base") downloads on
-first use. `WISP_HERMES_PYTHON` can point at Hermes's Python if `hermes` is
-not on `PATH`.
+(`uv sync --extra voice`). `WISP_HERMES_PYTHON` can point at Hermes's Python if
+`hermes` is not on `PATH`.
 
 ## Open ends
 

@@ -23,11 +23,26 @@ RUN --mount=type=cache,dst=/root/.npm \
     && npx tauri build --no-bundle -- --locked \
     && install -Dm755 src-tauri/target/release/wisp-chat /out/usr/bin/wisp-chat
 
+# Will's engine, Hermes Agent (D-7.01-13), built in a throwaway Fedora 45 stage
+# by build_files/hermes-build.sh. Pinned to a Hermes release; raising the pin is
+# how Hermes gets updated. Only /usr/lib/wisp/hermes and one /etc marker are
+# copied into the image below.
+FROM quay.io/fedora/fedora:45 AS hermes
+ARG HERMES_TAG=v0.23.6
+RUN dnf5 install -y --setopt=install_weak_deps=False git ca-certificates \
+    && (dnf5 install -y --setopt=install_weak_deps=False python3.14 || dnf5 install -y python3) \
+    && dnf5 clean all
+COPY build_files/hermes-build.sh /hermes-build.sh
+RUN --mount=type=cache,dst=/tmp/hermes-uv-cache \
+    bash /hermes-build.sh "$HERMES_TAG" /usr/lib/wisp/hermes
+
 # Base image: Fedora Silverblue 45 (Fedora Atomic, GNOME), unchanged (D-1.01-2)
 FROM quay.io/fedora/fedora-silverblue:45
 
-# The chat app from the stage above
+# The chat app and Will's engine from the stages above
 COPY --from=wisp-chat /out/ /
+COPY --from=hermes /usr/lib/wisp/hermes /usr/lib/wisp/hermes
+COPY --from=hermes /out-etc/hermes /etc/hermes
 
 # All changes to the system go in build_files/build.sh
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \

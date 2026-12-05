@@ -20,6 +20,24 @@ dnf5 install -y yaru-icon-theme
 # image does not carry. The app itself is compiled in the Containerfile.
 dnf5 install -y webkit2gtk4.1
 
+# Terminal tools and GNOME Tweaks, asked for by the user (D-7.01-11). These go
+# into the image itself: terminal programs and Tweaks can't run as Flatpaks.
+# (Some may already be in the Silverblue base; dnf then leaves them as they are.)
+dnf5 install -y vim-enhanced nano git gnome-tweaks
+
+# fastfetch, btop and the GitHub CLI, picked from Claude's suggestions (D-7.01-12)
+dnf5 install -y fastfetch btop gh
+
+# Preinstalled apps (D-7.01-2 to D-7.01-12, D-7.01-14): Firefox stays in the base image
+# (D-7.01-4); every other app comes from Flathub. The list is
+# system_files/usr/share/flatpak/preinstall.d/wisp.preinstall and
+# wisp-flatpak-apps.service installs it at boot (an image can't carry Flatpaks
+# itself). Flathub's remote file is fetched here so first boot doesn't need to.
+mkdir -p /usr/share/wisp/flatpak
+curl -fsSL --retry 5 --retry-all-errors -o /usr/share/wisp/flatpak/flathub.flatpakrepo \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
+grep -q '^GPGKey=' /usr/share/wisp/flatpak/flathub.flatpakrepo
+
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
@@ -56,3 +74,18 @@ rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/schemas
 # ...and the chat app with its launcher (Phase 3.01)
 test -x /usr/bin/wisp-chat
 test -f /usr/share/applications/io.github.dinovlazar.Wisp.desktop
+
+# ...and the preinstalled apps: flatpak must know `preinstall` (1.17 or newer),
+# the list must be in place, and the service must start at boot
+flatpak preinstall --help >/dev/null
+test -f /usr/share/flatpak/preinstall.d/wisp.preinstall
+systemctl enable wisp-flatpak-apps.service
+
+# ...and Will's engine (D-7.01-13): Hermes in /usr/lib/wisp/hermes (from the
+# Containerfile's hermes stage), the `hermes` command, and the user service
+# that starts it at login for every user
+test -x /usr/lib/wisp/hermes/libexec/hermes
+test -f /etc/hermes/image-provenance.json
+ln -sf /usr/lib/wisp/hermes/libexec/hermes /usr/bin/hermes
+test -x /usr/libexec/wisp/wisp-engine-setup
+systemctl --global enable wisp-engine.service

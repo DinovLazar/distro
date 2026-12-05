@@ -1,0 +1,119 @@
+# Wisp's preinstalled apps, all from Flathub (D-7.01-2).
+# Every app here was picked by the user (D-0.00-5); the decision is named above it.
+# wisp-flatpak-apps.service runs `flatpak preinstall` at boot, which installs
+# anything missing. An app the user removes is not put back.
+# Format: man flatpak-preinstall. Branch=stable is Flathub's branch for apps.
+
+# GNOME's own apps (D-7.01-3): the user kept all 19
+[Flatpak Preinstall org.gnome.Calculator]
+# Calculator
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Calendar]
+# Calendar
+Branch=stable
+
+[Flatpak Preinstall org.gnome.clocks]
+# Clocks
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Weather]
+# Weather
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Maps]
+# Maps
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Contacts]
+# Contacts
+Branch=stable
+
+[Flatpak Preinstall org.gnome.TextEditor]
+# Text Editor
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Loupe]
+# Image Viewer
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Papers]
+# Document Viewer
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Snapshot]
+# Camera
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Showtime]
+# Videos
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Decibels]
+# Audio Player
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Characters]
+# Characters
+Branch=stable
+
+[Flatpak Preinstall org.gnome.font-viewer]
+# Fonts
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Logs]
+# Logs
+Branch=stable
+
+[Flatpak Preinstall org.gnome.baobab]
+# Disk Usage Analyzer
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Connections]
+# Connections
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Extensions]
+# Extensions
+Branch=stable
+
+[Flatpak Preinstall org.gnome.SimpleScan]
+# Document Scanner
+Branch=stable
+
+# Office suite (D-7.01-5)
+[Flatpak Preinstall org.libreoffice.LibreOffice]
+# LibreOffice
+Branch=stable
+
+# Video player (D-7.01-6)
+[Flatpak Preinstall org.videolan.VLC]
+# VLC
+Branch=stable
+
+# Code editor (D-7.01-8)
+[Flatpak Preinstall com.vscodium.codium]
+# VSCodium
+Branch=stable
+# Extra text editor, asked for by the user (D-7.01-11)
+[Flatpak Preinstall org.gnome.gedit]
+# gedit
+Branch=stable
+
+# Helper tools (D-7.01-10)
+[Flatpak Preinstall com.mattjakeman.ExtensionManager]
+# Extension Manager: find and install GNOME extensions
+Branch=stable
+
+[Flatpak Preinstall com.github.tchx84.Flatseal]
+# Flatseal: see and change what each app may access
+Branch=stable
+
+# From Claude's list of suggestions, picked by the user (D-7.01-12)
+[Flatpak Preinstall org.gimp.GIMP]
+# GIMP: photo editing
+Branch=stable
+
+[Flatpak Preinstall com.obsproject.Studio]
+# OBS Studio: screen recording and streaming
+Branch=stable

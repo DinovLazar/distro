@@ -393,3 +393,75 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, layout; within D-4.01-1 to 3)
 - **Decision:** Right panel: three small headings, **Work** (Crons, Activity, Usage), **Will** (Skills, Plugins, Memory, Self-building) and **Setup** (Settings, Phone chat). Each row has an icon, a name, a one-line description and a chevron; Memory and Self-building carry an "Off" pill (D-0.00-6). A part's page shows its icon, a sentence on what it is for, "Here you will" with what it will do, and "Coming in phase 4.0x" until that phase is built. Left panel: a "New chat" button in the header (replacing the "Chats" title and its icon button), then Projects, then Chats with its search. Both panels stay 280 px. Skills goes to phase 4.03; Usage, Activity and Phone chat go to 4.04. The part list and page texts live in `apps/wisp-chat/src/lib/parts.ts`.
 - **Consequences:** The user can rename or regroup parts, or move a part to another phase, without changing the layout.
+
+### D-7.01-2 · 2026-12-05 · Preinstalled apps come from Flathub
+- **Status:** Accepted (user picked "Flathub")
+- **Context:** Phase 7.01 (the app list, Q10). Stock Silverblue preinstalls Fedora's own Flatpak builds during installation; Wisp's installer does not, so the image needs its own way in.
+- **Decision:** Every preinstalled app except Firefox comes from Flathub, unfiltered (closed apps allowed).
+- **Alternatives considered:** Flathub limited to verified open-source apps; Fedora Flatpaks.
+- **Consequences:** One source for preinstalled apps, the app store and Will's installs. Flathub is ranked above Fedora's Flatpak remote so the same app is never pulled from both (D-7.01-14).
+
+### D-7.01-3 · 2026-12-05 · All of GNOME's own apps stay, plus the base system apps
+- **Status:** Accepted (user picked "I'll pick each one from a list", then said "keep all the gnome apps")
+- **Decision:** All 19 GNOME apps are preinstalled from Flathub: Calculator, Calendar, Clocks, Weather, Maps, Contacts, Text Editor, Image Viewer (Loupe), Document Viewer (Papers), Camera (Snapshot), Videos (Showtime), Audio Player (Decibels), Characters, Fonts, Logs, Disk Usage Analyzer, Connections, Extensions, Document Scanner. The apps in the Silverblue base image stay as they are: Files, Terminal (Ptyxis), Settings, Software, System Monitor, Disks, Help.
+- **Alternatives considered:** The full set (Claude's recommendation, the same result); a slim core.
+
+### D-7.01-4 · 2026-12-05 · Browser: Firefox, as in the base image
+- **Status:** Accepted (user picked "Keep Firefox (as now)")
+- **Decision:** Firefox stays the only browser, the RPM in the Silverblue base, updated with the image.
+- **Alternatives considered:** Google Chrome; Brave; Firefox and Chrome both.
+
+### D-7.01-5 · 2026-12-05 · Office suite: LibreOffice
+- **Status:** Accepted (user picked "LibreOffice")
+- **Decision:** LibreOffice from Flathub (`org.libreoffice.LibreOffice`).
+- **Alternatives considered:** OnlyOffice; none.
+
+### D-7.01-6 · 2026-12-05 · Video player: VLC
+- **Status:** Accepted (user picked "VLC"; Claude recommended GNOME's Showtime)
+- **Decision:** VLC from Flathub (`org.videolan.VLC`). Showtime is also there, as one of GNOME's apps (D-7.01-3).
+- **Alternatives considered:** Showtime alone; Celluloid; Showtime and VLC.
+- **Consequences:** Which of the two opens videos by default is not decided yet (GNOME picks on its own for now).
+
+### D-7.01-7 · 2026-12-05 · No email app
+- **Status:** Accepted (user picked "No mail app"; Claude recommended Thunderbird)
+- **Decision:** No mail app is preinstalled. People use webmail or ask Will to install one.
+- **Alternatives considered:** Thunderbird; Geary.
+
+### D-7.01-8 · 2026-12-05 · Code editor: VSCodium
+- **Status:** Accepted (user picked "VSCodium"; Claude recommended none)
+- **Decision:** VSCodium from Flathub (`com.vscodium.codium`), VS Code without Microsoft's branding and telemetry.
+- **Alternatives considered:** VS Code; Zed; none.
+- **Consequences:** As a Flatpak, VSCodium's built-in terminal runs inside the Flatpak sandbox; reaching the system's tools needs `flatpak-spawn --host` (a known Flatpak limit).
+
+### D-7.01-9 · 2026-12-05 · No music player
+- **Status:** Accepted (user picked "None")
+- **Decision:** No music library app. VLC and Audio Player (Decibels) play music files.
+- **Alternatives considered:** Rhythmbox; Amberol; Spotify.
+
+### D-7.01-10 · 2026-12-05 · Helper tools: Extension Manager and Flatseal
+- **Status:** Accepted (user picked "Both"; Claude recommended only Extension Manager)
+- **Decision:** Extension Manager (`com.mattjakeman.ExtensionManager`) and Flatseal (`com.github.tchx84.Flatseal`) from Flathub.
+- **Alternatives considered:** Only one of them; neither.
+
+### D-7.01-11 · 2026-12-05 · gedit, vim, GNOME Tweaks, git and nano
+- **Status:** Accepted (user asked: "add the following installs: vlc, vs codium, gedit, vim, gnome-tweaks, git, nano")
+- **Decision:** gedit from Flathub (`org.gnome.gedit`). vim (`vim-enhanced`), nano, git and GNOME Tweaks (`gnome-tweaks`) as Fedora packages in the image, because terminal programs and Tweaks can't run as Flatpaks.
+
+### D-7.01-12 · 2026-12-05 · GIMP, OBS Studio, fastfetch, btop and the GitHub CLI
+- **Status:** Accepted (user picked from Claude's list of suggestions: "gimp, fastfetch, btop, github cli, obs studio")
+- **Context:** The user asked Claude to recommend more. Claude listed twelve and recommended fastfetch, btop, Distrobox and the GitHub CLI, leaving big apps to the app store or Will.
+- **Decision:** GIMP (`org.gimp.GIMP`) and OBS Studio (`com.obsproject.Studio`) from Flathub; fastfetch, btop and the GitHub CLI (`gh`) as Fedora packages in the image.
+- **Alternatives considered (not picked):** Distrobox, ripgrep and fd, tldr, Discord, Spotify, Steam, Bottles.
+- **Consequences:** fastfetch shows Fedora's logo until Wisp's ASCII logo (D-7.02-6) is set as its default, which is a separate step.
+
+### D-7.01-13 · 2026-12-05 · Will's engine, Hermes Agent, is built into the image
+- **Status:** Accepted (user picked "Yes, built into the image")
+- **Context:** Until now Hermes (D-2.01-2) was installed by hand for every test, so Wisp's spotlight, dots and app showed "Will is not set up yet" on a fresh install.
+- **Decision:** The image carries Hermes Agent, pinned to a release (v0.23.6 at first), in `/usr/lib/wisp/hermes`, with the `hermes` command in `/usr/bin`. A user service, `wisp-engine.service`, starts its gateway at login for every user, after `wisp-engine-setup` turns on the local API server with a random key, links the `wisp-autonomy` plugin and writes a first `~/.hermes/config.yaml` (manual approvals, one hour to answer, plugin on) if there is none.
+- **Alternatives considered:** Download Hermes on first boot; keep installing it by hand.
+- **Consequences:** Hermes updates with the image (raising the pin in the Containerfile), never by `hermes update`, which refuses because of the image marker in `/etc/hermes/`. The image grows by about 2 GB on disk (Hermes's own Python 3.14, Node, ffmpeg, ripgrep and every Python extra Wisp needs: `all`, `anthropic`, `voice`, `messaging`, `documents`), because a read-only tree can't add Python packages later. A provider still has to be picked once (`hermes model`) until onboarding (Phase 7.06) does it. Built the way Hermes's own Docker image is built (D-7.01-14).
+
+### D-7.01-14 · 2026-12-05 · How the preinstalled apps and Hermes get into the image
+- **Status:** Accepted (Claude, technical; within D-7.01-2 to 13)
+- **Decision:** An image can't carry Flatpaks (a `flatpak install` during the build doesn't survive into the booted system), so the Flathub apps are listed in `/usr/share/flatpak/preinstall.d/wisp.preinstall` (Flatpak's own preinstall format, Flatpak 1.17 or newer) and `wisp-flatpak-apps.service` runs `flatpak preinstall` at every boot once the network is up: it installs what is missing, retries every five minutes without internet, and never puts back an app the user removed. The service adds Flathub if it is missing (its remote file is fetched at build time), switches off any filter Fedora puts on it and ranks it above Fedora's own Flatpak remote. Terminal tools and GNOME Tweaks are Fedora packages in `build.sh`. Hermes is built in its own Containerfile stage by `build_files/hermes-build.sh`, following Hermes's Docker recipe: Hermes's package manager fetches its pinned, hash-checked tools, builds a sealed Python environment from Hermes's `uv.lock`, writes launchers for the fixed path, and an install stamp says the image updates it. The chat app's speech-to-text finds the image's Hermes Python (`voice.rs`).
+- **Consequences:** On first boot the apps appear a few minutes after login, while about 3 to 4 GB of apps and runtimes download in the background. Tested in the cloud (Ubuntu 24.04): Hermes builds, runs read-only as a normal user, serves `/health` on 127.0.0.1:8642 and loads the autonomy plugin. The Fedora build and the first-boot install are checked by the image build and the VM test.
