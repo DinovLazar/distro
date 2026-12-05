@@ -9,12 +9,17 @@ set -ouex pipefail
 # Tray icons in the top bar, like Ubuntu (D-7.04-2)
 dnf5 install -y gnome-shell-extension-appindicator
 
+# Yaru icons (Ubuntu's icon theme), the default icon theme (D-7.03-6)
+dnf5 install -y yaru-icon-theme
+
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
-# Wisp icon themes (D-7.03-4): Wisp-Flat is the default, Wisp-Facet the option.
-# Anything they do not draw falls back to Adwaita and hicolor.
-for theme in Wisp-Flat Wisp-Facet; do
+# Icon themes: Yaru is the default (D-7.03-6); Wisp-Flat and Wisp-Facet are the
+# options (D-7.03-4, D-7.03-5) and fall back to Adwaita and hicolor for anything
+# they do not draw. hicolor holds the harness app's own icon, so it shows in any theme.
+test -f /usr/share/icons/Yaru/index.theme
+for theme in Wisp-Flat Wisp-Facet hicolor; do
     test -f "/usr/share/icons/$theme/index.theme"
     if command -v gtk4-update-icon-cache >/dev/null; then
         gtk4-update-icon-cache -f -t "/usr/share/icons/$theme"

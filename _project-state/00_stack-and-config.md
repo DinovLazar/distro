@@ -103,3 +103,4 @@ The only home for the stack: base system, build tooling, components and their ex
 | Icon themes | `Wisp-Flat` (default) and `Wisp-Facet`, freedesktop icon themes in `/usr/share/icons/`, scalable SVG only, `Inherits=Adwaita,hicolor`; icon cache built in `build.sh` | D-7.03-4, D-7.03-5 |
 | Default | `org.gnome.desktop.interface icon-theme='Wisp-Flat'` in `zz0-wisp.gschema.override` | D-7.03-4 |
 | Generator | Node + Playwright scripts in `design/icons/src/` (no runtime dependency) | D-7.03-5 |
+| Default icon theme (replaces the row above) | Yaru, Fedora package `yaru-icon-theme` (version from the Fedora 45 repos at build time); `icon-theme='Yaru'`; Wisp-Flat and Wisp-Facet stay as options; harness app icon also in `hicolor` | D-7.03-6 |

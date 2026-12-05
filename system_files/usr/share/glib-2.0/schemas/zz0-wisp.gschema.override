@@ -4,7 +4,7 @@
 [org.gnome.shell]
 enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com']
 
-# Icons: Wisp Flat by default (D-7.03-4). Wisp Facet is the other choice:
-# gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Facet'
+# Icons: Yaru by default (D-7.03-6). Wisp Flat and Wisp Facet are the other choices:
+# gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Flat'   (or 'Wisp-Facet')
 [org.gnome.desktop.interface]
-icon-theme='Wisp-Flat'
+icon-theme='Yaru'

@@ -1,11 +1,11 @@
 # Wisp icons
 
-Two icon themes, chosen by the user on 5 December 2026 (D-7.03-4, D-7.03-5):
+Wisp's own two icon themes (D-7.03-4, D-7.03-5). Both ship in the image as **options**; the default icon theme is **Yaru**, Ubuntu's icon theme, from Fedora's `yaru-icon-theme` package (D-7.03-6).
 
-- **Wisp Flat** (`Wisp-Flat`), **the default.** Flat colours with no gradients. Each icon takes the shape of its object (a folder, a page, a gear), and small details sit in a round badge. Inspired by a flat, colourful icon pack the user shared.
-- **Wisp Facet** (`Wisp-Facet`), **the option.** The same icons cut into low-poly facets lit from the top left, drawn the way Will is (`../character/`).
+- **Wisp Flat** (`Wisp-Flat`). Flat colours with no gradients. Each icon takes the shape of its object (a folder, a page, a gear), and small details sit in a round badge. Inspired by a flat, colourful icon pack the user shared.
+- **Wisp Facet** (`Wisp-Facet`). The same icons cut into low-poly facets lit from the top left, drawn the way Will is (`../character/`).
 
-The themes themselves live in `system_files/usr/share/icons/Wisp-Flat/` and `Wisp-Facet/` and ship in the image. GNOME uses Wisp Flat by default (`system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`).
+The themes themselves live in `system_files/usr/share/icons/Wisp-Flat/` and `Wisp-Facet/` and ship in the image. GNOME uses Yaru by default (`system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`). The harness app's icon is also copied to `system_files/usr/share/icons/hicolor/scalable/apps/`, so Will shows in Yaru too.
 
 ## What is drawn
 
@@ -24,10 +24,10 @@ The icons for other projects' apps are Wisp's own drawings in each app's colours
 
 ## Switching
 
-GNOME's own Settings app has no icon-theme picker, so the switch between Flat and Facet is planned for Wisp's settings (Part 4). Until then:
+GNOME's own Settings app has no icon-theme picker, so the switch between Yaru, Flat and Facet is planned for Wisp's settings (Part 4). Until then:
 
 ```
-gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Facet'   # or 'Wisp-Flat'
+gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Flat'   # or 'Wisp-Facet', or 'Yaru' (the default)
 ```
 
 ## Changing or adding icons
