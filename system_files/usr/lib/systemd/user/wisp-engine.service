@@ -1,0 +1,17 @@
+# Will's engine: Hermes Agent's gateway with its local API server on
+# 127.0.0.1:8642, which the spotlight, the taskbar dots and the Wisp app use
+# (D-7.01-13). Starts at login for every user; Hermes itself is in
+# /usr/lib/wisp/hermes and updates with the image.
+[Unit]
+Description=Will, Wisp's AI agent
+Documentation=file:///usr/lib/wisp/hermes/README.md
+
+[Service]
+Type=simple
+ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
+ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

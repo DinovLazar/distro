@@ -1,0 +1,27 @@
+# Installs Wisp's preinstalled apps (D-7.01-2 to D-7.01-12, how: D-7.01-14).
+# The list is /usr/share/flatpak/preinstall.d/wisp.preinstall. `flatpak preinstall`
+# installs whatever on that list is missing and never reinstalls an app the
+# user removed, so it is safe to run on every boot. Without internet it fails
+# and tries again five minutes later.
+[Unit]
+Description=Install Wisp's preinstalled apps from Flathub
+Documentation=man:flatpak-preinstall(1)
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/usr/bin/flatpak
+
+[Service]
+Type=oneshot
+# Flathub is the source of every preinstalled app (D-7.01-2). Add it if it is
+# missing, switch off any filter Fedora puts on it, and rank it above Fedora's
+# own Flatpak remote so the same app is never pulled from both.
+ExecStartPre=/usr/bin/flatpak remote-add --system --if-not-exists flathub /usr/share/wisp/flatpak/flathub.flatpakrepo
+ExecStartPre=/usr/bin/flatpak remote-modify --system --enable --no-filter --prio=10 flathub
+ExecStart=/usr/bin/flatpak preinstall --system --assumeyes --noninteractive
+Restart=on-failure
+RestartSec=5min
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

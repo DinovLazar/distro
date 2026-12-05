@@ -24,14 +24,9 @@ This is a best-effort reading of commands and paths, not a sandbox. Hermes's har
 
 `free_folders` will hold the agent folder and the projects folder once they are placed (Q20, Q23). An unknown level counts as Careful; a missing file counts as Balanced.
 
-## Turning it on (until Hermes ships in the image)
+## Turning it on
 
-```bash
-mkdir -p ~/.hermes/plugins
-ln -s /usr/share/wisp/hermes-plugins/wisp-autonomy ~/.hermes/plugins/wisp-autonomy
-```
-
-Then in `~/.hermes/config.yaml`:
+On Wisp it is on already: `wisp-engine-setup` (run by `wisp-engine.service`, D-7.01-13) links it into `~/.hermes/plugins` and, when there is no `~/.hermes/config.yaml` yet, writes:
 
 ```yaml
 approvals:
@@ -41,7 +36,7 @@ plugins:
   enabled: [wisp-autonomy]
 ```
 
-Restart `hermes gateway`. Check it loads with `hermes plugins doctor ~/.hermes/plugins/wisp-autonomy`.
+With an older config, add those lines by hand and run `systemctl --user restart wisp-engine`. On a hand-installed Hermes: `mkdir -p ~/.hermes/plugins && ln -s /usr/share/wisp/hermes-plugins/wisp-autonomy ~/.hermes/plugins/wisp-autonomy`, then the same config and restart `hermes gateway`. Check it loads with `hermes plugins doctor ~/.hermes/plugins/wisp-autonomy`.
 
 ## Tests
 

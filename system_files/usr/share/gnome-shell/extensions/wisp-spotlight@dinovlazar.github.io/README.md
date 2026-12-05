@@ -65,28 +65,22 @@ Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share
 | `wisp-mark.svg` | Copy of `design/logo/wisp-mark.svg` |
 | `will-icon.svg` | Copy of `design/character/icon/will-icon.svg`, on the Ask Will row |
 
-## Connecting Will's engine (until setup exists)
+## Will's engine
 
-The image does not ship the engine yet. To test the prompt path in the VM, install Hermes Agent in your home folder and turn on its local API server:
+The image ships Will's engine, Hermes Agent, in `/usr/lib/wisp/hermes` (D-7.01-13). `wisp-engine.service` starts it at login with its local API server on 127.0.0.1:8642; on its first start, `wisp-engine-setup` writes `API_SERVER_ENABLED` and a long random `API_SERVER_KEY` into `~/.hermes/.env` (Hermes refuses a short key) and turns on the autonomy plugin. Until onboarding exists, pick a provider once:
 
 ```bash
-curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash
 hermes model                # pick a provider and paste an API key
-cat >> ~/.hermes/.env <<EOT
-API_SERVER_ENABLED=true
-API_SERVER_KEY=$(openssl rand -hex 32)
-EOT
-hermes gateway              # leave running; listens on 127.0.0.1:8642
+systemctl --user restart wisp-engine
 ```
 
-For the allow/deny popups, also turn on Wisp's autonomy plugin (see `/usr/share/wisp/hermes-plugins/wisp-autonomy/README.md`).
-
-The key must be long and random: Hermes refuses to start the API server with a short one. Without the engine, sending a prompt shows "Will is not set up yet".
+Without the engine, sending a prompt shows "Will is not set up yet". On a system without the image's Hermes (development), install it by hand with `curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash`, add the two `.env` lines above and run `hermes gateway`.
 
 ## Debugging
 
 ```bash
 journalctl --user -f -o cat /usr/bin/gnome-shell     # extension logs
+journalctl --user -f -u wisp-engine                  # Will's engine
 gnome-extensions info wisp-spotlight@dinovlazar.github.io
 gnome-extensions disable wisp-spotlight@dinovlazar.github.io   # back to stock Super
 ```
