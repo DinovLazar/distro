@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs></defs>
+    <polygon points="240,230 140,92 306,92" fill="#fbfbfe" stroke="#fbfbfe" stroke-width="1.2" stroke-linejoin="round"/><polygon points="240,230 306,92 372,158" fill="#e7eaf9" stroke="#e7eaf9" stroke-width="1.2" stroke-linejoin="round"/><polygon points="240,230 372,158 372,412" fill="#bec6e8" stroke="#bec6e8" stroke-width="1.2" stroke-linejoin="round"/><polygon points="240,230 372,412 140,412" fill="#c0c7e9" stroke="#c0c7e9" stroke-width="1.2" stroke-linejoin="round"/><polygon points="240,230 140,412 140,92" fill="#eff2fb" stroke="#eff2fb" stroke-width="1.2" stroke-linejoin="round"/>
+    <polygon points="306,92 306,158 372,158" fill="#9AA6DA" />
+    <g fill="#5566D8"><rect x="172" y="204" width="168" height="16"/><rect x="172" y="246" width="168" height="16"/><rect x="172" y="288" width="110" height="16"/></g>
+    <g transform="translate(270 430) rotate(-45)">
+      <polygon points="-26,-22 0,-22 0,0 -26,0" fill="#7D90FF" /><polygon points="-26,0 0,0 0,22 -26,22" fill="#3A45AD" />
+      <polygon points="0,-22 160,-22 160,0 0,0" fill="#FFC15C" /><polygon points="0,0 160,0 160,22 0,22" fill="#D98300" />
+      <polygon points="160,-22 160,0 210,0" fill="#FFE9C2" /><polygon points="160,0 160,22 210,0" fill="#E8C48E" />
+      <polygon points="192,-7 192,7 210,0" fill="#15171E" />
+    </g></svg>
