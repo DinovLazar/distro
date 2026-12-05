@@ -111,11 +111,19 @@ pub async fn voice_cancel() -> Result<(), String> {
     Ok(())
 }
 
-/// Which Python runs Hermes: $WISP_HERMES_PYTHON, else the interpreter named
-/// in the `hermes` command's first line, else python3.
+/// Where the image installs Hermes (D-7.01-13). Its `hermes` command is a shell
+/// launcher, so the Python is found here instead of in its first line.
+const IMAGE_HERMES: &str = "/usr/lib/wisp/hermes";
+
+/// Which Python runs Hermes: $WISP_HERMES_PYTHON, else the image's Hermes,
+/// else the interpreter named in the `hermes` command's first line, else python3.
 fn hermes_python() -> PathBuf {
     if let Some(p) = std::env::var_os("WISP_HERMES_PYTHON") {
         return PathBuf::from(p);
+    }
+    let image_python = PathBuf::from(IMAGE_HERMES).join(".venv/bin/python");
+    if image_python.exists() {
+        return image_python;
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
     for dir in std::env::split_paths(&path) {
@@ -145,7 +153,14 @@ pub async fn voice_stop() -> Result<String, String> {
         let _ = std::fs::remove_file(&rec.path);
         return Err("The recording was empty. Check that a microphone is connected.".into());
     }
-    let output = Command::new(hermes_python())
+    let python = hermes_python();
+    let mut command = Command::new(&python);
+    // The image's Hermes keeps its own code beside its Python environment,
+    // not inside it, so point Python at it.
+    if python.starts_with(IMAGE_HERMES) {
+        command.env("PYTHONPATH", IMAGE_HERMES);
+    }
+    let output = command
         .arg("-c")
         .arg(TRANSCRIBE_PY)
         .arg(&rec.path)
