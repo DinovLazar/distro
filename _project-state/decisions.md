@@ -323,3 +323,22 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** A. Each chat has a plain status dot in its top-bar colour (white gets a thin gray ring so it shows on the white card), a medium-weight title, a status line and the time on the right. No dark chips and no coloured row fill; the yellow dot has a soft halo instead. A hairline sits under the header, and "Show all chats" is a plain row with the chat count and a chevron above a hairline. Newest chat stays on top.
 - **Alternatives considered:** B (grouped under Needs you / Working / Ready, dark pill button); C (a labelled pill per chat instead of a dot).
 - **Consequences:** Only the look changed; what the widget does (D-2.04-1) is the same. Renders in the project files under `wisp-widget-v2/`.
+
+### D-3.02-1 · 2026-12-05 · "Show all chats" opens a chat list in the Wisp app
+- **Status:** Accepted (user picked "A chat list in the Wisp app")
+- **Context:** Phase 3.02 (linked chats). The widget's "Show all chats" was meant to open the harness app (D-2.04-1), which waits for Part 4, so a chat was lost once its dot faded.
+- **Decision:** "Show all chats" opens an **All chats** list in the Wisp app: every saved chat, however it was started (Super, the app, or Hermes's own doors such as the terminal), newest first, grouped by day, with a search. Chats from outside Wisp carry a small label ("Terminal", "Telegram"…). Chats Will is still on show their dot colour. The new-chat screen shows three recent chats and an "All chats" link.
+- **Alternatives considered:** Waiting for the harness app (Part 4).
+- **Consequences:** Part 4 later moves the list into extended-view's side panel. Until the switch button (3.03) and extended-view exist, the top-left button in the chat opens the list (D-3.02-3).
+
+### D-3.02-2 · 2026-12-05 · Chats started in the Wisp app get taskbar dots too
+- **Status:** Accepted (user picked "Yes, every Wisp chat")
+- **Context:** Phase 3.02. Until now only prompts from Super got dots.
+- **Decision:** Every chat Will works on, from Super or the Wisp app, has a dot with the same colours (D-2.03-1). A follow-up in a chat that still has a dot reuses it. A chat that is on screen in a focused Wisp window turns gray (seen) as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up over the dots; the popup comes back if the user switches away.
+- **Alternatives considered:** Only chats from Super get dots.
+- **Consequences:** The app and the extension talk over D-Bus (D-3.02-3).
+
+### D-3.02-3 · 2026-12-05 · How linked chats are built
+- **Status:** Accepted (Claude, technical; within D-3.02-1 and D-3.02-2)
+- **Decision:** The spotlight extension puts a small D-Bus object on the session bus (`io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats`, under GNOME Shell's own name), in `link.js`; the app calls it from `src-tauri/src/link.rs` (zbus, already in the build). The app reports runs it starts (`Started`) and what each window shows (`Viewing`); it asks for a chat's running run (`ActiveRun`), to focus a window that already shows a chat (`FocusChat`) and for dot states (`States`). Clicking a chat in the widget brings its window forward or runs `wisp-chat --chat <id> [--run <id>]`; "Show all chats" runs `wisp-chat --all`. A chat opened while Will is still on it loads the saved messages and then follows the run live (Hermes replays a run's events from the start). Chats from Super now get a `wisp-<time>-<rand>` chat id like the app's. Each Wisp window is its own process; the top-left button in the chat opens the list until extended-view exists.
+- **Consequences:** Without GNOME or the extension the app still works; the D-Bus calls quietly do nothing. An approval answered from the popup shows in the app as "answered elsewhere", because Hermes's event does not say what the answer was.
