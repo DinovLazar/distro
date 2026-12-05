@@ -1,8 +1,8 @@
-NEXT: Boot-test the spotlight (Phase 2.02) and the taskbar dots (Phase 2.03) in the VM once the image is built: tap Super, double-tap Super, open an app and a file, send a few prompts (needs Hermes set up per the extension README) and watch the dots: white while working, green when done, gray after you open it, yellow and blinking when Will asks for a yes. Hover or click the dots for the chat widget. Check the Ubuntu-style top bar and tray icons in the same boot. Then file the completion reports for Phases 2.02, 2.03 and 2.04 and move to Phase 2.05 (agent actions and the allow/deny popups). Phase 1.04's completion report is owed if the VM boot thread has not filed it.
+NEXT: Boot-test Phases 2.02 to 2.05 in the VM once the image is built: tap Super, double-tap Super, open an app and a file, send a few prompts (needs Hermes set up per the extension README, with the wisp-autonomy plugin turned on) and watch the dots: white while working, green when done, gray after you open it, yellow and blinking when Will asks for a yes. Hover or click the dots for the chat widget. Ask Will to install an app and to delete a file: the allow/deny popup should drop down under the dots (Deny / Always allow / Allow, or Deny / Allow once for the delete). Check the Ubuntu-style top bar and tray icons in the same boot. Then file the completion reports for Phases 2.02 to 2.05 and move to Part 3 (chat-view). Phase 1.04's completion report is owed if the VM boot thread has not filed it.
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-05 (Phase 2.02 spotlight, the Ubuntu-style top bar, the Phase 2.03 taskbar dots and the Phase 2.04 chat widget built, waiting for the VM test)
+Last updated: 2026-12-05 (Phase 2.02 spotlight, the Ubuntu-style top bar, the Phase 2.03 taskbar dots, the Phase 2.04 chat widget and the Phase 2.05 allow/deny popups built, waiting for the VM test)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -20,12 +20,12 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Build system (making an ISO or image) | Working: image on every push and daily; ISO and qcow2 by hand (run 47358449784, 4 Dec 2026). Not booted yet |
 | Test VM on the Ubuntu PC | Not started |
 | Desktop environment | GNOME, stock except an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2, waiting for the VM test). Left dock later (Q30). KDE Plasma tried and dropped 2026-12-04 |
-| 1. Built-in AI: spotlight, taskbar dots, widget | Spotlight v0.1 (D-2.02-1, D-2.02-2) and taskbar dots (D-2.03-1) built, tested in a headless GNOME Shell 46 session with a stand-in engine, waiting for the VM test. The chat widget (D-2.04-1) drops down from the dots; until chat-view exists, clicking a chat shows its answer as a notification, and "Show all chats" waits for the harness app (Part 4). Allow/deny popups (2.05) not started |
+| 1. Built-in AI: spotlight, taskbar dots, widget | Spotlight v0.1 (D-2.02-1, D-2.02-2) and taskbar dots (D-2.03-1) built, tested in a headless GNOME Shell 46 session with a stand-in engine, waiting for the VM test. The chat widget (D-2.04-1) drops down from the dots; until chat-view exists, clicking a chat shows its answer as a notification, and "Show all chats" waits for the harness app (Part 4). Allow/deny popups (D-2.05-1, D-2.05-2) built: they drop down under the dots without taking the keyboard, with Deny / Always allow / Allow. Tested end to end in a headless GNOME Shell 46 against a real Hermes Agent with a stand-in model |
 | 2. Chat-view | Not started |
 | 3. Extended-view (harness mode) | Not started |
 | 5. Agent folder and projects folder | Not started |
 | Skill recording | Not started |
-| Agent actions on the computer | Not started |
+| Agent actions on the computer | Hermes Agent's own tools (shell, files, browser, computer use). The Careful / Balanced / Free rules (D-2.01-4) are the `wisp-autonomy` Hermes plugin (D-2.05-3), in the image under `/usr/share/wisp/hermes-plugins/` but turned on by hand until Hermes ships in the image. Free folders wait for Q20 and Q23 |
 | Memory and self-building (off by default) | Not started |
 | 6. Distro look (name, logo, wallpapers, icons, apps, themes) | Name Wisp and the Prompt logo chosen; the character Will (fox, and the AI agent's name) drawn and animated in `design/character/`; fonts, light colours, soft style and app style set in `design/` (Phase 7.02 closed). Wallpapers postponed. Nothing in the image yet |
 | Onboarding (distro setup, then agent chat) | Not started |

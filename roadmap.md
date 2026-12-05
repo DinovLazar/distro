@@ -29,7 +29,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 2.02 | Spotlight | Built 2026-12-05 (D-2.02-1, D-2.02-2), waiting for the VM test: Super tap opens it, double tap the overview; apps and files open; a prompt plus Enter starts a chat in Hermes Agent |
 | 2.03 | Taskbar dots | The prompt animates into the taskbar's right corner as a dot; two rows of dots, coloured by progress |
 | 2.04 | Small widget | Opens on hover or click over the dots; active and recent chats; click opens chat-view |
-| 2.05 | Agent actions and safety | The agent can act on the computer, with clear rules for what needs a yes |
+| 2.05 | Agent actions and safety | Built 2026-12-05 (D-2.05-1 to 3), waiting for the VM test: allow/deny popups under the dots (Deny, Always allow, Allow), and the Careful / Balanced / Free rules as a Hermes plugin |
 
 ## Part 3 — Chat-view
 
