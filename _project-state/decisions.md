@@ -308,5 +308,12 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Context:** After seeing the full Wisp packs and the redrawn Firefox icon, the user said: "ok add both icon packs in the distro as options but make Yaru the as the defult".
 - **Decision:** The image installs Fedora's `yaru-icon-theme` package (Yaru, Ubuntu's icon theme) and sets `icon-theme='Yaru'` in `zz0-wisp.gschema.override`. Wisp Flat and Wisp Facet stay in the image as options.
 - **Alternatives considered:** Wisp Flat as the default (D-7.03-4, now replaced on this point).
-- **Consequences:** Yaru's colour is Ubuntu orange, not Wisp blue (its folders are orange). Fedora 45 has it (`yaru-icon-theme` 25.10.3-5.fc45, installed by the 5 Dec build). The Wisp app (`io.github.dinovlazar.Wisp`, chat-view, D-3.01-3) keeps the Wisp app-icon tile in `hicolor`, so that is what Yaru shows; inside the Wisp Flat and Facet themes the same id shows Will's head (the icon the user asked for "the will harness app"). Switching themes is still `gsettings` until Wisp's settings app exists.
+- **Consequences:** Yaru's colour is Ubuntu orange, not Wisp blue (its folders are orange). Fedora 45 has it (`yaru-icon-theme` 25.10.3-5.fc45, installed by the 5 Dec build). The Wisp app's icon in Yaru was settled by D-7.03-7. Switching themes is still `gsettings` until Wisp's settings app exists.
+
+### D-7.03-7 · 2026-12-05 · The Wisp app's icon is Will's head in every theme
+- **Status:** Accepted (user)
+- **Context:** Chat-view (D-3.01-3) gave the Wisp app (`io.github.dinovlazar.Wisp`) the Wisp app-icon tile in `hicolor`, so Yaru showed the logo while the Wisp themes showed Will. Claude asked which one; the user picked "Will's head everywhere".
+- **Decision:** `system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg` is now Will's head (the Wisp Flat drawing, with the blue dot), so the app shows Will in Yaru and every other theme.
+- **Alternatives considered:** Keeping the Wisp logo tile in Yaru.
+- **Consequences:** The Wisp app-icon tile (`design/logo/variants/wisp-app-icon.svg`) stays a logo variant but no longer marks the app. Regenerate the hicolor copy from `Wisp-Flat` if Will's flat icon changes.
 

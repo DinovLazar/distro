@@ -37,7 +37,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_autonomy.py — tests for the wisp-autonomy rules (`python3 -m unittest discover -s tests`)
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
-- system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon (copy of design/logo/variants/wisp-app-icon.svg)
+- system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
 - system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar and the tray icons (AppIndicator) extensions
 
 ## design/ (brand, Phase 7.02)

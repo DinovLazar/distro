@@ -5,7 +5,7 @@ Wisp's own two icon themes (D-7.03-4, D-7.03-5). Both ship in the image as **opt
 - **Wisp Flat** (`Wisp-Flat`). Flat colours with no gradients. Each icon takes the shape of its object (a folder, a page, a gear), and small details sit in a round badge. Inspired by a flat, colourful icon pack the user shared.
 - **Wisp Facet** (`Wisp-Facet`). The same icons cut into low-poly facets lit from the top left, drawn the way Will is (`../character/`).
 
-The themes themselves live in `system_files/usr/share/icons/Wisp-Flat/` and `Wisp-Facet/` and ship in the image. GNOME uses Yaru by default (`system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`). In Yaru the Wisp app keeps its own `hicolor` icon (the Wisp app-icon tile from chat-view); Will's head shows only in the two Wisp themes.
+The themes themselves live in `system_files/usr/share/icons/Wisp-Flat/` and `Wisp-Facet/` and ship in the image. GNOME uses Yaru by default (`system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`). The Wisp app's icon, Will's head, is also copied to `system_files/usr/share/icons/hicolor/scalable/apps/`, so it shows in Yaru too (D-7.03-7).
 
 ## What is drawn
 
