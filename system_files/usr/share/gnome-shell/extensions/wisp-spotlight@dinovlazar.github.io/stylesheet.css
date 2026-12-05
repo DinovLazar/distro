@@ -146,3 +146,102 @@
   padding: 6px 0;
   color: #9A9CA3; /* not transparent: Clutter multiplies every span by this alpha */
 }
+
+/* Chat widget (Phase 2.04): drops down from the dots. Wisp card style:
+   white surface, 18px radius, raised shadow, Inter. */
+.wisp-widget {
+  min-width: 320px;
+  max-width: 360px;
+  font-family: "Inter", "Cantarell", sans-serif;
+  color: #111214;
+}
+
+.wisp-widget .popup-menu-content {
+  background-color: #FFFFFF;
+  border: 1px solid #E4E3DE;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
+  padding: 8px;
+}
+
+.wisp-widget-header {
+  spacing: 10px;
+  padding: 6px 10px 10px;
+  border-bottom: 1px solid #E4E3DE;
+  margin-bottom: 6px;
+}
+
+.wisp-widget-will {
+  icon-size: 32px;
+}
+
+.wisp-widget-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.wisp-widget-summary {
+  font-size: 12px;
+  font-weight: 400;
+  color: #5C5E66;
+}
+
+.wisp-widget-row {
+  spacing: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: #111214;
+}
+
+.wisp-widget-row:hover,
+.wisp-widget-row:focus,
+.wisp-widget-more:hover,
+.wisp-widget-more:focus {
+  background-color: #F2F1ED;
+  color: #111214;
+}
+
+/* White dots need an edge on the white card. */
+.wisp-widget-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 5px;
+  border: 1px solid rgba(17, 18, 20, 0.18);
+}
+
+.wisp-widget-chat {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.wisp-widget-status {
+  font-size: 12px;
+  font-weight: 400;
+  color: #5C5E66;
+}
+
+.wisp-widget-status-needs-you {
+  color: #A86E00;
+  font-weight: 600;
+}
+
+.wisp-widget-status-ready {
+  color: #1F8A52;
+}
+
+.wisp-widget-more {
+  margin-top: 6px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background-color: #F2F1ED;
+}
+
+.wisp-widget-more:hover {
+  background-color: #E4E3DE;
+}
+
+.wisp-widget-more-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3D55E6;
+}

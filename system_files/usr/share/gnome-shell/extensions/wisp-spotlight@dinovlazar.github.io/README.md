@@ -1,6 +1,6 @@
 # Wisp spotlight (GNOME Shell extension)
 
-Phases 2.02 and 2.03. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
+Phases 2.02 to 2.04. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
@@ -19,7 +19,9 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 | Green | An answer is ready |
 | Gray | Seen (or failed); the dot goes away 10 minutes later |
 
-Until the widget (2.04) and chat-view (Part 3) exist, **click a dot** to see that chat's answer as a notification; a green dot then turns gray. The allow/deny popups above the dots are Phase 2.05.
+## Chat widget (Phase 2.04)
+
+**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). **Show all chats** under them opens the harness app (extended-view, Part 4, planned id `io.github.dinovlazar.Wisp.desktop`); until it exists it says so (D-2.04-1). Clicking a chat shows its answer as a notification until chat-view (Part 3) exists; a green dot then turns gray. The allow/deny popups are Phase 2.05.
 
 ## Files
 
@@ -27,6 +29,7 @@ Until the widget (2.04) and chat-view (Part 3) exist, **click a dot** to see tha
 |---|---|
 | `extension.js` | Super key, the spotlight window, keyboard, fly animation, chat states |
 | `dots.js` | The taskbar dots: layout, colours, blinking |
+| `widget.js` | The chat widget that drops down from the dots |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

@@ -5,15 +5,18 @@
 // is top-left, the second sits under it, the third starts the next column.
 // The newest chat is always on the right, nearest the corner.
 //
-// What each colour means is D-2.03-1 (STATE_COLOURS below). The widget that opens
-// over the dots is Phase 2.04 and the allow/deny popups are Phase 2.05; until
-// then a click on a dot shows that chat's answer as a notification.
+// What each colour means is D-2.03-1 (STATE_COLOURS below). Hovering or
+// clicking the dots opens the chat widget (widget.js, Phase 2.04). The
+// allow/deny popups are Phase 2.05.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+
+import {ChatWidget} from './widget.js';
 
 // A chat's state, as the engine reports it.
 //   working   - Will is on it
@@ -67,7 +70,7 @@ export class Chat {
 }
 
 export class Dots {
-    constructor() {
+    constructor(extDir) {
         this._chats = [];
         this._dots = new Map(); // chat id -> St.Widget
         this._expireIds = new Map(); // chat id -> timeout id
@@ -76,8 +79,6 @@ export class Dots {
         this.box = new St.BoxLayout({
             style_class: 'wisp-dots',
             y_align: Clutter.ActorAlign.CENTER,
-            reactive: true,
-            track_hover: true,
         });
         this._grid = new St.Widget({
             style_class: 'wisp-dots-grid',
@@ -96,17 +97,30 @@ export class Dots {
         // Older chats hide behind "+N" on the left; the newest stay by the corner.
         this.box.add_child(this._more);
         this.box.add_child(this._grid);
-        this.box.hide();
+
+        // The dots are one top-bar button: hover or click opens the widget.
+        this.button = new PanelMenu.Button(0.5, 'Will’s chats', false);
+        this.button.add_style_class_name('wisp-dots-button');
+        this.button.add_child(this.box);
+        this.button.hide();
+        this.widget = new ChatWidget(this.button.menu,
+            extDir.get_child('will-icon.svg'), () => this.chats,
+            chat => this.onChatClicked?.(chat), () => this.onShowAll?.());
+        this.button.connect('enter-event', () => {
+            if (!this.button.menu.isOpen)
+                this.button.menu.open();
+        });
+        Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
 
         // Left of everything on the right of the top bar (tray icons, then
         // volume, network and power stay at the far right; the user, 5 Dec).
         // Tray icons can arrive later and land at the start too, so keep
         // the dots first.
         const right = Main.panel._rightBox;
-        right.insert_child_at_index(this.box, 0);
+        const container = this.button.container;
         this._childAddedId = right.connect('child-added', (_box, child) => {
-            if (child !== this.box && right.get_child_at_index(0) !== this.box)
-                right.set_child_at_index(this.box, 0);
+            if (child !== container && right.get_child_at_index(0) !== container)
+                right.set_child_at_index(container, 0);
         });
     }
 
@@ -118,14 +132,12 @@ export class Dots {
     // its exact slot (see target()); reveal() shows it when the prompt lands.
     add(chat) {
         this._chats.push(chat);
-        const dot = new St.Button({
+        const dot = new St.Widget({
             style_class: 'wisp-dot',
             y_align: Clutter.ActorAlign.CENTER,
             opacity: 0,
-            can_focus: false,
         });
         dot._wispRevealed = false;
-        dot.connect('clicked', () => this.onDotClicked?.(chat));
         this._dots.set(chat.id, dot);
         this._layout();
         this.update(chat);
@@ -164,6 +176,7 @@ export class Dots {
             this._cancelExpire(chat);
 
         this._pulse(chat);
+        this.widget.refresh();
     }
 
     remove(chat) {
@@ -222,7 +235,10 @@ export class Dots {
         });
         this._more.text = `+${hidden}`;
         this._more.visible = hidden > 0;
-        this.box.visible = this._chats.length > 0;
+        this.button.visible = this._chats.length > 0;
+        if (!this.button.visible)
+            this.button.menu.close();
+        this.widget?.refresh();
     }
 
     // Blink a dot that needs you. A timer drives it, not an ease() loop:
@@ -302,6 +318,7 @@ export class Dots {
         }
         this._dots.clear();
         Main.panel._rightBox.disconnect(this._childAddedId);
-        this.box.destroy();
+        this.widget.destroy();
+        this.button.destroy();
     }
 }

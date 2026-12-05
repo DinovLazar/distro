@@ -4,9 +4,9 @@
 // overview instead (D-2.02-1). The apps view stays on Super+A.
 // Type to find apps and files, or send a sentence to Will.
 //
-// A prompt flies into the top bar's right corner and becomes a taskbar dot
-// (dots.js, Phase 2.03). The widget (2.04) and allow/deny popups (2.05) come
-// later; until then a click on a dot shows that chat's answer.
+// A prompt flies to the right of the top bar and becomes a taskbar dot
+// (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
+// 2.04). Allow/deny popups (2.05) come later.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -27,6 +27,8 @@ const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
 const FLY_MS = 480;
+// Planned desktop id of the Tauri chat app (chat-view + extended-view).
+const HARNESS_APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 
 // ---------------------------------------------------------------------------
 // Super key: take over GNOME's overlay-key handler, give it back on disable.
@@ -467,8 +469,9 @@ class Spotlight {
 export default class WispSpotlightExtension extends Extension {
     enable() {
         this._engine = new Engine();
-        this._dots = new Dots();
-        this._dots.onDotClicked = chat => this._showChat(chat);
+        this._dots = new Dots(this.dir);
+        this._dots.onChatClicked = chat => this._showChat(chat);
+        this._dots.onShowAll = () => this._openHarness();
         this._spotlight = new Spotlight(this);
         this._lastTap = 0;
         this._superKey = new SuperKey(() => this._onSuper());
@@ -573,7 +576,17 @@ export default class WispSpotlightExtension extends Extension {
         }
     }
 
-    // Stand-in for the widget (2.04) and chat-view (Part 3): show the answer.
+    // "Show all chats" opens the harness app (extended-view, Part 4). It does
+    // not exist yet, so look for it by its planned id and explain otherwise.
+    _openHarness() {
+        const app = Shell.AppSystem.get_default().lookup_app(HARNESS_APP_ID);
+        if (app)
+            app.activate();
+        else
+            Main.notify('All chats', 'The full Wisp app (extended-view) is not built yet. It comes in Part 4.');
+    }
+
+    // Stand-in for chat-view (Part 3): show the answer.
     _showChat(chat) {
         switch (chat.state) {
         case ChatState.WORKING:
