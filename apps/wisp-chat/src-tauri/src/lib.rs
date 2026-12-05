@@ -4,12 +4,21 @@
 //! (`engine.rs`), records voice messages (`voice.rs`), looks at the files
 //! the user attaches and keeps the taskbar dots in step (`link.rs`,
 //! linked chats, Phase 3.02) and keeps the list of projects
-//! (`projects.rs`, Phase 4.02).
+//! (`projects.rs`, Phase 4.02). The harness pages Crons, Skills and
+//! Plugins (Phase 4.03) are `crons.rs`, `skills.rs` and `plugins.rs`; the
+//! last two run Hermes's own command line (`hermes.rs`).
 
+mod crons;
 mod engine;
+mod hermes;
 mod link;
+mod plugins;
 mod projects;
+mod skills;
 mod voice;
+
+#[cfg(test)]
+mod harness_tests;
 
 use serde::Serialize;
 
@@ -118,6 +127,21 @@ pub fn run() {
             projects::delete_project,
             projects::move_chat,
             projects::open_project_folder,
+            crons::list_jobs,
+            crons::create_job,
+            crons::job_action,
+            crons::delete_job,
+            crons::job_runs,
+            skills::list_skills,
+            skills::set_skill_enabled,
+            skills::search_skills,
+            skills::install_skill,
+            skills::remove_skill,
+            plugins::list_plugins,
+            plugins::set_plugin_enabled,
+            plugins::search_plugins,
+            plugins::install_plugin,
+            plugins::remove_plugin,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

@@ -2,6 +2,7 @@
 // Phase 2.02 prototype: start a run, follow its event stream, report back.
 // Phase 2.05: pass approval requests up and send the user's answer back.
 // Phase 3.02: follow runs the Wisp app started, so they get dots too.
+// Phase 4.03: list the chats of scheduled jobs, for their dots.
 //
 // The engine listens on 127.0.0.1 (default port 8642) and needs a bearer key.
 // For now both are read from ~/.hermes/.env (API_SERVER_KEY, API_SERVER_PORT).
@@ -169,6 +170,55 @@ export class Engine {
             return false; // nothing pending any more
         const text = new TextDecoder().decode(bytes?.get_data() ?? new Uint8Array());
         throw new EngineError('failed', `Will's engine answered ${status}. ${text.slice(0, 200)}`);
+    }
+
+    /**
+     * The newest chats of scheduled jobs (Phase 4.03): Hermes keeps each
+     * run of a cron job as a chat with source "cron".
+     *
+     * @returns {Promise<object[]>} session rows: id, title, ended_at,
+     *   end_reason, preview
+     */
+    async cronSessions() {
+        const {base, key} = this._config();
+        const msg = this._message('GET', `${base}/api/sessions?source=cron&limit=20`, key);
+        let bytes;
+        try {
+            bytes = await this._session.send_and_read_async(
+                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        } catch (e) {
+            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+        }
+        if (msg.get_status() !== Soup.Status.OK)
+            throw new EngineError('failed', `Will's engine answered ${msg.get_status()}.`);
+        const page = JSON.parse(new TextDecoder().decode(bytes.get_data()));
+        return Array.isArray(page?.data) ? page.data : [];
+    }
+
+    /**
+     * The last thing Will said in a chat, for a notification.
+     *
+     * @param {string} sessionId - the chat
+     * @returns {Promise<string>} the text, or '' if there is none
+     */
+    async lastAnswer(sessionId) {
+        const {base, key} = this._config();
+        const msg = this._message('GET',
+            `${base}/api/sessions/${encodeURIComponent(sessionId)}/messages?inline_images=false`, key);
+        const bytes = await this._session.send_and_read_async(
+            msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        if (msg.get_status() !== Soup.Status.OK)
+            return '';
+        const list = JSON.parse(new TextDecoder().decode(bytes.get_data()))?.data ?? [];
+        const last = list.findLast(m => m.role === 'assistant' && m.content);
+        if (!last)
+            return '';
+        if (typeof last.content === 'string')
+            return last.content;
+        return (Array.isArray(last.content) ? last.content : [])
+            .filter(p => p.type === 'text' || p.type === 'output_text')
+            .map(p => p.text ?? '')
+            .join('\n');
     }
 
     async _follow(base, key, runId, handlers) {

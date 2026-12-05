@@ -21,8 +21,10 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ApprovalPopups} from './approvals.js';
+import {CronWatch} from './crons.js';
 import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
 import {ChatLink} from './link.js';
@@ -492,11 +494,20 @@ export default class WispSpotlightExtension extends Extension {
         this._menuId = this._dots.button.menu.connect('open-state-changed',
             (_menu, open) => this._approvals?.hold(open));
         this._spotlight = new Spotlight(this);
+        // Runs of scheduled jobs get dots and a notification (D-4.03-2).
+        this._crons = new CronWatch(this._engine, {
+            onStarted: row => this._onCronStarted(row),
+            onFinished: (row, outcome) => this._onCronFinished(row, outcome).catch(logError),
+        });
         this._lastTap = 0;
         this._superKey = new SuperKey(() => this._onSuper());
     }
 
     disable() {
+        this._crons?.destroy();
+        this._crons = null;
+        this._notices?.destroy();
+        this._notices = null;
         this._superKey?.destroy();
         this._spotlight?.destroy();
         this._approvals?.destroy();
@@ -707,12 +718,86 @@ export default class WispSpotlightExtension extends Extension {
             Main.notify('All chats', 'The Wisp app is not installed.');
     }
 
+    // --- Scheduled jobs (Phase 4.03), called by crons.js -------------------
+
+    _cronChat(row) {
+        let chat = this._dots?.chats.find(c => c.sessionId === row.id);
+        if (!chat && this._dots) {
+            chat = this._dots.add(new Chat(row.title || 'Scheduled job', row.id));
+            chat.scheduled = true;
+            this._dots.reveal(chat);
+        }
+        return chat;
+    }
+
+    // Will started a run of a scheduled job: a white dot, like any chat.
+    _onCronStarted(row) {
+        const chat = this._cronChat(row);
+        if (chat)
+            this._setState(chat, ChatState.WORKING);
+    }
+
+    // A run finished: green dot and a notification that opens its chat
+    // (D-4.03-2). A run with nothing to tell (its check saw no change)
+    // just drops its dot.
+    async _onCronFinished(row, outcome) {
+        if (outcome === 'quiet') {
+            const chat = this._dots?.chats.find(c => c.sessionId === row.id);
+            if (chat)
+                this._dots.remove(chat);
+            return;
+        }
+        const chat = this._cronChat(row);
+        if (!chat)
+            return;
+        if (row.title)
+            chat.title = row.title.length > 48 ? `${row.title.slice(0, 47)}…` : row.title;
+        const viewing = this._link?.isViewing(chat.sessionId);
+        if (outcome === 'failed') {
+            chat.error = 'The scheduled job ended without an answer.';
+            this._setState(chat, ChatState.FAILED);
+        } else {
+            this._setState(chat, viewing ? ChatState.SEEN : ChatState.READY);
+        }
+        if (viewing)
+            return;
+        let answer = '';
+        try {
+            answer = (await this._engine.lastAnswer(row.id)).trim();
+        } catch {
+            // The notification still says the job is done.
+        }
+        chat.reply = answer;
+        this._notify(chat, outcome === 'failed'
+            ? `Scheduled job had a problem: ${row.title || 'job'}`
+            : `Scheduled job done: ${row.title || 'job'}`,
+        outcome === 'failed' ? chat.error : (answer.replace(/\s+/g, ' ').slice(0, 300) || 'Will finished. Open it to see what it did.'));
+    }
+
+    // A notification from Will that opens the chat when clicked.
+    _notify(chat, title, body) {
+        if (!this._notices) {
+            this._notices = new MessageTray.Source({
+                title: 'Will',
+                icon: new Gio.FileIcon({file: this.dir.get_child('will-icon.svg')}),
+            });
+            this._notices.connect('destroy', () => (this._notices = null));
+            Main.messageTray.add(this._notices);
+        }
+        const notice = new MessageTray.Notification({source: this._notices, title, body});
+        notice.connect('activated', () => this._showChat(chat));
+        this._notices.addNotification(notice);
+    }
+
     // A click on a chat in the widget opens it in the Wisp app (chat-view).
     _showChat(chat) {
         const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
-        // A chat that never reached the engine has nothing to show.
-        const started = typeof chat.runId === 'string';
-        if (started && this._link.openChat(chat.sessionId, busy ? chat.runId : null)) {
+        // A chat that never reached the engine has nothing to show. A
+        // scheduled run is always there, and is never followed live: its
+        // run lives in Hermes's scheduler, not the run API.
+        const started = typeof chat.runId === 'string' || chat.scheduled;
+        const follow = busy && !chat.scheduled ? chat.runId : null;
+        if (started && this._link.openChat(chat.sessionId, follow)) {
             if (chat.state === ChatState.READY)
                 this._setState(chat, ChatState.SEEN);
             return;

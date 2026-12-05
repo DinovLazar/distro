@@ -82,17 +82,41 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     notes (Hermes's per-run `instructions`, added to the system prompt).
   - The project list is Wisp's own: `~/.config/wisp/projects.json`
     (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves.
+- **Crons, Skills and Plugins** (Phase 4.03, D-4.03-1 to 6), pages in the
+  right panel:
+  - **Crons**: Will's scheduled jobs (Hermes's `/api/jobs`). **New job** opens
+    a form, what and when in plain words, with quick picks; "Or just ask Will
+    in a chat" starts a chat with "Make a scheduled job: " in the box. A job
+    opens in place: what it does, last run, Run now, Pause / Resume, Delete,
+    and its last runs (chats `cron_<job>_…`), which open in the middle. A
+    run's chat is read-only in Hermes, so its message box says so.
+  - **Skills**: every skill under `~/.hermes/skills/` in three groups (Made
+    by Will, Added, Built in) with on/off switches (`skills.disabled` in
+    Hermes's config); added ones can be removed. **Add skills** searches the
+    official skills and the community hubs; Hermes scans each one, "Add
+    anyway" only after a warning, never for a dangerous one. "Teach Will a new
+    skill" starts a chat for it.
+  - **Plugins**: Will's add-ons (Wisp's `wisp-autonomy` first, what you added,
+    Hermes's disk-cleanup and security-guidance) with switches; turning off
+    `wisp-autonomy` asks first. **Add plugins** searches Hermes's catalog, or
+    installs from a GitHub link after a "nobody reviewed this" warning.
+  - Skills and plugins go through Hermes's own command line
+    (`src-tauri/src/hermes.rs` finds `hermes`: `$WISP_HERMES_BIN`, `$PATH`,
+    `~/.local/bin`, `~/.hermes/hermes-agent/venv/bin`, `/usr/bin`).
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03) |
+| `src/harness.css` | Shared look of the harness pages (4.03) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |
 | `src-tauri/src/projects.rs` | Projects (4.02): the list in `~/.config/wisp/projects.json`, their folders, and what Will is told in a project's chats |
+| `src-tauri/src/crons.rs`, `skills.rs`, `plugins.rs`, `hermes.rs` | Crons, Skills and Plugins (4.03); `hermes.rs` runs Hermes's command line |
+| `src-tauri/src/harness_tests.rs`, `src-tauri/test-fixtures/` | Tests for 4.03 against stand-ins for Hermes's API server and command line (`cargo test`) |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
 | `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
 | `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
@@ -129,7 +153,12 @@ not on `PATH`.
 
 ## Open ends
 
-- The harness pages are held places: phases 4.03 to 4.06 fill them in.
+- Activity, Usage, Settings, Phone chat, Memory and Self-building are still
+  held places: phases 4.04 to 4.06 fill them in.
+- Phase 4.03 was tested against stand-ins that print what Hermes prints (read
+  from its source, 5 Dec 2026), not yet against a real Hermes.
+- Hermes has no event stream for cron runs: the Crons page refreshes every 20
+  seconds and the taskbar every 30.
 - Will is told a project's folder in words; Hermes's API server has no way to
   start a run in a folder, so Will's terminal starts where Hermes runs and
   Will moves to the folder itself.

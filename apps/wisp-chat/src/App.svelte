@@ -113,6 +113,9 @@
     turns.findLast((t): t is WillTurn => t.role === "will" && (t.status === "thinking" || t.status === "streaming")),
   );
   const ready = $derived(engine === "ready");
+  // A run of a scheduled job (Phase 4.03) is its own chat, and Hermes
+  // keeps it read-only.
+  const scheduled = $derived(!!chatId?.startsWith("cron_"));
 
   async function checkEngine() {
     engine = "checking";
@@ -607,7 +610,8 @@
     bind:choice
     {previews}
     busy={!!current}
-    disabled={!ready}
+    disabled={!ready || scheduled}
+    note={scheduled ? "A scheduled run can’t be continued. Start a new chat to follow up." : ""}
     onSend={send}
     onStop={stop}
     onAdd={addPaths}
@@ -618,7 +622,14 @@
     <!-- Extended-view, right: the harness parts, each opening as a page
          inside the panel (D-4.01-1, D-4.01-2). -->
     <aside class="panel right" transition:fly={{ x: 24, duration: 220, easing: cubicOut }}>
-      <HarnessPanel onClose={() => win.close()} />
+      <HarnessPanel
+        onClose={() => win.close()}
+        onAsk={(text) => {
+          newChat();
+          composer?.setText(text);
+        }}
+        onOpenChat={pick}
+      />
     </aside>
   {/if}
 

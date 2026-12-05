@@ -16,6 +16,7 @@
     previews,
     busy,
     disabled,
+    note = "",
     onSend,
     onStop,
     onAdd,
@@ -25,6 +26,8 @@
     previews: Record<string, string>;
     busy: boolean;
     disabled: boolean;
+    /** Why the box is off, as its placeholder (a Scheduled chat, say). */
+    note?: string;
     onSend: (text: string) => void;
     onStop: () => void;
     onAdd: (paths: string[]) => void;
@@ -42,6 +45,15 @@
 
   export function focus() {
     field?.focus();
+  }
+
+  /** Put text in the box, ready to finish and send ("Make a scheduled job: "). */
+  export async function setText(value: string) {
+    text = value;
+    await tick();
+    grow();
+    field?.focus();
+    field?.setSelectionRange(value.length, value.length);
   }
 
   function grow() {
@@ -151,7 +163,7 @@
         bind:this={field}
         bind:value={text}
         rows="1"
-        placeholder={disabled ? "Will isn’t ready yet" : "Message Will…"}
+        placeholder={note || (disabled ? "Will isn’t ready yet" : "Message Will…")}
         {disabled}
         oninput={grow}
         onkeydown={onKey}

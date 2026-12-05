@@ -62,17 +62,17 @@ pub enum EngineError {
 }
 
 impl EngineError {
-    fn failed(e: impl std::fmt::Display) -> Self {
+    pub(crate) fn failed(e: impl std::fmt::Display) -> Self {
         EngineError::Failed(e.to_string())
     }
 }
 
-struct Config {
-    base: String,
-    key: String,
+pub(crate) struct Config {
+    pub(crate) base: String,
+    pub(crate) key: String,
 }
 
-fn config() -> Result<Config, EngineError> {
+pub(crate) fn config() -> Result<Config, EngineError> {
     let env = read_env_file();
     let enabled = env
         .get("API_SERVER_ENABLED")
@@ -89,18 +89,18 @@ fn config() -> Result<Config, EngineError> {
     Ok(Config { base: format!("http://127.0.0.1:{port}"), key })
 }
 
-fn client() -> reqwest::Client {
+pub(crate) fn client() -> reqwest::Client {
     reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .build()
         .expect("http client")
 }
 
-fn offline(e: reqwest::Error) -> EngineError {
+pub(crate) fn offline(e: reqwest::Error) -> EngineError {
     EngineError::Offline(format!("Will's engine is not running ({e})."))
 }
 
-async fn get_json(cfg: &Config, path: &str) -> Result<Value, EngineError> {
+pub(crate) async fn get_json(cfg: &Config, path: &str) -> Result<Value, EngineError> {
     let res = client()
         .get(format!("{}{}", cfg.base, path))
         .bearer_auth(&cfg.key)
@@ -514,7 +514,7 @@ pub struct ChatPage {
 }
 
 /// One row of Hermes's chat list (or one chat), as the window shows it.
-fn summary(s: &Value) -> Option<ChatSummary> {
+pub(crate) fn summary(s: &Value) -> Option<ChatSummary> {
     if s.get("is_internal_child").and_then(Value::as_bool) == Some(true) {
         return None;
     }
