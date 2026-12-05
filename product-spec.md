@@ -35,9 +35,9 @@ The user expects to add and change a lot during testing.
 
 ### The small widget
 - **Hovering over** or **clicking** the dots opens a **small widget on top of them**.
-- It lists the **5 newest chats**, with **chat names**, what each is doing and **how long each has been working**. A **"Show all chats"** button under them opens the harness app (extended-view) (the user, 2026-12-05; D-2.04-1).
+- It lists the **5 newest chats**, with **chat names**, what each is doing and **how long each has been working**. A **"Show all chats"** button under them opens the harness app (extended-view), whose left panel lists every chat (the user, 2026-12-05; D-2.04-1, D-3.03-1).
 - **Clicking a chat** opens it in **chat-view** (Part 2), live if Will is still working on it (Phase 3.02).
-- Until extended-view exists, **"Show all chats"** opens an **All chats** list in the Wisp app: every saved chat, however it was started, newest first, with a search (the user, 2026-12-05; D-3.02-1).
+- The **All chats** list holds every saved chat, however it was started, newest first, with a search (the user, 2026-12-05; D-3.02-1). Since Phase 3.03 it is extended-view's left panel (D-3.03-1).
 - Chats started in the Wisp app get **dots too**. A chat on screen in the app turns gray as soon as Will finishes, and its yes/no question asks in the chat instead of over the dots (the user, 2026-12-05; D-3.02-2).
 
 ### Allow/deny popups
@@ -57,7 +57,7 @@ How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - A **single, clean chat**. **No options outside the chat**, only inside it.
 - Inside the chat you can still **add a folder, add a file, add an image, send a voice message**, and so on.
 - **No side panels** on the left or right.
-- A **small button in the top-left corner** switches to **extended-view** ("harness mode"); the **two side panels pop up**.
+- A **small button in the top-left corner** switches to **extended-view** ("harness mode"); the **two side panels pop up**. The window **grows out on both sides** so the chat stays where it is, and shrinks back when you switch back (the user, 2026-12-05; D-3.03-2). **Ctrl+B** does the same.
 - How 3.01 works (D-3.01-1 to 4, 2026-12-05): files and folders are added with "+" or by dropping them; pictures are sent so Will can see them; a **voice message** is turned into text **on the PC** (never an online service) and lands in the message box to check before sending. When Will needs a yes during the chat, the question shows **inside the chat** with the same buttons as the popups over the dots. A **model and effort picker** in the message box chooses which AI model Will uses and how hard it thinks (D-3.01-5).
 
 ## Part 3 — Extended-view (harness mode)
@@ -65,6 +65,7 @@ How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - **Everything you need from a harness, and more**: **crons, projects, plugins, old chats, settings**, and more **(open: full list)**.
 - Similar to **Nous Research's Hermes Agent**. (Open: which of its features matter most.)
 - **All chats are linked**: however a chat is started, it can be found in extended-view.
+- Until Part 4 builds its parts (Phase 3.03, the user, 2026-12-05; D-3.03-1): the **left panel** lists every chat (search, New chat), the **right panel** shows Projects, Crons, Plugins, Settings, Memory and Self-building as greyed "Part 4" rows.
 - Settings include API keys or a subscription, and MCPs (from the original concept). Allowed: API keys for Claude, OpenAI, Gemini and OpenRouter; Sign in with ChatGPT; local models; Claude Pro/Max through the official Claude Code program (D-2.01-1).
 - Memory and self-building exist but are **off by default** (D-0.00-6).
 

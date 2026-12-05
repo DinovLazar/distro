@@ -349,3 +349,22 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, technical; within D-3.02-1 and D-3.02-2)
 - **Decision:** The spotlight extension puts a small D-Bus object on the session bus (`io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats`, under GNOME Shell's own name), in `link.js`; the app calls it from `src-tauri/src/link.rs` (zbus, already in the build). The app reports runs it starts (`Started`) and what each window shows (`Viewing`); it asks for a chat's running run (`ActiveRun`), to focus a window that already shows a chat (`FocusChat`) and for dot states (`States`). Clicking a chat in the widget brings its window forward or runs `wisp-chat --chat <id> [--run <id>]`; "Show all chats" runs `wisp-chat --all`. A chat opened while Will is still on it loads the saved messages and then follows the run live (Hermes replays a run's events from the start). Chats from Super now get a `wisp-<time>-<rand>` chat id like the app's. Each Wisp window is its own process; the top-left button in the chat opens the list until extended-view exists.
 - **Consequences:** Without GNOME or the extension the app still works; the D-Bus calls quietly do nothing. An approval answered from the popup shows in the app as "answered elsewhere", because Hermes's event does not say what the answer was.
+
+### D-3.03-1 · 2026-12-05 · What extended-view shows until Part 4
+- **Status:** Accepted (user picked "Chats left, harness parts right")
+- **Context:** Phase 3.03 (switch button). The top-left button in the chat switches to extended-view, whose two side panels pop up (product-spec, Part 2). Extended-view's real parts are built in Part 4, so the panels needed something to show now.
+- **Decision:** Left panel: **Chats**, the All chats list (search, grouped by day, live dots, the open chat highlighted) with a New chat button. Right panel: **Harness**, the parts Part 4 builds (Projects, Crons, Plugins, Settings, Memory, Self-building) as greyed rows marked "Part 4". The separate All chats screen from Phase 3.02 is gone: the list lives in the left panel, and "Show all chats" in the taskbar widget (and `wisp-chat --all`) opens the app in extended-view (as D-2.04-1 first intended).
+- **Alternatives considered:** Only the chats panel, the right one hidden until 4.01; both panels as empty frames, the chat list staying a screen of its own.
+- **Consequences:** Part 4 replaces each grey row with the real thing; 4.02 (old chats and projects) builds on the left panel.
+
+### D-3.03-2 · 2026-12-05 · The window grows out on both sides for extended-view
+- **Status:** Accepted (user picked "Grows out on both sides")
+- **Context:** Phase 3.03. Extended-view needs room for its two panels.
+- **Decision:** Switching to extended-view widens the window by one panel (280 px) on each side, so the chat keeps its place and size on screen and the panels slide out around it; switching back gives the room back (exactly the old size and place if the window was not moved meanwhile). If the screen has no room, the window fills it, and switching back returns it to its old size. A maximised window just shows the panels inside.
+- **Alternatives considered:** Fill the screen in extended-view; keep the window size and narrow the chat.
+- **Consequences:** Wayland apps cannot move their own windows, so the shell extension does the move (D-3.03-3).
+
+### D-3.03-3 · 2026-12-05 · How the switch button is built
+- **Status:** Accepted (Claude, technical; within D-3.03-1 and D-3.03-2)
+- **Decision:** The switch is the existing soft 32 px button top-left in the chat's header (design-language section 7); it stays on the chat's header, so it doesn't move on screen when the panels open, and it turns dark while extended-view is on. **Ctrl+B** does the same. The app starts in chat-view (the clean chat), except from "Show all chats". The window move is a new `Extend(pid, on, side)` method on the extension's D-Bus object (`link.js`, D-3.02-3) that grows or shrinks the window's frame with mutter; without the extension (or before the window is on screen) the app resizes itself through Tauri, which on Wayland can only grow to the right. Mutter's maximise calls are written for GNOME 49+ and older shells alike.
+- **Consequences:** The window frame moves in one step (GNOME doesn't animate a client resize); the panels slide in after it and fade out before it shrinks, so the chat never jumps.

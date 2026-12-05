@@ -9,7 +9,7 @@ export type DotState = "working" | "needs-you" | "ready" | "seen" | "failed";
 export const shellStarted = (session: string, run: string, title: string) =>
   invoke<void>("shell_started", { session, run, title }).catch(() => {});
 
-/** Which chat this window shows ("list", "" for a new chat, or a chat id). */
+/** Which chat this window shows ("" for a new chat, or a chat id). */
 export const shellViewing = (view: string, focused: boolean) =>
   invoke<void>("shell_viewing", { view, focused }).catch(() => {});
 
@@ -20,6 +20,11 @@ export const shellActiveRun = (session: string) =>
 /** Bring another window that shows this chat forward; false if none does. */
 export const shellFocusChat = (session: string) =>
   invoke<boolean>("shell_focus_chat", { session }).catch(() => false);
+
+/** Grow this window by `side` px on both sides, or give the room back
+ *  (Phase 3.03). False when the shell can't, so the app does it itself. */
+export const shellExtend = (on: boolean, side: number) =>
+  invoke<boolean>("shell_extend", { on, side }).catch(() => false);
 
 /** The dot state of every chat that has a dot. */
 export async function shellStates(): Promise<Map<string, DotState>> {

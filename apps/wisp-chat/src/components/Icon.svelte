@@ -37,6 +37,16 @@
     <path d="M13.5 8.5v4a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12.5V4A1.5 1.5 0 0 1 4 2.5h4" /><path d="M11.5 2a1.4 1.4 0 0 1 2 2L8 9.5l-2.5.5.5-2.5z" />
   {:else if name === "back"}
     <path d="M10 3 5 8l5 5" />
+  {:else if name === "clock"}
+    <circle cx="8" cy="8" r="6.2" /><path d="M8 4.5V8l2.5 1.6" />
+  {:else if name === "plugin"}
+    <path d="M6 2.5v2.5M10 2.5v2.5" /><path d="M3.5 5h9v2.5a4.5 4.5 0 0 1-9 0z" /><path d="M8 12v2" />
+  {:else if name === "settings"}
+    <path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" /><circle cx="10" cy="4.5" r="1.6" /><circle cx="6" cy="11.5" r="1.6" />
+  {:else if name === "memory"}
+    <path d="M8 2.5c-3 0-5 2.2-5 4.8 0 1.7.9 3 2.2 3.8v2.4h5.6v-2.4C12.1 10.3 13 9 13 7.3c0-2.6-2-4.8-5-4.8z" /><path d="M6.2 7.5 8 6l1.8 1.5" />
+  {:else if name === "build"}
+    <path d="M9.8 2.6a3.2 3.2 0 0 0-3.9 4.1L2.4 10.2a1.3 1.3 0 0 0 1.9 1.9l3.5-3.5a3.2 3.2 0 0 0 4.1-3.9L10 6.6 8.9 6.5 8.8 5.4z" /><path d="M10.5 11.5h3M12 10v3" />
   {:else if name === "maximize"}
     <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
   {/if}

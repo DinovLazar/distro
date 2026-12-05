@@ -37,7 +37,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 |---|---|---|
 | 3.01 | Clean chat | Built 2026-12-05 (D-3.01-1 to 5), waiting for the VM test: one chat, no side panels; add folder, file, image, voice message; model and effort picker (`apps/wisp-chat/`) |
 | 3.02 | Linked chats | Built 2026-12-05 (D-3.02-1 to 3), waiting for the VM test: every chat, however started, opens in the Wisp app (live if Will is still on it); All chats list; chats from the app get taskbar dots |
-| 3.03 | Switch button | Top-left button to extended-view |
+| 3.03 | Switch button | Built 2026-12-05 (D-3.03-1 to 3), waiting for the VM test: the top-left button (or Ctrl+B) turns chat-view into extended-view, the window grows out on both sides, chats panel on the left, the harness parts (greyed until Part 4) on the right |
 
 ## Part 4 — Extended-view (harness mode)
 

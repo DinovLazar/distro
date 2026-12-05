@@ -21,14 +21,14 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 
 ## Chat widget (Phase 2.04)
 
-**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). Clicking a chat opens it in the Wisp app, live if Will is still on it; a green dot then turns gray. **Show all chats** opens the All chats list in the Wisp app until the harness app (extended-view, Part 4) exists (D-2.04-1, D-3.02-1). Without the Wisp app installed, a click shows the answer as a notification.
+**Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). Clicking a chat opens it in the Wisp app, live if Will is still on it; a green dot then turns gray. **Show all chats** opens the Wisp app in extended-view, whose left panel lists every chat (D-2.04-1, D-3.03-1). Without the Wisp app installed, a click shows the answer as a notification.
 
 ## Linked chats (Phase 3.02)
 
 - Chats from Super carry a chat id (`wisp-<time>-<rand>`), so the Wisp app can open them.
 - Chats started in the Wisp app get dots too (D-3.02-2); a follow-up in a chat that still has a dot reuses it.
 - A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
-- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3).
+- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3).
 
 ## Allow/deny popups (Phase 2.05)
 

@@ -49,7 +49,8 @@ struct Launch {
     chat: Option<String>,
     /// `--run <id>`: Will is still on this run in it; follow it live.
     run: Option<String>,
-    /// `--all`: open the chat list (D-3.02-1).
+    /// `--all`: open in extended-view, whose left panel lists every chat
+    /// (D-3.03-1; "Show all chats" in the taskbar widget).
     list: bool,
 }
 
@@ -109,6 +110,7 @@ pub fn run() {
             link::shell_active_run,
             link::shell_focus_chat,
             link::shell_states,
+            link::shell_extend,
             voice::voice_start,
             voice::voice_stop,
             voice::voice_cancel,
