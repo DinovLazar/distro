@@ -1,0 +1,50 @@
+# wisp-autonomy (Hermes Agent plugin)
+
+Phase 2.05. Decides which of Will's steps need your yes, from the level you pick (D-2.01-4, D-2.05-3). The yes is asked in Wisp's allow/deny popup under the taskbar dots (`approvals.js` in the Wisp spotlight extension).
+
+| Level | What Will does without asking | What asks |
+|---|---|---|
+| **Careful** | Reads, searches, opens apps and files | Every change |
+| **Balanced** (default) | The above, plus running programs and changing files inside the free folders (the agent and projects folders) | Installing or removing apps, changing settings, changing files elsewhere in your home folder, sending email or messages, posting online |
+| **Free** | Everything else | Only the always-ask list |
+
+**Always asks, on every level:** deleting files, admin or system changes (`sudo`, `rpm-ostree`, system files), money and passwords (keyrings, `~/.ssh`, password managers), and changes to Will's own rules (`~/.hermes`, `~/.config/wisp`). These only get Deny and Allow once: "Always allow" is never offered.
+
+How it works: Hermes calls the plugin's `pre_tool_call` hook before every tool call. When a step needs a yes, the plugin returns `{"action": "approve", "message": ..., "rule_key": ...}` and Hermes's own approval gate asks the user. The message is three lines: a plain title, the command or path, and a tag (`[wisp-ask]` or `[wisp-always:delete]`) that tells the popup which buttons to show. The rule key (`wisp-ask:install:flatpak-install`) is what "Always allow" remembers, so it stays narrow. A shell command that Hermes's own check already flags is left to Hermes, so you get one popup, not two.
+
+This is a best-effort reading of commands and paths, not a sandbox. Hermes's hard blocklist stays on underneath.
+
+## Settings
+
+`~/.config/wisp/autonomy.json` (until the settings app exists, Part 4):
+
+```json
+{"level": "balanced", "free_folders": []}
+```
+
+`free_folders` will hold the agent folder and the projects folder once they are placed (Q20, Q23). An unknown level counts as Careful; a missing file counts as Balanced.
+
+## Turning it on (until Hermes ships in the image)
+
+```bash
+mkdir -p ~/.hermes/plugins
+ln -s /usr/share/wisp/hermes-plugins/wisp-autonomy ~/.hermes/plugins/wisp-autonomy
+```
+
+Then in `~/.hermes/config.yaml`:
+
+```yaml
+approvals:
+  mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
+  timeout: 3600     # no answer in an hour counts as a no
+plugins:
+  enabled: [wisp-autonomy]
+```
+
+Restart `hermes gateway`. Check it loads with `hermes plugins doctor ~/.hermes/plugins/wisp-autonomy`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests     # from the repo root
+```

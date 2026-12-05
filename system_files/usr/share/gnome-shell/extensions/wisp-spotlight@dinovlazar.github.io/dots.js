@@ -6,8 +6,8 @@
 // The newest chat is always on the right, nearest the corner.
 //
 // What each colour means is D-2.03-1 (STATE_COLOURS below). Hovering or
-// clicking the dots opens the chat widget (widget.js, Phase 2.04). The
-// allow/deny popups are Phase 2.05.
+// clicking the dots opens the chat widget (widget.js, Phase 2.04). When Will
+// needs a yes, the allow/deny popup (approvals.js, Phase 2.05) hangs under them.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';

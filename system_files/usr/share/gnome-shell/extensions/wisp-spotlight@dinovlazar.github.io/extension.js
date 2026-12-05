@@ -6,7 +6,8 @@
 //
 // A prompt flies to the right of the top bar and becomes a taskbar dot
 // (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
-// 2.04). Allow/deny popups (2.05) come later.
+// 2.04). When Will needs a yes, the allow/deny popup (approvals.js, Phase
+// 2.05) drops down under the dots.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -19,6 +20,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {ApprovalPopups} from './approvals.js';
 import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
 import {Searcher} from './search.js';
@@ -472,6 +474,13 @@ export default class WispSpotlightExtension extends Extension {
         this._dots = new Dots(this.dir);
         this._dots.onChatClicked = chat => this._showChat(chat);
         this._dots.onShowAll = () => this._openHarness();
+        this._approvals = new ApprovalPopups(this._dots.button,
+            this.dir.get_child('will-icon.svg'),
+            (request, choice) => this._answerApproval(request, choice));
+        this._approvals.onExpired = chat => this._afterApproval(chat);
+        // The widget opens in the same spot: the popup steps aside meanwhile.
+        this._menuId = this._dots.button.menu.connect('open-state-changed',
+            (_menu, open) => this._approvals?.hold(open));
         this._spotlight = new Spotlight(this);
         this._lastTap = 0;
         this._superKey = new SuperKey(() => this._onSuper());
@@ -480,9 +489,13 @@ export default class WispSpotlightExtension extends Extension {
     disable() {
         this._superKey?.destroy();
         this._spotlight?.destroy();
+        this._approvals?.destroy();
+        if (this._menuId)
+            this._dots?.button.menu.disconnect(this._menuId);
         this._dots?.destroy();
         this._engine?.destroy();
-        this._superKey = this._spotlight = this._dots = this._engine = null;
+        this._superKey = this._spotlight = this._approvals = this._dots = this._engine = null;
+        this._menuId = 0;
     }
 
     _onSuper() {
@@ -557,16 +570,24 @@ export default class WispSpotlightExtension extends Extension {
                 onDelta: text => {
                     chat.reply += text;
                 },
-                onApproval: () => this._setState(chat, ChatState.NEEDS_YOU),
-                onTool: () => {
-                    if (chat.state === ChatState.NEEDS_YOU)
-                        this._setState(chat, ChatState.WORKING);
+                onApproval: event => {
+                    this._approvals?.add(chat, event);
+                    this._setState(chat, ChatState.NEEDS_YOU);
                 },
+                onApprovalResolved: requestId => {
+                    this._approvals?.resolve(chat, requestId);
+                    this._afterApproval(chat);
+                },
+                onTool: () => this._afterApproval(chat),
                 onDone: output => {
+                    this._approvals?.removeChat(chat);
                     chat.reply = (output || chat.reply).trim();
                     this._setState(chat, ChatState.READY);
                 },
-                onError: e => fail('Will hit a problem', e.message),
+                onError: e => {
+                    this._approvals?.removeChat(chat);
+                    fail('Will hit a problem', e.message);
+                },
             });
         } catch (e) {
             if (e.kind === 'not-set-up')
@@ -574,6 +595,25 @@ export default class WispSpotlightExtension extends Extension {
             else
                 fail('Will could not start', e.message);
         }
+    }
+
+    // The user pressed Deny, Allow or Always allow on the popup.
+    async _answerApproval(request, choice) {
+        const chat = request.chat;
+        try {
+            await this._engine.answer(request, choice);
+        } catch (e) {
+            Main.notify('Will could not hear your answer', e.message);
+        }
+        // Drop it here too: the engine's echo may come later, or not at all.
+        this._approvals?.resolve(chat, request.requestId);
+        this._afterApproval(chat);
+    }
+
+    // Back to white once nothing is waiting for the user.
+    _afterApproval(chat) {
+        if (chat.state === ChatState.NEEDS_YOU && !this._approvals?.pending(chat))
+            this._setState(chat, ChatState.WORKING);
     }
 
     // "Show all chats" opens the harness app (extended-view, Part 4). It does
@@ -593,7 +633,10 @@ export default class WispSpotlightExtension extends Extension {
             Main.notify('Will is working', chat.title);
             break;
         case ChatState.NEEDS_YOU:
-            Main.notify('Will needs your yes', `${chat.title}\nAllow/deny popups come in a later step.`);
+            // Bring its question back up (the popup, Phase 2.05).
+            this._dots.button.menu.close();
+            if (!this._approvals.showFor(chat))
+                Main.notify('Will needs your yes', chat.title);
             break;
         case ChatState.FAILED:
             Main.notify('Will hit a problem', chat.error);
