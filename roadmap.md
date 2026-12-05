@@ -19,7 +19,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 1.01 | Desktop environment | GNOME, stock for now (KDE Plasma tried and dropped) | Done 2026-12-04 (D-1.01-2) |
 | 1.02 | How to build the image | Image-based, Fedora Silverblue 45, Universal Blue template | Done 2026-12-04 (D-0.00-10) |
 | 1.03 | Test VM | VirtualBox VM on the Ubuntu PC | In use 2026-12-04 |
-| 1.04 | First bootable image | The recipe in this repo, a GitHub Actions build of a plain Silverblue image and ISO, booting in the VM | Built 2026-12-04; waiting for the VM boot test |
+| 1.04 | First bootable image | The recipe in this repo, a GitHub Actions build of a plain Silverblue image and ISO, booting in the VM | Done 2026-12-04 (boots in VirtualBox) |
 
 ## Part 2 — The built-in AI (spotlight, dots, widget)
 
