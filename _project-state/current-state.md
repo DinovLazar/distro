@@ -1,8 +1,8 @@
-NEXT: Boot-test the spotlight (Phase 2.02) in the VM once this PR's image is built: tap Super, double-tap Super, open an app and a file, send a prompt (needs Hermes set up per the extension README). Then file Part-2-Phase-02-Completion.md and move to Phase 2.03 (taskbar dots, Q15 first). Phase 1.04's completion report is owed if the VM boot thread has not filed it.
+NEXT: Boot-test the spotlight (Phase 2.02) in the VM once this PR's image is built: tap Super, double-tap Super, open an app and a file, send a prompt (needs Hermes set up per the extension README). Check the Ubuntu-style top bar and tray icons in the same boot. Then file Part-2-Phase-02-Completion.md and move to Phase 2.03 (taskbar dots, Q15 first). Phase 1.04's completion report is owed if the VM boot thread has not filed it.
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-05 (Phase 2.02: spotlight built, waiting for the VM test)
+Last updated: 2026-12-05 (Phase 2.02 spotlight and the Ubuntu-style top bar built, waiting for the VM test)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -19,7 +19,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Repo and docs | Done. README, CLAUDE.md, product spec, project-state files, roadmap, facts, brand placeholder |
 | Build system (making an ISO or image) | Working: image on every push and daily; ISO and qcow2 by hand (run 47358449784, 4 Dec 2026). Not booted yet |
 | Test VM on the Ubuntu PC | Not started |
-| Desktop environment | GNOME, stock (KDE Plasma tried and dropped 2026-12-04) |
+| Desktop environment | GNOME, stock except an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2, waiting for the VM test). Left dock later (Q30). KDE Plasma tried and dropped 2026-12-04 |
 | 1. Built-in AI: spotlight, taskbar dots, widget | Spotlight v0.1 built (D-2.02-1, D-2.02-2), waiting for the VM test; a single stand-in dot and a notification show Will's answer until the dots (2.03), widget (2.04) and chat-view exist. Dots and widget not started |
 | 2. Chat-view | Not started |
 | 3. Extended-view (harness mode) | Not started |

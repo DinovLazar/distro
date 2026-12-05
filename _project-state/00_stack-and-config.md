@@ -83,4 +83,6 @@ The only home for the stack: base system, build tooling, components and their ex
 |---|---|---|
 | Spotlight | GNOME Shell extension `wisp-spotlight@dinovlazar.github.io` v0.1 (GJS, ES modules), `shell-version` 51, in `/usr/share/gnome-shell/extensions/`, turned on for every user by `zz0-wisp.gschema.override` | D-2.02-1, D-2.02-2 |
 | Engine link | Hermes Agent's local API server (`127.0.0.1:8642`, bearer key, `POST /v1/runs` + SSE `/v1/runs/{id}/events`), read from `~/.hermes/.env`. Prototype tested 2026-12-04 against Hermes main `4173608` (2026.9.24, Python 3.14). Hermes is not in the image yet | D-2.01-2 |
+| Top bar | GNOME Shell extension `wisp-topbar@dinovlazar.github.io` v0.1 (stylesheet only), `shell-version` 51, on for every user | D-7.04-1 |
+| Tray icons | Fedora package `gnome-shell-extension-appindicator` 66 (`appindicatorsupport@rgcjonas.gmail.com`), on for every user | D-7.04-2 |
 | File search | GNOME Files' search provider (localsearch), the overview's own source | D-2.02-2 |

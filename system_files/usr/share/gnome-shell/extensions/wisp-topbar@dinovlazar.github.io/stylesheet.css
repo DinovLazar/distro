@@ -1,0 +1,59 @@
+/* Wisp Top Bar: GNOME's top bar styled after Ubuntu's (Yaru) top bar.
+ * Ubuntu's bar is GNOME's bar with a tighter height and padding, its own font
+ * and a solid black background. Wisp keeps that shape and swaps in its own
+ * font (Inter) and accent (blue #4F6BFF, design/design-language.md). */
+
+#panel {
+  background-color: #000000;
+  height: 32px;             /* fixed, so the bar does not grow with larger fonts */
+  font-family: "Inter", "Adwaita Sans", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  font-feature-settings: "tnum"; /* clock digits do not jump */
+}
+
+/* Round pill buttons with Ubuntu's tighter spacing */
+#panel .panel-button {
+  -natural-hpadding: 10px;
+  -minimum-hpadding: 6px;
+  border-radius: 99px;
+  border-width: 3px;
+  color: #FFFFFF;
+}
+
+#panel .panel-button:hover {
+  box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.14);
+}
+
+#panel .panel-button:active,
+#panel .panel-button:checked,
+#panel .panel-button:focus {
+  box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.22);
+}
+
+/* Keyboard focus ring in Wisp blue */
+#panel .panel-button:focus {
+  outline: 2px solid #4F6BFF;
+}
+
+/* Activities: the workspace pill on the left */
+#panel #panelActivities.panel-button {
+  -natural-hpadding: 10px;
+}
+
+#panel .workspace-dot {
+  background-color: #FFFFFF;
+  border-radius: 99px;
+}
+
+/* Status icons on the right */
+#panel .system-status-icon,
+#panel .panel-button .system-status-icon {
+  icon-size: 16px;
+  padding: 0 1px;
+}
+
+/* Clock with the date, like Ubuntu */
+#panel .clock-display {
+  font-weight: 600;
+}
