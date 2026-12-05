@@ -1,0 +1,298 @@
+// Taskbar dots (Phase 2.03).
+//
+// One dot per active chat, at the right end of the top bar, in two rows.
+// Dots fill column by column: the first chat is top-left, the second sits
+// under it, the third starts the next column. The newest chat is always on
+// the right, next to the corner, so the prompt's fly animation lands there.
+//
+// What each colour means is D-2.03-1 (STATE_COLOURS below). The widget that opens
+// over the dots is Phase 2.04 and the allow/deny popups are Phase 2.05; until
+// then a click on a dot shows that chat's answer as a notification.
+
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import St from 'gi://St';
+
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+// A chat's state, as the engine reports it.
+//   working   - Will is on it
+//   needs-you - Will waits for an allow/deny (approval.request)
+//   ready     - finished, answer not looked at yet
+//   seen      - finished and looked at
+//   failed    - the run failed or the engine is not set up
+export const ChatState = Object.freeze({
+    WORKING: 'working',
+    NEEDS_YOU: 'needs-you',
+    READY: 'ready',
+    SEEN: 'seen',
+    FAILED: 'failed',
+});
+
+// Q15, answered by the user (D-2.03-1): white while Will works, yellow and
+// blinking when Will needs you, green when an answer is ready, gray once
+// seen. Colours are design/tokens dot-white, dot-yellow, dot-green, dot-gray.
+const STATE_COLOURS = {
+    [ChatState.WORKING]: {colour: 'white', pulse: false},
+    [ChatState.NEEDS_YOU]: {colour: 'yellow', pulse: true},
+    [ChatState.READY]: {colour: 'green', pulse: false},
+    [ChatState.SEEN]: {colour: 'gray', pulse: false},
+    [ChatState.FAILED]: {colour: 'gray', pulse: false},
+};
+
+const COLUMNS = 6; // 2 rows x 6 = 12 dots; more shows a "+N" count
+const SEEN_KEEP_MS = 10 * 60 * 1000; // a seen chat's dot stays this long
+const BLINK_MS = 600;
+
+let nextChatId = 1;
+
+// One chat as the dots (and later the widget) know it.
+export class Chat {
+    constructor(prompt) {
+        this.id = nextChatId++;
+        this.prompt = prompt;
+        this.title = prompt.length > 48 ? `${prompt.slice(0, 47)}…` : prompt;
+        this.startedAt = GLib.get_monotonic_time();
+        this.finishedAt = 0;
+        this.state = ChatState.WORKING;
+        this.reply = '';
+        this.error = '';
+        this.runId = null;
+    }
+
+    // How long Will has been working, or worked, in microseconds.
+    get elapsed() {
+        return (this.finishedAt || GLib.get_monotonic_time()) - this.startedAt;
+    }
+}
+
+export class Dots {
+    constructor() {
+        this._chats = [];
+        this._dots = new Map(); // chat id -> St.Widget
+        this._expireIds = new Map(); // chat id -> timeout id
+        this._blinkIds = new Map(); // chat id -> timeout id
+
+        this.box = new St.BoxLayout({
+            style_class: 'wisp-dots',
+            y_align: Clutter.ActorAlign.CENTER,
+            reactive: true,
+            track_hover: true,
+        });
+        this._grid = new St.Widget({
+            style_class: 'wisp-dots-grid',
+            layout_manager: new Clutter.GridLayout({
+                orientation: Clutter.Orientation.VERTICAL,
+                row_spacing: 4,
+                column_spacing: 4,
+            }),
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        this._more = new St.Label({
+            style_class: 'wisp-dots-more',
+            y_align: Clutter.ActorAlign.CENTER,
+            visible: false,
+        });
+        // Older chats hide behind "+N" on the left; the newest stay by the corner.
+        this.box.add_child(this._more);
+        this.box.add_child(this._grid);
+        this.box.hide();
+
+        // Rightmost item of the top bar: the corner the prompt flies to.
+        Main.panel._rightBox.add_child(this.box);
+    }
+
+    get chats() {
+        return [...this._chats];
+    }
+
+    // Add a chat. Its dot starts invisible so the fly animation can aim at
+    // its exact slot (see target()); reveal() shows it when the prompt lands.
+    add(chat) {
+        this._chats.push(chat);
+        const dot = new St.Button({
+            style_class: 'wisp-dot',
+            y_align: Clutter.ActorAlign.CENTER,
+            opacity: 0,
+            can_focus: false,
+        });
+        dot._wispRevealed = false;
+        dot.connect('clicked', () => this.onDotClicked?.(chat));
+        this._dots.set(chat.id, dot);
+        this._layout();
+        this.update(chat);
+        return chat;
+    }
+
+    reveal(chat) {
+        const dot = this._dots.get(chat.id);
+        if (!dot)
+            return;
+        dot._wispRevealed = true;
+        dot.set_pivot_point(0.5, 0.5);
+        dot.scale_x = dot.scale_y = 1.8;
+        dot.ease({
+            opacity: 255, scale_x: 1, scale_y: 1,
+            duration: 220,
+            mode: Clutter.AnimationMode.EASE_OUT_BACK,
+            onComplete: () => this._pulse(chat),
+        });
+    }
+
+    // Call after changing chat.state (or anything else shown).
+    update(chat) {
+        const dot = this._dots.get(chat.id);
+        if (!dot)
+            return;
+        const look = STATE_COLOURS[chat.state];
+        for (const c of ['white', 'yellow', 'green', 'gray'])
+            dot.remove_style_class_name(`wisp-dot-${c}`);
+        dot.add_style_class_name(`wisp-dot-${look.colour}`);
+        dot.accessible_name = `${chat.title}: ${chat.state}`;
+
+        if (chat.state === ChatState.SEEN || chat.state === ChatState.FAILED)
+            this._expireLater(chat);
+        else
+            this._cancelExpire(chat);
+
+        this._pulse(chat);
+    }
+
+    remove(chat) {
+        this._cancelExpire(chat);
+        this._stopBlink(chat);
+        const dot = this._dots.get(chat.id);
+        dot?.remove_all_transitions();
+        dot?.destroy();
+        this._dots.delete(chat.id);
+        this._chats = this._chats.filter(c => c !== chat);
+        this._layout();
+    }
+
+    // Where the chat's dot is, in stage coordinates (its centre). A new dot
+    // has no place on screen until the top bar lays it out, so this waits
+    // for its first allocation (at most a few frames).
+    target(chat) {
+        const dot = this._dots.get(chat.id);
+        if (!dot)
+            return Promise.resolve(null);
+        const centre = () => {
+            const [x, y] = dot.get_transformed_position();
+            const [w, h] = dot.get_transformed_size();
+            return [x + w / 2, y + h / 2];
+        };
+        if (dot.has_allocation())
+            return Promise.resolve(centre());
+        return new Promise(resolve => {
+            let timeoutId = 0;
+            const handlerId = dot.connect('notify::allocation', () => done());
+            const done = () => {
+                dot.disconnect(handlerId);
+                if (timeoutId)
+                    GLib.source_remove(timeoutId);
+                resolve(centre());
+            };
+            timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+                timeoutId = 0;
+                done();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    // Place the dots in the grid: two rows, filled column by column, newest
+    // on the right. Past 12 chats the oldest hide behind a "+N".
+    _layout() {
+        const layout = this._grid.layout_manager;
+        for (const child of this._grid.get_children())
+            this._grid.remove_child(child);
+
+        const shown = this._chats.slice(-COLUMNS * 2);
+        const hidden = this._chats.length - shown.length;
+        shown.forEach((chat, i) => {
+            layout.attach(this._dots.get(chat.id), Math.floor(i / 2), i % 2, 1, 1);
+        });
+        this._more.text = `+${hidden}`;
+        this._more.visible = hidden > 0;
+        this.box.visible = this._chats.length > 0;
+    }
+
+    // Blink a dot that needs you. A timer drives it, not an ease() loop:
+    // with animations off (slow graphics, many VMs) ease() finishes at once,
+    // and the dot must still blink. With animations on, each step fades.
+    _pulse(chat) {
+        const dot = this._dots.get(chat.id);
+        if (!dot?._wispRevealed)
+            return;
+        const wanted = STATE_COLOURS[chat.state].pulse;
+        if (!wanted) {
+            this._stopBlink(chat);
+            return;
+        }
+        if (this._blinkIds.has(chat.id))
+            return;
+        let dim = false;
+        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, BLINK_MS, () => {
+            dim = !dim;
+            const opacity = dim ? 60 : 255;
+            if (St.Settings.get().enable_animations) {
+                dot.ease({
+                    opacity,
+                    duration: BLINK_MS - 100,
+                    mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
+                });
+            } else {
+                dot.opacity = opacity;
+            }
+            return GLib.SOURCE_CONTINUE;
+        });
+        this._blinkIds.set(chat.id, id);
+    }
+
+    _stopBlink(chat) {
+        const id = this._blinkIds.get(chat.id);
+        if (id) {
+            GLib.source_remove(id);
+            this._blinkIds.delete(chat.id);
+        }
+        const dot = this._dots.get(chat.id);
+        if (dot?._wispRevealed) {
+            dot.remove_transition('opacity');
+            dot.opacity = 255;
+        }
+    }
+
+    _expireLater(chat) {
+        if (this._expireIds.has(chat.id))
+            return;
+        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEEN_KEEP_MS, () => {
+            this._expireIds.delete(chat.id);
+            this.remove(chat);
+            return GLib.SOURCE_REMOVE;
+        });
+        this._expireIds.set(chat.id, id);
+    }
+
+    _cancelExpire(chat) {
+        const id = this._expireIds.get(chat.id);
+        if (id) {
+            GLib.source_remove(id);
+            this._expireIds.delete(chat.id);
+        }
+    }
+
+    destroy() {
+        for (const id of this._expireIds.values())
+            GLib.source_remove(id);
+        this._expireIds.clear();
+        for (const id of this._blinkIds.values())
+            GLib.source_remove(id);
+        this._blinkIds.clear();
+        for (const dot of this._dots.values()) {
+            dot.remove_all_transitions();
+            dot.destroy(); // hidden dots (past 12) have no parent
+        }
+        this._dots.clear();
+        this.box.destroy();
+    }
+}

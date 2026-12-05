@@ -106,17 +106,38 @@
   box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
 }
 
-/* Stand-in for the taskbar dots (Phase 2.03 decides colours and layout). */
-.wisp-sparks {
-  spacing: 4px;
-  padding: 0 6px;
+/* Taskbar dots (Phase 2.03, D-2.03-1): two rows at the right end of the
+   top bar. Colours from design/tokens dot-white/yellow/green/gray. */
+.wisp-dots {
+  spacing: 6px;
+  padding: 0 8px 0 6px;
 }
 
-.wisp-spark {
-  width: 8px;
-  height: 8px;
+.wisp-dot {
+  width: 7px;
+  height: 7px;
+  min-width: 7px;
+  min-height: 7px;
   border-radius: 4px;
-  background-color: #4F6BFF;
+  padding: 0;
+  border: none;
+  background-color: #FFFFFF;
+}
+
+.wisp-dot-white { background-color: #FFFFFF; }
+.wisp-dot-yellow { background-color: #F5B83D; }
+.wisp-dot-green { background-color: #3CCB7F; }
+.wisp-dot-gray { background-color: #B9BAC0; }
+
+.wisp-dot:hover {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+.wisp-dots-more {
+  font-family: "Inter", "Cantarell", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #B9BAC0;
 }
 
 /* Gray autofill on top of the entry. Font and padding must match .wisp-entry. */

@@ -30,7 +30,8 @@ The user expects to add and change a lot during testing.
 ### The dots
 - One dot per **active chat**, however many there are.
 - The dots sit in **two rows**.
-- Dot colours: **yellow, green and gray** show the progress of the chats. (Open: what each colour means.)
+- Dot colours show the progress of the chats (D-2.03-1, the user, 2026-12-05): **white** = Will is working, **yellow, blinking** = Will needs you, **green** = an answer is ready, **gray** = seen.
+- The newest chat sits on the right, by the corner where the prompt lands; the two rows fill column by column. Past 12 chats the oldest hide behind a "+N". A seen dot leaves 10 minutes later.
 
 ### The small widget
 - **Hovering over** or **clicking** the dots opens a **small widget on top of them**.

@@ -1,20 +1,32 @@
 # Wisp spotlight (GNOME Shell extension)
 
-Phase 2.02. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
+Phases 2.02 and 2.03. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
-- Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies to the top-right corner, becomes a dot while Will works, and Will's answer arrives as a notification. This dot and notification stand in for the taskbar dots (2.03), the widget (2.04) and chat-view (Part 3).
+- Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies into the top bar's right corner and becomes a **taskbar dot** (Phase 2.03).
 - An app that is not installed gets an "Ask Will to install" row.
 - Escape or a click outside closes it.
 
-How app/file text is told apart from a prompt (Q17) is still open; the code follows the recommended option until the user picks.
+## Taskbar dots (Phase 2.03)
+
+One dot per active chat, at the right end of the top bar, in **two rows** filled column by column; the newest chat is on the right. Past 12 chats the oldest hide behind a "+N".
+
+| Colour | Means (D-2.03-1) |
+|---|---|
+| White | Will is working |
+| Yellow, blinking | Will needs you (an allow/deny) |
+| Green | An answer is ready |
+| Gray | Seen (or failed); the dot goes away 10 minutes later |
+
+Until the widget (2.04) and chat-view (Part 3) exist, **click a dot** to see that chat's answer as a notification; a green dot then turns gray. The allow/deny popups above the dots are Phase 2.05.
 
 ## Files
 
 | File | What it does |
 |---|---|
-| `extension.js` | Super key, the spotlight window, keyboard, fly animation, stand-in dot |
+| `extension.js` | Super key, the spotlight window, keyboard, fly animation, chat states |
+| `dots.js` | The taskbar dots: layout, colours, blinking |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

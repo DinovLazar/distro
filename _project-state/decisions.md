@@ -222,3 +222,10 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Yes, add tray icons. The image installs Fedora's `gnome-shell-extension-appindicator` (66 in Fedora 45, the same extension Ubuntu ships) and turns it on for every user.
 - **Alternatives considered:** No tray icons, keep the bar clean.
 - **Consequences:** First package added to the image. Tray icons sit to the left of the status icons.
+
+### D-2.03-1 · 2026-12-05 · Taskbar dot colours: white working, yellow blinking needs you, green ready, gray seen
+- **Status:** Accepted (user)
+- **Context:** Q15: what the taskbar dots' colours mean. Claude offered three options and recommended "yellow working, green done, gray seen, pulsing when Will needs a yes". The user tapped that option, then a minute later corrected it in words: "yellow needs you blinking white working".
+- **Decision:** **White** = Will is working. **Yellow, blinking** = Will needs you (an allow/deny). **Green** = an answer is ready and not looked at yet. **Gray** = seen (also used when a chat failed). Green and gray keep the meanings from the picked option. A new token `dot-white` (#FFFFFF) joins `dot-yellow`, `dot-green` and `dot-gray`.
+- **Alternatives considered:** Yellow working, green done, gray seen; green working, yellow needs you, gray done; gray working, yellow needs you, green done.
+- **Consequences:** Answers Q15. White reads well on the black Ubuntu-style top bar (D-7.04-1) and keeps colour for the two states that want attention. The dot blinks with a timer, not an animation loop, so it blinks even where GNOME turns animations off (many VMs). A seen dot leaves the bar 10 minutes later (Claude's choice, easy to change).

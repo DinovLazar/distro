@@ -12,7 +12,6 @@ Options listed here are starting points to research when the question comes up, 
 | Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user |
-| Q15 | What do the yellow, green and gray taskbar dots each mean? | Phase 2.03 | |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |
@@ -27,6 +26,7 @@ Options listed here are starting points to research when the question comes up, 
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
+| Q15 | What do the taskbar dot colours mean? | White working, yellow blinking needs you, green answer ready, gray seen | D-2.03-1 |
 | Q29 | What happens to GNOME's overview when Super opens the spotlight? | One tap: spotlight; double tap: overview; Super+A: apps view | D-2.02-1 |
 | Q17 | How does the spotlight tell an app or file from a prompt? | Apple-style: suggestions below, gray autofill, Tab or mouse to pick, "Ask Will" always last, sentences and Ctrl+Enter go to Will, missing apps get "Ask Will to install" | D-2.02-2 |
 | Q7 | What is the AI app built with? | Chat app in Tauri; engine built on Hermes Agent | D-2.01-2, D-2.01-3 |
