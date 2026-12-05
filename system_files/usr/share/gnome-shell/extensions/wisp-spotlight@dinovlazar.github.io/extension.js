@@ -7,7 +7,9 @@
 // A prompt flies to the right of the top bar and becomes a taskbar dot
 // (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
 // 2.04). When Will needs a yes, the allow/deny popup (approvals.js, Phase
-// 2.05) drops down under the dots.
+// 2.05) drops down under the dots. Chats are linked with the Wisp app
+// (link.js, Phase 3.02): a click on a chat opens it there, and chats started
+// in the app get dots too.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -23,14 +25,19 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ApprovalPopups} from './approvals.js';
 import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
+import {ChatLink} from './link.js';
 import {Searcher} from './search.js';
 
 const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
 const FLY_MS = 480;
-// Planned desktop id of the Tauri chat app (chat-view + extended-view).
-const HARNESS_APP_ID = 'io.github.dinovlazar.Wisp.desktop';
+
+// A new chat id, in the same form the Wisp app makes them (wisp-<time>-<rand>).
+function newSessionId() {
+    const rand = GLib.random_int_range(0, 0x1000000).toString(16).padStart(6, '0');
+    return `wisp-${Math.floor(Date.now() / 1000)}-${rand}`;
+}
 
 // ---------------------------------------------------------------------------
 // Super key: take over GNOME's overlay-key handler, give it back on disable.
@@ -478,6 +485,9 @@ export default class WispSpotlightExtension extends Extension {
             this.dir.get_child('will-icon.svg'),
             (request, choice) => this._answerApproval(request, choice));
         this._approvals.onExpired = chat => this._afterApproval(chat);
+        this._link = new ChatLink(this);
+        // A chat open in front of the user asks inside the Wisp app instead.
+        this._approvals.quiet = chat => this._link?.isViewing(chat.sessionId) ?? false;
         // The widget opens in the same spot: the popup steps aside meanwhile.
         this._menuId = this._dots.button.menu.connect('open-state-changed',
             (_menu, open) => this._approvals?.hold(open));
@@ -490,11 +500,13 @@ export default class WispSpotlightExtension extends Extension {
         this._superKey?.destroy();
         this._spotlight?.destroy();
         this._approvals?.destroy();
+        this._link?.destroy();
         if (this._menuId)
             this._dots?.button.menu.disconnect(this._menuId);
         this._dots?.destroy();
         this._engine?.destroy();
         this._superKey = this._spotlight = this._approvals = this._dots = this._engine = null;
+        this._link = null;
         this._menuId = 0;
     }
 
@@ -523,7 +535,7 @@ export default class WispSpotlightExtension extends Extension {
         const [sw, sh] = fromActor.get_transformed_size();
         this._spotlight.close(false);
 
-        const chat = this._dots.add(new Chat(prompt));
+        const chat = this._dots.add(new Chat(prompt, newSessionId()));
         this._startChat(chat).catch(logError);
 
         const spark = new St.Label({style_class: 'wisp-flying-prompt', text: prompt});
@@ -559,6 +571,50 @@ export default class WispSpotlightExtension extends Extension {
         this._dots?.update(chat);
     }
 
+    // What the shell does with one run's events, whoever started it.
+    _handlers(chat) {
+        // A chat can have several runs (follow-ups sent from the Wisp app);
+        // only the newest one moves its dot.
+        const run = chat.runs = (chat.runs ?? 0) + 1;
+        const current = () => chat.runs === run;
+        return {
+            onDelta: text => {
+                if (current())
+                    chat.reply += text;
+            },
+            onApproval: event => {
+                if (!current())
+                    return;
+                this._approvals?.add(chat, event);
+                this._setState(chat, ChatState.NEEDS_YOU);
+            },
+            onApprovalResolved: requestId => {
+                this._approvals?.resolve(chat, requestId);
+                if (current())
+                    this._afterApproval(chat);
+            },
+            onTool: () => current() && this._afterApproval(chat),
+            onDone: output => {
+                if (!current())
+                    return;
+                this._approvals?.removeChat(chat);
+                chat.reply = (output || chat.reply).trim();
+                // Already on screen in the Wisp app: seen at once (D-3.02-2).
+                this._setState(chat, this._link?.isViewing(chat.sessionId)
+                    ? ChatState.SEEN : ChatState.READY);
+            },
+            onError: e => {
+                if (!current())
+                    return;
+                this._approvals?.removeChat(chat);
+                chat.error = e.message;
+                this._setState(chat, ChatState.FAILED);
+                if (!this._link?.isViewing(chat.sessionId))
+                    Main.notify('Will hit a problem', e.message);
+            },
+        };
+    }
+
     async _startChat(chat) {
         const fail = (title, body) => {
             chat.error = body;
@@ -566,29 +622,8 @@ export default class WispSpotlightExtension extends Extension {
             Main.notify(title, body);
         };
         try {
-            chat.runId = await this._engine.startChat(chat.prompt, {
-                onDelta: text => {
-                    chat.reply += text;
-                },
-                onApproval: event => {
-                    this._approvals?.add(chat, event);
-                    this._setState(chat, ChatState.NEEDS_YOU);
-                },
-                onApprovalResolved: requestId => {
-                    this._approvals?.resolve(chat, requestId);
-                    this._afterApproval(chat);
-                },
-                onTool: () => this._afterApproval(chat),
-                onDone: output => {
-                    this._approvals?.removeChat(chat);
-                    chat.reply = (output || chat.reply).trim();
-                    this._setState(chat, ChatState.READY);
-                },
-                onError: e => {
-                    this._approvals?.removeChat(chat);
-                    fail('Will hit a problem', e.message);
-                },
-            });
+            chat.runId = await this._engine.startChat(chat.prompt, chat.sessionId,
+                this._handlers(chat));
         } catch (e) {
             if (e.kind === 'not-set-up')
                 fail('Will is not set up yet', 'Connect an AI first. Until setup exists, see the Wisp spotlight README.');
@@ -616,18 +651,73 @@ export default class WispSpotlightExtension extends Extension {
             this._setState(chat, ChatState.WORKING);
     }
 
-    // "Show all chats" opens the harness app (extended-view, Part 4). It does
-    // not exist yet, so look for it by its planned id and explain otherwise.
-    _openHarness() {
-        const app = Shell.AppSystem.get_default().lookup_app(HARNESS_APP_ID);
-        if (app)
-            app.activate();
-        else
-            Main.notify('All chats', 'The full Wisp app (extended-view) is not built yet. It comes in Part 4.');
+    // --- Linked chats (Phase 3.02), called by link.js ---------------------
+
+    // The Wisp app started a run: it gets a dot like a chat from Super
+    // (D-3.02-2). A follow-up in a chat that still has a dot reuses it.
+    onAppStarted(sessionId, runId, title) {
+        if (!this._dots)
+            return;
+        let chat = this._dots.chats.find(c => c.sessionId === sessionId);
+        if (chat?.runId === runId)
+            return;
+        if (chat) {
+            this._approvals?.removeChat(chat);
+            chat.startedAt = GLib.get_monotonic_time();
+            chat.finishedAt = 0;
+            chat.reply = '';
+            chat.error = '';
+        } else {
+            chat = this._dots.add(new Chat(title || 'New chat', sessionId));
+            this._dots.reveal(chat);
+        }
+        chat.runId = runId;
+        this._setState(chat, ChatState.WORKING);
+        this._engine.follow(runId, this._handlers(chat));
     }
 
-    // Stand-in for chat-view (Part 3): show the answer.
+    // A Wisp window opened, switched or focused a chat: an answer it shows
+    // is seen, and its questions ask inside the app, not in a popup.
+    onViewingChanged() {
+        for (const chat of this._dots?.chats ?? []) {
+            if (chat.state === ChatState.READY && this._link.isViewing(chat.sessionId))
+                this._setState(chat, ChatState.SEEN);
+        }
+        this._approvals?.recheck();
+    }
+
+    // The run Will is still on in this chat, so the app can follow it.
+    activeRun(sessionId) {
+        const chat = this._dots?.chats.find(c => c.sessionId === sessionId);
+        const busy = chat && (chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU);
+        return busy && typeof chat.runId === 'string' ? chat.runId : '';
+    }
+
+    // Every chat with a dot, for the dots in the app's chat list.
+    states() {
+        return (this._dots?.chats ?? [])
+            .filter(c => c.sessionId)
+            .map(c => ({session: c.sessionId, state: c.state}));
+    }
+
+    // "Show all chats" (D-2.04-1) opens the chat list in the Wisp app until
+    // the harness app exists (D-3.02-1).
+    _openHarness() {
+        if (!this._link.openList())
+            Main.notify('All chats', 'The Wisp app is not installed.');
+    }
+
+    // A click on a chat in the widget opens it in the Wisp app (chat-view).
     _showChat(chat) {
+        const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
+        // A chat that never reached the engine has nothing to show.
+        const started = typeof chat.runId === 'string';
+        if (started && this._link.openChat(chat.sessionId, busy ? chat.runId : null)) {
+            if (chat.state === ChatState.READY)
+                this._setState(chat, ChatState.SEEN);
+            return;
+        }
+        // Without the app: the Phase 2.04 stand-in.
         switch (chat.state) {
         case ChatState.WORKING:
             Main.notify('Will is working', chat.title);

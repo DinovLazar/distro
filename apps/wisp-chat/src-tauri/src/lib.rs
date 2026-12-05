@@ -1,10 +1,12 @@
 //! Wisp chat-view (Phase 3.01): one clean chat with Will.
 //!
 //! The window is the web UI in `../src`; this side talks to Will's engine
-//! (`engine.rs`), records voice messages (`voice.rs`) and looks at the files
-//! the user attaches.
+//! (`engine.rs`), records voice messages (`voice.rs`), looks at the files
+//! the user attaches and keeps the taskbar dots in step (`link.rs`,
+//! linked chats, Phase 3.02).
 
 mod engine;
+mod link;
 mod voice;
 
 use serde::Serialize;
@@ -41,15 +43,35 @@ fn describe_paths(paths: Vec<String>) -> Vec<Attachment> {
         .collect()
 }
 
-/// The chat to open: `wisp-chat --chat <id>` opens an earlier chat,
-/// plain `wisp-chat` starts a new one.
-#[tauri::command]
-fn initial_chat() -> Option<String> {
-    let args: Vec<String> = std::env::args().collect();
+#[derive(Serialize, Default)]
+struct Launch {
+    /// `--chat <id>`: open this chat.
+    chat: Option<String>,
+    /// `--run <id>`: Will is still on this run in it; follow it live.
+    run: Option<String>,
+    /// `--all`: open the chat list (D-3.02-1).
+    list: bool,
+}
+
+fn flag_value(args: &[String], name: &str) -> Option<String> {
+    let eq = format!("{name}=");
     args.iter()
-        .position(|a| a == "--chat")
+        .position(|a| a == name)
         .and_then(|i| args.get(i + 1).cloned())
-        .or_else(|| args.iter().find_map(|a| a.strip_prefix("--chat=").map(str::to_string)))
+        .or_else(|| args.iter().find_map(|a| a.strip_prefix(&eq).map(str::to_string)))
+        .filter(|v| !v.is_empty() && !v.starts_with("--"))
+}
+
+/// What to show first. Plain `wisp-chat` starts a new chat; the taskbar
+/// widget opens `wisp-chat --chat <id> [--run <id>]` or `wisp-chat --all`.
+#[tauri::command]
+fn launch() -> Launch {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    Launch {
+        chat: flag_value(&args, "--chat"),
+        run: flag_value(&args, "--run"),
+        list: args.iter().any(|a| a == "--all"),
+    }
 }
 
 /// A fresh chat id. Hermes keeps each chat under this id, so every Wisp
@@ -69,7 +91,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             describe_paths,
-            initial_chat,
+            launch,
             new_chat_id,
             engine::engine_status,
             engine::send_message,
@@ -79,6 +101,14 @@ pub fn run() {
             engine::load_chat,
             engine::image_preview,
             engine::model_options,
+            engine::run_status,
+            engine::follow_run,
+            engine::list_chats,
+            link::shell_started,
+            link::shell_viewing,
+            link::shell_active_run,
+            link::shell_focus_chat,
+            link::shell_states,
             voice::voice_start,
             voice::voice_stop,
             voice::voice_cancel,

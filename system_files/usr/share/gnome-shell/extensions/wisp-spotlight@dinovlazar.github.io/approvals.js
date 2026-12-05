@@ -271,9 +271,18 @@ export class ApprovalPopups {
         this._sync();
     }
 
+    // Chats open in front of the user in the Wisp app ask there, inside the
+    // chat (Phase 3.02): their questions wait here without popping up.
+    // `quiet(chat)` is set by the extension.
+    recheck() {
+        if (this._current && this.quiet?.(this._current.chat))
+            this._current = null;
+        this._showNext();
+    }
+
     _showNext() {
         if (!this._current || !this._queue.includes(this._current))
-            this._current = this._queue[0] ?? null;
+            this._current = this._queue.find(r => !this.quiet?.(r.chat)) ?? null;
         this._render();
         this._sync(true);
     }

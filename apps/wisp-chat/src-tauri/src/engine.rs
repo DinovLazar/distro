@@ -444,3 +444,96 @@ pub async fn load_chat(session_id: String) -> Result<Chat, EngineError> {
     }
     Ok(Chat { title, messages })
 }
+
+// --- Linked chats (Phase 3.02) ---------------------------------------------
+
+/// Runs that are over: no more events will come.
+const FINISHED: [&str; 4] = ["completed", "failed", "cancelled", "interrupted"];
+
+#[derive(Serialize)]
+pub struct RunInfo {
+    /// The chat the run belongs to.
+    session_id: Option<String>,
+    /// Will is still on it.
+    live: bool,
+}
+
+/// Where a run stands, or None if the engine no longer knows it.
+#[tauri::command]
+pub async fn run_status(run_id: String) -> Result<Option<RunInfo>, EngineError> {
+    let cfg = config()?;
+    let run = get_json(&cfg, &format!("/v1/runs/{run_id}")).await?;
+    if run.is_null() {
+        return Ok(None);
+    }
+    let status = run.get("status").and_then(Value::as_str).unwrap_or("completed");
+    Ok(Some(RunInfo {
+        session_id: run.get("session_id").and_then(Value::as_str).map(str::to_string),
+        live: !FINISHED.contains(&status),
+    }))
+}
+
+/// Follow a run that is already going (one started from Super, or in
+/// another window). The engine replays its events from the start, so the
+/// answer so far shows up at once and the rest streams in.
+#[tauri::command]
+pub async fn follow_run(run_id: String, on_event: Channel<Value>) -> Result<(), EngineError> {
+    let cfg = config()?;
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = follow(&cfg, &run_id, &on_event).await {
+            let _ = on_event.send(json!({"event": "run.failed", "error": e}));
+        }
+    });
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct ChatSummary {
+    id: String,
+    title: Option<String>,
+    /// The start of the first message.
+    preview: String,
+    /// Seconds since 1970.
+    last_active: f64,
+    /// Where the chat was started: "api_server" for Wisp, or Hermes's own
+    /// doors ("cli", "telegram", "cron", ...).
+    source: String,
+}
+
+#[derive(Serialize)]
+pub struct ChatPage {
+    chats: Vec<ChatSummary>,
+    more: bool,
+}
+
+/// Every saved chat, newest first, however it was started (D-3.02-1).
+#[tauri::command]
+pub async fn list_chats(offset: u32, limit: u32) -> Result<ChatPage, EngineError> {
+    let cfg = config()?;
+    let limit = limit.clamp(1, 200);
+    let page = get_json(&cfg, &format!("/api/sessions?limit={limit}&offset={offset}")).await?;
+    let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
+    let chats = page
+        .get("data")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|s| s.get("is_internal_child").and_then(Value::as_bool) != Some(true))
+        .map(|s| {
+            let title = text(s.get("title"));
+            ChatSummary {
+                id: text(s.get("id")),
+                title: (!title.trim().is_empty()).then_some(title),
+                preview: text(s.get("preview")),
+                last_active: s
+                    .get("last_active")
+                    .or_else(|| s.get("started_at"))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0),
+                source: text(s.get("source")),
+            }
+        })
+        .filter(|c| !c.id.is_empty())
+        .collect();
+    Ok(ChatPage { chats, more: page.get("has_more").and_then(Value::as_bool).unwrap_or(false) })
+}

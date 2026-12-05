@@ -1,6 +1,7 @@
 // Talks to Will's engine (Hermes Agent's local API server, D-2.01-2).
 // Phase 2.02 prototype: start a run, follow its event stream, report back.
 // Phase 2.05: pass approval requests up and send the user's answer back.
+// Phase 3.02: follow runs the Wisp app started, so they get dots too.
 //
 // The engine listens on 127.0.0.1 (default port 8642) and needs a bearer key.
 // For now both are read from ~/.hermes/.env (API_SERVER_KEY, API_SERVER_PORT).
@@ -87,13 +88,16 @@ export class Engine {
      * Start a chat with Will.
      *
      * @param {string} prompt - what the user typed
+     * @param {string} sessionId - the chat's id; Hermes keeps the chat under
+     *   it, so the Wisp app can open it later (linked chats, Phase 3.02)
      * @param {object} handlers - onDelta(text), onTool(name), onApproval(event),
      *   onApprovalResolved(requestId), onDone(output), onError(EngineError)
      * @returns {Promise<string>} the run id
      */
-    async startChat(prompt, handlers = {}) {
+    async startChat(prompt, sessionId, handlers = {}) {
         const {base, key} = this._config();
-        const msg = this._message('POST', `${base}/v1/runs`, key, {input: prompt});
+        const msg = this._message('POST', `${base}/v1/runs`, key,
+            {input: prompt, session_id: sessionId});
 
         let bytes;
         try {
@@ -107,11 +111,30 @@ export class Engine {
 
         const reply = JSON.parse(new TextDecoder().decode(bytes.get_data()));
         const runId = reply.run_id;
-        this._follow(base, key, runId, handlers).catch(e => {
+        this.follow(runId, handlers);
+        return runId;
+    }
+
+    /**
+     * Follow a run that is already going, for example one the Wisp app
+     * started (Phase 3.02). The engine replays its events from the start,
+     * so nothing is missed.
+     *
+     * @param {string} runId - the run to follow
+     * @param {object} handlers - as for startChat
+     */
+    follow(runId, handlers = {}) {
+        let config;
+        try {
+            config = this._config();
+        } catch (e) {
+            handlers.onError?.(e);
+            return;
+        }
+        this._follow(config.base, config.key, runId, handlers).catch(e => {
             if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
                 handlers.onError?.(new EngineError('failed', e.message));
         });
-        return runId;
     }
 
     /**

@@ -1,10 +1,14 @@
 <script lang="ts">
   // Wisp chat-view (Phase 3.01): one clean chat with Will. No side panels,
   // no options outside the chat (product-spec.md, Part 2).
+  // Linked chats (Phase 3.02): any chat, however it was started, opens here,
+  // live if Will is still on it; the chat list shows them all (D-3.02-1);
+  // and the taskbar dots follow the chats started here (D-3.02-2).
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import avatar from "./assets/will-avatar.png";
+  import ChatList from "./components/ChatList.svelte";
   import Composer from "./components/Composer.svelte";
   import Header from "./components/Header.svelte";
   import UserMessage from "./components/UserMessage.svelte";
@@ -17,23 +21,33 @@
     chatTitle,
     describePaths,
     engineStatus,
+    followRun,
     imagePreview,
-    initialChat,
+    launch,
+    listChats,
     loadChat,
     newChatId,
     sendMessage,
+    runStatus,
     stopRun,
     type Attachment,
+    type ChatSummary,
     type EngineError,
     type EngineEvent,
   } from "./lib/engine";
+  import { chatName, whenLabel } from "./lib/chats";
+  import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
   import { loadChoice, type ModelChoice } from "./lib/models";
   import { toolLabel } from "./lib/tools";
   import { addWillText, willApprovals, willText, type Turn, type UserTurn, type WillTurn } from "./lib/turns";
 
   const win = getCurrentWindow();
 
+  let view = $state<"chat" | "list">("chat");
   let chatId = $state<string | null>(null);
+  let recent = $state<ChatSummary[]>([]);
+  let focused = $state(true);
+  let opening = $state(false);
   let title = $state("New chat");
   let turns = $state<Turn[]>([]);
   let engine = $state<"checking" | "ready" | EngineError>("checking");
@@ -44,7 +58,7 @@
   let toast = $state("");
   let maximized = $state(false);
   let scroller: HTMLElement;
-  let composer: Composer;
+  let composer = $state<Composer>();
   let nextId = 1;
 
   const current = $derived(
@@ -73,16 +87,70 @@
   }
 
   $effect(() => {
-    win.setTitle(title === "New chat" ? "Wisp" : `${title} – Wisp`);
+    if (view === "list") win.setTitle("All chats – Wisp");
+    else win.setTitle(title === "New chat" ? "Wisp" : `${title} – Wisp`);
   });
 
-  async function openChat(id: string) {
-    chatId = id;
+  // Tell the taskbar dots what this window shows: an answer on screen
+  // counts as seen, and its questions ask here instead of in a popup.
+  $effect(() => {
+    shellViewing(view === "list" ? "list" : (chatId ?? ""), focused);
+  });
+
+  function newChat() {
+    chatId = null;
+    title = "New chat";
+    turns = [];
+    items = [];
+    previews = {};
+    view = "chat";
+    loadRecent();
+    composer?.focus();
+  }
+
+  async function showList() {
+    view = "list";
+  }
+
+  // A chat picked in the list: its own window if another one shows it.
+  async function pick(id: string) {
+    if (id !== chatId && (await shellFocusChat(id))) return;
+    view = "chat";
+    if (id !== chatId || current) await openChat(id);
+    else scrollDown(true);
+  }
+
+  // A few recent chats under the hello on the new-chat screen.
+  async function loadRecent() {
     try {
+      recent = (await listChats(0, 3)).chats;
+    } catch {
+      recent = [];
+    }
+  }
+
+  async function openChat(id: string, run: string | null = null) {
+    chatId = id;
+    title = "New chat";
+    turns = [];
+    opening = true;
+    try {
+      // Is Will still on this chat? Then follow it live after the history.
+      run ??= await shellActiveRun(id);
+      const live = run ? await runStatus(run).catch(() => null) : null;
+      const following = live?.live && (!live.session_id || live.session_id === id) ? run : null;
       const chat = await loadChat(id);
+      if (id !== chatId) return; // another chat was picked meanwhile
       if (chat.title) title = chat.title;
+      let messages = chat.messages;
+      if (following) {
+        // The running answer replays from its start: drop what Hermes has
+        // already saved of it, after the newest message from the user.
+        const lastUser = messages.findLastIndex((m) => m.role === "user");
+        messages = messages.slice(0, lastUser + 1);
+      }
       const loaded: Turn[] = [];
-      for (const m of chat.messages) {
+      for (const m of messages) {
         const last = loaded[loaded.length - 1];
         if (m.role === "user") {
           const { text, items } = splitAttachments(m.text);
@@ -102,7 +170,19 @@
           });
         }
       }
+      if (following) {
+        loaded.push({ id: nextId++, role: "will", parts: [], breakNext: false, status: "thinking", activity: null, runId: following });
+      }
       turns = loaded;
+      if (following) {
+        const turn = turns[turns.length - 1] as WillTurn; // the reactive copy
+        followRun(following, (e) => {
+          if (chatId === id) onEvent(turn, e);
+        }).catch((e) => {
+          turn.status = "error";
+          turn.error = asEngineError(e).message;
+        });
+      }
       // Pictures that are still on disk get their thumbnails back.
       for (const t of turns) {
         if (t.role !== "user") continue;
@@ -121,6 +201,8 @@
       document.fonts?.ready.then(() => scrollDown(true));
     } catch (e) {
       toast = `Couldn’t open that chat. ${asEngineError(e).message}`;
+    } finally {
+      if (id === chatId) opening = false;
     }
   }
 
@@ -182,8 +264,11 @@
       case "approval.resolved":
       case "approval.settled": {
         const id = (e.request_id ?? e.prompt_id ?? null) as string | null;
+        // Answered here, over the dots, or before this window followed the
+        // chat: show the answer when the engine says what it was.
+        const answered = e.choice === "deny" ? "denied" : e.choice === "always" ? "always" : e.choice === "once" ? "allowed" : "gone";
         for (const a of willApprovals(turn)) {
-          if (a.state === "open" && (!id || !a.requestId || a.requestId === id)) a.state = "gone";
+          if (a.state === "open" && (!id || !a.requestId || a.requestId === id)) a.state = answered;
         }
         turn.activity = "Thinking";
         break;
@@ -229,9 +314,10 @@
     await scrollDown(true);
     try {
       const images = sent.filter((a) => a.kind === "image").map((a) => a.path);
-      turn.runId = await sendMessage(chatId, withAttachments(text, sent), images, choice, (e) =>
-        onEvent(turn, e),
-      );
+      const id = chatId;
+      turn.runId = await sendMessage(id, withAttachments(text, sent), images, choice, (e) => onEvent(turn, e));
+      // The run gets a taskbar dot too (D-3.02-2).
+      shellStarted(id, turn.runId, title !== "New chat" ? title : text.trim().split("\n")[0]);
     } catch (e) {
       const err = asEngineError(e);
       turn.status = "error";
@@ -272,8 +358,10 @@
     const cleanups: Array<() => void> = [];
     (async () => {
       await checkEngine();
-      const id = await initialChat();
-      if (id && engine === "ready") await openChat(id);
+      const start = await launch();
+      if (start.list) view = "list";
+      else if (start.chat && engine === "ready") await openChat(start.chat, start.run);
+      else if (engine === "ready") loadRecent();
       composer?.focus();
     })();
     getCurrentWebview()
@@ -285,6 +373,7 @@
         } else dropping = false;
       })
       .then((un) => cleanups.push(un));
+    win.onFocusChanged((e) => (focused = e.payload)).then((un) => cleanups.push(un));
     const syncMax = async () => (maximized = await win.isMaximized());
     syncMax();
     win.onResized(syncMax).then((un) => cleanups.push(un));
@@ -293,11 +382,20 @@
 </script>
 
 <div class="window" class:maximized>
-  <Header {title} onHarness={() => (toast = "Extended view (harness mode) comes in a later step.")} />
+  <Header
+    title={view === "list" ? "All chats" : title}
+    mode={view === "list" ? "back" : "list"}
+    onLeft={() => (view === "list" ? (chatId || turns.length ? (view = "chat") : newChat()) : showList())}
+  />
 
   <main bind:this={scroller}>
+    {#if view === "list"}
+      <div class="col list-col">
+        <ChatList onOpen={pick} onNew={newChat} />
+      </div>
+    {:else}
     <div class="col" class:empty={turns.length === 0}>
-      {#if engine === "checking"}
+      {#if engine === "checking" || opening}
         <!-- nothing yet: a blank chat for a moment is calmer than a flash -->
       {:else if engine !== "ready" && turns.length === 0}
         <div class="hello">
@@ -316,6 +414,20 @@
           <img src={avatar} alt="" />
           <h2>What can I do for you?</h2>
           <p>Ask anything, or add a file, folder or picture with <b>+</b>. You can also talk: press the microphone.</p>
+          {#if recent.length}
+            <div class="recent">
+              <div class="recent-head">
+                <span>Recent chats</span>
+                <button onclick={showList}>All chats</button>
+              </div>
+              {#each recent as chat (chat.id)}
+                <button class="recent-row" onclick={() => pick(chat.id)}>
+                  <span class="recent-name">{chatName(chat)}</span>
+                  <span class="recent-when">{whenLabel(chat.last_active)}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
         </div>
       {:else}
         {#each turns as turn (turn.id)}
@@ -327,10 +439,12 @@
         {/each}
       {/if}
     </div>
+    {/if}
   </main>
 
   {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 
+  {#if view === "chat"}
   <Composer
     bind:this={composer}
     bind:items
@@ -342,6 +456,7 @@
     onStop={stop}
     onAdd={addPaths}
   />
+  {/if}
 
   {#if dropping}
     <div class="drop"><p>Drop to add to your message</p></div>
@@ -378,6 +493,37 @@
   .hello img { width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 6px 20px rgba(17, 18, 20, 0.15); margin-bottom: 10px; }
   .hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
   .hello p { max-width: 400px; color: var(--wisp-text-secondary); }
+  .list-col { justify-content: flex-start; padding-top: 16px; }
+  .recent {
+    width: min(420px, 100%);
+    margin-top: 26px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+  }
+  .recent-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0 12px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--t3);
+  }
+  .recent-head button { font-size: 12.5px; font-weight: 600; color: var(--accent-text); }
+  .recent-head button:hover { text-decoration: underline; }
+  .recent-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    text-align: left;
+  }
+  .recent-row:hover { background: var(--wisp-surface-sunken); }
+  .recent-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .recent-when { font-size: 12.5px; color: var(--t3); }
   .pill {
     margin-top: 10px;
     height: 36px;

@@ -24,7 +24,9 @@ export function asEngineError(e: unknown): EngineError {
 }
 
 export const engineStatus = () => invoke<void>("engine_status");
-export const initialChat = () => invoke<string | null>("initial_chat");
+/** What to show first: `wisp-chat --chat <id> [--run <id>]`, `--all`, or a new chat. */
+export type Launch = { chat: string | null; run: string | null; list: boolean };
+export const launch = () => invoke<Launch>("launch");
 export const newChatId = () => invoke<string>("new_chat_id");
 export const describePaths = (paths: string[]) => invoke<Attachment[]>("describe_paths", { paths });
 export const imagePreview = (path: string) => invoke<string>("image_preview", { path });
@@ -54,3 +56,25 @@ export function sendMessage(
 export const voiceStart = () => invoke<void>("voice_start");
 export const voiceStop = () => invoke<string>("voice_stop");
 export const voiceCancel = () => invoke<void>("voice_cancel");
+
+// --- Linked chats (Phase 3.02) ---------------------------------------------
+
+export type RunInfo = { session_id: string | null; live: boolean };
+export const runStatus = (runId: string) => invoke<RunInfo | null>("run_status", { runId });
+
+/** Follow a run already going: its events replay from the start. */
+export function followRun(runId: string, onEvent: (e: EngineEvent) => void): Promise<void> {
+  const channel = new Channel<EngineEvent>();
+  channel.onmessage = onEvent;
+  return invoke<void>("follow_run", { runId, onEvent: channel });
+}
+
+export type ChatSummary = {
+  id: string;
+  title: string | null;
+  preview: string;
+  last_active: number; // seconds
+  source: string;
+};
+export const listChats = (offset: number, limit: number) =>
+  invoke<{ chats: ChatSummary[]; more: boolean }>("list_chats", { offset, limit });
