@@ -115,6 +115,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Generator | Node + Playwright scripts in `design/icons/src/` (no runtime dependency) | D-7.03-5 |
 | Default icon theme (replaces the row above) | Yaru, Fedora package `yaru-icon-theme` 25.10.3-5.fc45 (installed by the 5 Dec 2026 build); `icon-theme='Yaru'`; Wisp-Flat and Wisp-Facet stay as options | D-7.03-6 |
 
+## 2026-12-05 — Preinstalled GNOME extensions (Phase 7.01)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Blur | Fedora package `gnome-shell-extension-blur-my-shell` 78 (`blur-my-shell@aunetx`, shell-version 46 to 51), on for every user; only overview, app folders and lock screen blurred by default, set in `zz0-wisp.gschema.override` | D-7.01-1 |
+| Tested against | Blur my Shell v78 from source in a headless GNOME Shell 46 (Ubuntu 24.04), with the Wisp spotlight and top bar extensions | — |
+
 ## 2026-12-05 — Linked chats (Phase 3.02)
 
 | What | Choice | Decision |
