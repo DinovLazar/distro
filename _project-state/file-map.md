@@ -57,5 +57,6 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - file-map.md — this file
 - completions/ — one completion report per finished phase
 - completions/Completion-Report-Template.md — the template to copy
+- completions/Part-1-Phase-04-Completion.md — first bootable image (GNOME boots in VirtualBox)
 - completions/Part-7-Phase-02-Completion.md — name and logo (Wisp, Prompt mark), plus fonts, style and app style
 - completions/Part-2-Phase-01-Completion.md — AI app architecture: providers, Hermes Agent engine, Tauri chat app, GNOME Shell extension, autonomy levels
