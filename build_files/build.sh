@@ -21,7 +21,7 @@ cp -avf "/ctx/system_files"/. /
 
 # Icon themes: Yaru is the default (D-7.03-6); Wisp-Flat and Wisp-Facet are the
 # options (D-7.03-4, D-7.03-5) and fall back to Adwaita and hicolor for anything
-# they do not draw. hicolor holds the harness app's own icon, so it shows in any theme.
+# they do not draw. hicolor holds the Wisp app's own icon (Phase 3.01), so its cache is rebuilt too.
 test -f /usr/share/icons/Yaru/index.theme
 for theme in Wisp-Flat Wisp-Facet hicolor; do
     test -f "/usr/share/icons/$theme/index.theme"
