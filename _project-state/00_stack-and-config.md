@@ -95,3 +95,10 @@ The only home for the stack: base system, build tooling, components and their ex
 | Autonomy levels | Hermes plugin `wisp-autonomy` 0.1.0 (Python, `pre_tool_call` hook returning `{"action": "approve"}`), shipped in `/usr/share/wisp/hermes-plugins/`; level in `~/.config/wisp/autonomy.json` | D-2.05-3 |
 | Hermes settings Wisp needs | `approvals.mode: manual`, `approvals.timeout: 3600`, `plugins.enabled: [wisp-autonomy]` in `~/.hermes/config.yaml` | D-2.05-1, D-2.05-3 |
 | Tested against | Hermes Agent main `28829d1f` (4 Dec 2026), Python 3.13, with a stand-in model; GNOME Shell 46 headless | — |
+
+## 2026-12-05 — Preinstalled GNOME extensions (Phase 7.01)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Blur | Fedora package `gnome-shell-extension-blur-my-shell` 78 (`blur-my-shell@aunetx`, shell-version 46 to 51), on for every user; only overview, app folders and lock screen blurred by default, set in `zz0-wisp.gschema.override` | D-7.01-1 |
+| Tested against | Blur my Shell v78 from source in a headless GNOME Shell 46 (Ubuntu 24.04), with the Wisp spotlight and top bar extensions | — |

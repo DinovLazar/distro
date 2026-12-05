@@ -164,6 +164,16 @@
   padding: 6px;
 }
 
+/* Blur my Shell (preinstalled, D-7.01-1) turns menus see-through and dark when
+ * its menu blur is on. The widget is a menu, so keep it light: a frosted white
+ * over the blur. bms-popup-blurred is the class Blur my Shell gives a surface
+ * it blurs (its docs/extension-integration.md); the extra class wins over its
+ * own !important rules. With menu blur off this rule does nothing. */
+.wisp-widget .popup-menu-content.bms-popup-blurred {
+  background-color: rgba(255, 255, 255, 0.82) !important;
+  border: 1px solid rgba(17, 18, 20, 0.08) !important;
+}
+
 .wisp-widget-header {
   spacing: 12px;
   padding: 10px 12px 12px;

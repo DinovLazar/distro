@@ -9,6 +9,10 @@ set -ouex pipefail
 # Tray icons in the top bar, like Ubuntu (D-7.04-2)
 dnf5 install -y gnome-shell-extension-appindicator
 
+# Blur my Shell: blur in the overview and on the lock screen (D-7.01-1).
+# Fedora's package (78 in Fedora 45) supports GNOME 46 to 51.
+dnf5 install -y gnome-shell-extension-blur-my-shell
+
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
@@ -20,3 +24,11 @@ test -f /usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/me
 
 # ...and the Ubuntu-style top bar extension
 test -f /usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/metadata.json
+
+# ...and Blur my Shell, with its settings schema where Wisp's defaults in
+# zz0-wisp.gschema.override can reach it. If a future package also ships its
+# own compiled schema inside the extension folder, GNOME would read that one
+# and skip Wisp's defaults (the top bar and menus would be blurred), so remove it.
+test -f /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/metadata.json
+test -f /usr/share/glib-2.0/schemas/org.gnome.shell.extensions.blur-my-shell.gschema.xml
+rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/schemas

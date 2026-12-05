@@ -9,7 +9,7 @@ Options listed here are starting points to research when the question comes up, 
 | # | Question | Needed by | Notes |
 |---|---|---|---|
 | Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
-| Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
+| Q10 | Every preinstalled app | Phase 7.01 | Asked one by one. Picked so far: Blur my Shell (D-7.01-1) |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |

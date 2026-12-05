@@ -1,8 +1,8 @@
-NEXT: Boot-test Phases 2.02 to 2.05 in the VM once the image is built: tap Super, double-tap Super, open an app and a file, send a few prompts (needs Hermes set up per the extension README, with the wisp-autonomy plugin turned on) and watch the dots: white while working, green when done, gray after you open it, yellow and blinking when Will asks for a yes. Hover or click the dots for the chat widget. Ask Will to install an app and to delete a file: the allow/deny popup should drop down under the dots (Deny / Allow / Always allow, or Deny / Allow once for the delete). Check the Ubuntu-style top bar and tray icons in the same boot. Then file the completion reports for Phases 2.02 to 2.05 and move to Part 3 (chat-view).
+NEXT: Boot-test Phases 2.02 to 2.05 in the VM once the image is built: tap Super, double-tap Super, open an app and a file, send a few prompts (needs Hermes set up per the extension README, with the wisp-autonomy plugin turned on) and watch the dots: white while working, green when done, gray after you open it, yellow and blinking when Will asks for a yes. Hover or click the dots for the chat widget. Ask Will to install an app and to delete a file: the allow/deny popup should drop down under the dots (Deny / Allow / Always allow, or Deny / Allow once for the delete). Check the Ubuntu-style top bar and tray icons in the same boot, and that Blur my Shell is on: the overview shows a blurred wallpaper, the top bar stays black. Then file the completion reports for Phases 2.02 to 2.05 and move to Part 3 (chat-view).
 
 # current-state.md — distro (working name)
 
-Last updated: 2026-12-05 (Phase 2.02 spotlight, the Ubuntu-style top bar, the Phase 2.03 taskbar dots, the Phase 2.04 chat widget and the Phase 2.05 allow/deny popups built, waiting for the VM test)
+Last updated: 2026-12-05 (Phase 2.02 spotlight, the Ubuntu-style top bar, the Phase 2.03 taskbar dots, the Phase 2.04 chat widget and the Phase 2.05 allow/deny popups built, Blur my Shell preinstalled (D-7.01-1), waiting for the VM test)
 
 This file is the snapshot of where the project stands **right now**. Update it at the end of every step. When it disagrees with another document about what exists, check the repo and fix whichever is wrong.
 
@@ -19,7 +19,7 @@ This file is the snapshot of where the project stands **right now**. Update it a
 | Repo and docs | Done. README, CLAUDE.md, product spec, project-state files, roadmap, facts, brand placeholder |
 | Build system (making an ISO or image) | Working: image on every push and daily; ISO and qcow2 by hand (GNOME run 47425141854, 4 Dec 2026). The plain GNOME build boots in the VM (Phase 1.04 closed) |
 | Test VM on the Ubuntu PC | In use: distro-gnome and distro-kde (comparison) in VirtualBox |
-| Desktop environment | GNOME, stock except an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2, waiting for the VM test). Left dock later (Q30). KDE Plasma tried and dropped 2026-12-04 |
+| Desktop environment | GNOME, stock except an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2, waiting for the VM test) and Blur my Shell, which blurs the overview and lock screen (D-7.01-1, waiting for the VM test). Left dock later (Q30). KDE Plasma tried and dropped 2026-12-04 |
 | 1. Built-in AI: spotlight, taskbar dots, widget | Spotlight v0.1 (D-2.02-1, D-2.02-2) and taskbar dots (D-2.03-1) built, tested in a headless GNOME Shell 46 session with a stand-in engine, waiting for the VM test. The chat widget (D-2.04-1) drops down from the dots; until chat-view exists, clicking a chat shows its answer as a notification, and "Show all chats" waits for the harness app (Part 4). Allow/deny popups (D-2.05-1, D-2.05-2) built: they drop down under the dots without taking the keyboard, with Deny / Allow / Always allow. Tested end to end in a headless GNOME Shell 46 against a real Hermes Agent with a stand-in model |
 | 2. Chat-view | Not started |
 | 3. Extended-view (harness mode) | Not started |

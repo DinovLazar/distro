@@ -17,7 +17,7 @@ An AI-powered, Fedora-based Linux distro, built step by step with the user's inp
 
 - Base: Fedora.
 - Architecture: x86_64 only. No ARM.
-- Desktop environment: GNOME, stock for now (D-1.01-2; KDE Plasma was dropped). Do not customise GNOME until the user asks. Asked so far: an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2); a left dock is for later (Q30). Polish target: macOS / Ubuntu level.
+- Desktop environment: GNOME, stock for now (D-1.01-2; KDE Plasma was dropped). Do not customise GNOME until the user asks. Asked so far: an Ubuntu-style top bar with tray icons (D-7.04-1, D-7.04-2); a left dock is for later (Q30). Preinstalled: Blur my Shell, blurring only the overview and lock screen (D-7.01-1). Polish target: macOS / Ubuntu level.
 - Name: Wisp (wordmark lowercase `wisp`). Logo: the Prompt mark. Fonts: Inter + JetBrains Mono. Style: soft + depth, light. Rules in `design/design-language.md`.
 - Character: Will, a low-poly fox made of light, is the AI agent (D-7.02-7, D-7.02-8). Rules in `design/character/README.md`.
 - AI (Phase 2.01): providers by API key (Claude, OpenAI, Gemini, OpenRouter), Sign in with ChatGPT, local models, and Claude Pro/Max only through the official Claude Code program, never a Wisp-made Claude login (D-2.01-1). Engine built on Hermes Agent, every screen Wisp's own (D-2.01-2). Chat app in Tauri; spotlight, dots, widget and allow/deny popups in a GNOME Shell extension (D-2.01-3). Autonomy: Careful / Balanced (default) / Free (D-2.01-4).

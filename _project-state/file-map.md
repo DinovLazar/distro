@@ -13,7 +13,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
 - Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45
-- build_files/build.sh — every change to the system image goes here (installs the tray icons extension, copies system_files/)
+- build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, copies system_files/)
 - system_files/ — files copied into the image root
 - system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Silverblue's default) so disk images can be built
 - disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest
@@ -31,7 +31,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/wisp/hermes-plugins/wisp-autonomy/ — Hermes Agent plugin for the autonomy levels (Phase 2.05, D-2.05-3): plugin.yaml, __init__.py (the pre_tool_call hook), policy.py (which steps ask on Careful, Balanced and Free), README.md (how to install it into Hermes)
 - tests/test_wisp_autonomy.py — tests for the wisp-autonomy rules (`python3 -m unittest discover -s tests`)
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
-- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar and the tray icons (AppIndicator) extensions
+- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, and sets which parts Blur my Shell blurs (D-7.01-1)
 
 ## design/ (brand, Phase 7.02)
 - design/README.md — what is in the design folder
