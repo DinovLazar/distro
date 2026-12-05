@@ -5,12 +5,23 @@
   // Top-left: the switch button (Phase 3.03) between chat-view and
   // extended-view. It stays on the chat's own header, so it doesn't move
   // on screen when the panels pop out around the chat (D-3.03-2).
+  // A chat in a project shows the project's name before its own (Phase
+  // 4.02); clicking it opens the project's page in extended-view.
   let {
     title,
+    project = null,
     extended,
     onSwitch,
+    onProject = () => {},
     showClose = true,
-  }: { title: string; extended: boolean; onSwitch: () => void; showClose?: boolean } = $props();
+  }: {
+    title: string;
+    project?: string | null;
+    extended: boolean;
+    onSwitch: () => void;
+    onProject?: () => void;
+    showClose?: boolean;
+  } = $props();
   const win = getCurrentWindow();
   const label = $derived(extended ? "Back to chat view (Ctrl+B)" : "Extended view (Ctrl+B)");
 </script>
@@ -21,7 +32,11 @@
   <button class="harness" class:on={extended} title={label} aria-label={label} aria-pressed={extended} onclick={onSwitch}>
     <Icon name="harness" />
   </button>
-  <h1 data-tauri-drag-region title={title}>{title}</h1>
+  <h1 data-tauri-drag-region title={project ? `${project} / ${title}` : title}>
+    {#if project}
+      <button class="crumb" title="Open the project {project}" onclick={onProject}>{project}</button><span class="sep" data-tauri-drag-region>/</span>
+    {/if}{title}
+  </h1>
   {#if showClose}
     <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
       <Icon name="close" size={10} />
@@ -51,6 +66,15 @@
     padding: 0 8px;
     cursor: default;
   }
+  .crumb {
+    font-weight: 500;
+    color: var(--wisp-text-secondary);
+    border-radius: 6px;
+    padding: 1px 4px;
+    margin: 0 -2px;
+  }
+  .crumb:hover { color: var(--wisp-text); background: var(--wisp-surface-sunken); }
+  .sep { color: var(--t3); font-weight: 400; margin: 0 6px; }
   .harness {
     width: 32px;
     height: 32px;

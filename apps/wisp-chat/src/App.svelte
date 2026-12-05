@@ -10,6 +10,9 @@
   // Side panels (Phase 4.01): projects above the chats on the left; on the
   // right the harness parts in groups, each opening as a page inside the
   // panel while the chat stays in the middle (D-4.01-1 to 3).
+  // Old chats and projects (Phase 4.02): a project is a folder with its
+  // chats (D-4.02-1); its page opens inside the left panel, with its own
+  // New chat, and chats move in and out from their menus (D-4.02-2).
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
@@ -22,6 +25,7 @@
   import Header from "./components/Header.svelte";
   import Icon from "./components/Icon.svelte";
   import ProjectList from "./components/ProjectList.svelte";
+  import ProjectPage from "./components/ProjectPage.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
@@ -50,6 +54,7 @@
   import { growForPanels, PANEL, shrinkAfterPanels } from "./lib/extend";
   import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
   import { loadChoice, type ModelChoice } from "./lib/models";
+  import { listProjects, moveChat, projectOf, shortPath, type Project } from "./lib/projects";
   import { toolLabel } from "./lib/tools";
   import { addWillText, willApprovals, willText, type Turn, type UserTurn, type WillTurn } from "./lib/turns";
 
@@ -77,6 +82,32 @@
   let scroller: HTMLElement;
   let composer = $state<Composer>();
   let nextId = 1;
+  let projects = $state<Project[]>([]);
+  let shownProject = $state<string | null>(null); // a project's page in the left panel
+  let newIn = $state<string | null>(null); // a new chat that will start in this project
+
+  // The project of the chat on screen, or of the new chat about to start.
+  const chatProject = $derived(chatId ? projectOf(projects, chatId) : (projects.find((p) => p.id === newIn) ?? null));
+  const pageProject = $derived(projects.find((p) => p.id === shownProject) ?? null);
+
+  async function loadProjects() {
+    try {
+      projects = await listProjects();
+    } catch {
+      // keep the old list
+    }
+  }
+
+  // A chat was renamed, pinned, moved or deleted, or a project changed.
+  function changed() {
+    loadProjects();
+    stamp++;
+    refreshTitle();
+  }
+
+  function deleted(id: string) {
+    if (id === chatId) newChat(newIn);
+  }
 
   const current = $derived(
     turns.findLast((t): t is WillTurn => t.role === "will" && (t.status === "thinking" || t.status === "streaming")),
@@ -116,7 +147,8 @@
     shellViewing(chatId ?? "", focused);
   });
 
-  function newChat() {
+  function newChat(project: string | null = null) {
+    newIn = project;
     chatId = null;
     title = "New chat";
     turns = [];
@@ -171,6 +203,7 @@
 
   async function openChat(id: string, run: string | null = null) {
     chatId = id;
+    newIn = null;
     title = "New chat";
     turns = [];
     opening = true;
@@ -345,7 +378,18 @@
 
   async function send(text: string) {
     if (!chatId) {
-      chatId = await newChatId();
+      const id = await newChatId();
+      // A new chat in a project joins it before its first message, so Will
+      // hears the project's folder and notes from the start (D-4.02-2).
+      if (newIn) {
+        try {
+          await moveChat(id, newIn);
+          await loadProjects();
+        } catch (e) {
+          toast = String(e);
+        }
+      }
+      chatId = id;
       setTimeout(() => stamp++, 1500); // Hermes saves the chat once the run starts
     }
     const sent = items;
@@ -402,6 +446,7 @@
     const cleanups: Array<() => void> = [];
     (async () => {
       await checkEngine();
+      loadProjects();
       const start = await launch();
       // "Show all chats" in the taskbar widget opens extended-view (D-3.03-1).
       if (start.list) setExtended(true);
@@ -439,22 +484,67 @@
   {#if extended}
     <!-- Extended-view, left: projects, then every chat (D-3.03-1, D-4.01-3). -->
     <aside class="panel left" transition:fly={{ x: -24, duration: 220, easing: cubicOut }}>
-      <div class="panel-head" data-tauri-drag-region>
-        <button class="new-chat" title="New chat" onclick={newChat}>
-          <Icon name="compose" size={15} />
-          <span>New chat</span>
-        </button>
-      </div>
-      <div class="panel-body">
-        <ProjectList />
-        <h3 class="section">Chats</h3>
-        <ChatList onOpen={pick} active={chatId} {stamp} autofocus={false} />
-      </div>
+      {#if pageProject}
+        <ProjectPage
+          project={pageProject}
+          {projects}
+          active={chatId}
+          {stamp}
+          onBack={() => (shownProject = null)}
+          onNewChat={() => newChat(pageProject.id)}
+          onOpen={pick}
+          onChanged={changed}
+          onDeleted={deleted}
+          onError={(m) => (toast = m)}
+        />
+      {:else}
+        <div class="panel-head" data-tauri-drag-region>
+          <button class="new-chat" title="New chat" onclick={() => newChat()}>
+            <Icon name="compose" size={15} />
+            <span>New chat</span>
+          </button>
+        </div>
+        <div class="panel-body">
+          <ProjectList
+            {projects}
+            current={chatProject?.id ?? null}
+            onOpen={(p) => (shownProject = p.id)}
+            onCreated={(p) => {
+              loadProjects();
+              shownProject = p.id;
+              newChat(p.id);
+            }}
+            onError={(m) => (toast = m)}
+          />
+          <h3 class="section">Chats</h3>
+          <ChatList
+            onOpen={pick}
+            active={chatId}
+            {stamp}
+            autofocus={false}
+            {projects}
+            onChanged={changed}
+            onDeleted={deleted}
+            onError={(m) => (toast = m)}
+          />
+        </div>
+      {/if}
     </aside>
   {/if}
 
   <div class="center" bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
-  <Header {title} {extended} showClose={!extended} onSwitch={() => setExtended(!extended)} />
+  <Header
+    {title}
+    project={chatProject?.name ?? null}
+    {extended}
+    showClose={!extended}
+    onSwitch={() => setExtended(!extended)}
+    onProject={() => {
+      if (!chatProject) return;
+      shownProject = chatProject.id;
+      setExtended(true);
+    }}
+  />
 
   <main bind:this={scroller}>
     <div class="col" class:empty={turns.length === 0}>
@@ -475,9 +565,14 @@
       {:else if turns.length === 0}
         <div class="hello">
           <img src={avatar} alt="" />
-          <h2>What can I do for you?</h2>
-          <p>Ask anything, or add a file, folder or picture with <b>+</b>. You can also talk: press the microphone.</p>
-          {#if recent.length && !extended}
+          {#if chatProject}
+            <h2>New chat in {chatProject.name}</h2>
+            <p>Will works in <code>{shortPath(chatProject.folder)}</code> and reads the project’s notes in every chat here.</p>
+          {:else}
+            <h2>What can I do for you?</h2>
+            <p>Ask anything, or add a file, folder or picture with <b>+</b>. You can also talk: press the microphone.</p>
+          {/if}
+          {#if recent.length && !extended && !chatProject}
             <div class="recent">
               <div class="recent-head">
                 <span>Recent chats</span>
@@ -624,6 +719,7 @@
   .hello img { width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 6px 20px rgba(17, 18, 20, 0.15); margin-bottom: 10px; }
   .hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
   .hello p { max-width: 400px; color: var(--wisp-text-secondary); }
+  .hello code { font-size: 13px; color: var(--wisp-text); background: var(--wisp-surface-sunken); border-radius: 6px; padding: 1px 6px; }
   .recent {
     width: min(420px, 100%);
     margin-top: 26px;

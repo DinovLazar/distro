@@ -63,16 +63,36 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   Each part opens as a page inside the panel, with a back arrow (or Esc),
   while the chat stays in the middle. Until its phase is built, a page says
   what it will hold and which phase brings it (`src/lib/parts.ts`).
+- **Old chats and projects** (Phase 4.02, D-4.02-1 to 5):
+  - Every chat row has a **menu** (the "…" button, or a right click):
+    **Rename**, **Pin to the top**, **Move to a project** and **Delete**
+    (asks once more). Pinned chats sit under "Pinned" at the top. These go to
+    Hermes's own chat store (`PATCH` and `DELETE /api/sessions/{id}`).
+  - A **project is a folder with its chats** (D-4.02-1). **New project** asks
+    for a name and makes `~/Projects/<name>` (or `<name> 2`; Q23 may move it).
+    Clicking a project opens its page inside the left panel (back arrow or
+    Esc): **New chat in this project**, its folder (click to open it in
+    Files), **Notes for Will**, and its chats with their own search. The menu
+    on the page renames the project, opens the folder, or removes the project
+    (its chats and folder stay).
+  - Chats get into a project by starting there, and move in or out from their
+    menu (D-4.02-2). A chat in a project shows the project's name in the chat
+    list and before its title in the header (click it to open the project).
+  - Every message in a project's chat tells Will the project's name, folder and
+    notes (Hermes's per-run `instructions`, added to the system prompt).
+  - The project list is Wisp's own: `~/.config/wisp/projects.json`
+    (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves.
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ProjectList` (Projects, above it), `HarnessPanel` (the right panel and its part pages), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
-| `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list |
+| `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |
+| `src-tauri/src/projects.rs` | Projects (4.02): the list in `~/.config/wisp/projects.json`, their folders, and what Will is told in a project's chats |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
 | `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
 | `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
@@ -91,6 +111,9 @@ npm ci
 npx tauri dev                        # live reload
 npx tauri build --no-bundle          # -> src-tauri/target/release/wisp-chat
 npm run check                        # type check
+(cd src-tauri && cargo test)         # projects store
+# against a running Hermes with chats wisp-a and wisp-b:
+(cd src-tauri && cargo test -- --ignored old_chats_live)
 ```
 
 The image build compiles it in its own Fedora 45 stage (`Containerfile`,
@@ -106,7 +129,13 @@ not on `PATH`.
 
 ## Open ends
 
-- The harness pages and Projects are held places: phases 4.02 to 4.06 fill them in.
+- The harness pages are held places: phases 4.03 to 4.06 fill them in.
+- Will is told a project's folder in words; Hermes's API server has no way to
+  start a run in a folder, so Will's terminal starts where Hermes runs and
+  Will moves to the folder itself.
+- Projects are Wisp's own list, not Hermes's `projects.db` (whose projects are
+  matched to chats by the folder a terminal session ran in).
+- Searching chats looks at titles and first messages, not whole chats.
 - GNOME doesn't animate a client's own resize, so the window frame changes in
   one step; the panels slide in after it.
 - An allow/deny answered over the dots shows in the chat as "answered
