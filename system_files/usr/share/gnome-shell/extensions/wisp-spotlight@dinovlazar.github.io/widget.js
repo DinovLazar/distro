@@ -26,21 +26,25 @@ function formatDuration(us) {
     return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-// Colour and status line for each chat state (D-2.03-1).
+// Colour, status and time for each chat state (D-2.03-1).
 function describe(chat) {
     const time = formatDuration(chat.elapsed);
     switch (chat.state) {
     case 'working':
-        return {colour: 'white', status: `Working · ${time}`};
+        return {colour: 'white', status: 'Working…', time};
     case 'needs-you':
-        return {colour: 'yellow', status: `Needs your yes · ${time}`};
+        return {colour: 'yellow', status: 'Waiting for your yes', time};
     case 'ready':
-        return {colour: 'green', status: `Answer ready · took ${time}`};
+        return {colour: 'green', status: 'Answer ready', time};
     case 'failed':
-        return {colour: 'gray', status: 'Didn’t finish'};
+        return {colour: 'gray', status: 'Didn’t finish', time: ''};
     default:
-        return {colour: 'gray', status: `Seen · took ${time}`};
+        return {colour: 'gray', status: 'Seen', time};
     }
+}
+
+function capitalise(text) {
+    return text ? text[0].toUpperCase() + text.slice(1) : text;
 }
 
 export class ChatWidget {
@@ -55,11 +59,15 @@ export class ChatWidget {
 
         // Header: Will and a one-line summary.
         const header = new St.BoxLayout({style_class: 'wisp-widget-header'});
-        header.add_child(new St.Icon({
+        const avatar = new St.Bin({
+            style_class: 'wisp-widget-avatar',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        avatar.set_child(new St.Icon({
             gicon: new Gio.FileIcon({file: iconFile}),
             style_class: 'wisp-widget-will',
-            y_align: Clutter.ActorAlign.CENTER,
         }));
+        header.add_child(avatar);
         const titles = new St.BoxLayout({vertical: true, y_align: Clutter.ActorAlign.CENTER});
         titles.add_child(new St.Label({style_class: 'wisp-widget-title', text: 'Will'}));
         this._summary = new St.Label({style_class: 'wisp-widget-summary'});
@@ -72,12 +80,22 @@ export class ChatWidget {
 
         // Always under the list: everything else lives in the harness app.
         this._showAll = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-more'});
-        this._showAllLabel = new St.Label({
-            style_class: 'wisp-widget-more-label',
+        const more = new St.BoxLayout({
+            style_class: 'wisp-widget-more-box',
             x_expand: true,
             x_align: Clutter.ActorAlign.CENTER,
         });
-        this._showAll.add_child(this._showAllLabel);
+        this._showAllLabel = new St.Label({
+            style_class: 'wisp-widget-more-label',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        more.add_child(this._showAllLabel);
+        more.add_child(new St.Icon({
+            icon_name: 'go-next-symbolic',
+            style_class: 'wisp-widget-more-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this._showAll.add_child(more);
         this._showAll.connect('activate', () => this._onShowAll());
         menu.addMenuItem(this._showAll);
 
@@ -103,32 +121,53 @@ export class ChatWidget {
             parts.push(`${count('needs-you')} need${count('needs-you') === 1 ? 's' : ''} you`);
         if (count('ready'))
             parts.push(`${count('ready')} ready`);
-        this._summary.text = parts.length ? parts.join(' · ') : 'All caught up';
+        this._summary.text = parts.length ? parts.join('  ·  ') : 'All caught up';
 
         this._section.removeAll();
         for (const chat of chats.slice(0, MAX_ROWS))
             this._section.addMenuItem(this._row(chat));
         const more = chats.length - MAX_ROWS;
-        this._showAllLabel.text = more > 0 ? `Show all chats (${more} more)` : 'Show all chats';
+        this._showAllLabel.text = more > 0 ? `Show all ${chats.length} chats` : 'Show all chats';
     }
 
+    // [status chip] Title              2m 10s
+    //               Working…
+    // The chip is a little piece of the black top bar with the chat's dot in
+    // it, so the widget and the dots read as one thing.
     _row(chat) {
-        const item = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-row'});
-        const {colour, status} = describe(chat);
+        const {colour, status, time} = describe(chat);
+        const item = new PopupMenu.PopupBaseMenuItem({
+            style_class: `wisp-widget-row wisp-widget-row-${chat.state}`,
+        });
+        item._ornamentIcon?.hide();
 
-        item.add_child(new St.Widget({
-            style_class: `wisp-dot wisp-dot-${colour} wisp-widget-dot`,
+        const chip = new St.Bin({
+            style_class: 'wisp-widget-chip',
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        chip.set_child(new St.Widget({
+            style_class: `wisp-dot wisp-dot-${colour}`,
+            x_align: Clutter.ActorAlign.CENTER,
             y_align: Clutter.ActorAlign.CENTER,
         }));
-        const text = new St.BoxLayout({vertical: true, x_expand: true});
-        const title = new St.Label({style_class: 'wisp-widget-chat', text: chat.title});
+        item.add_child(chip);
+
+        const text = new St.BoxLayout({
+            vertical: true,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const title = new St.Label({style_class: 'wisp-widget-chat', text: capitalise(chat.title)});
         title.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
         text.add_child(title);
-        text.add_child(new St.Label({
-            style_class: `wisp-widget-status wisp-widget-status-${chat.state}`,
-            text: status,
-        }));
+        text.add_child(new St.Label({style_class: 'wisp-widget-status', text: status}));
         item.add_child(text);
+
+        item.add_child(new St.Label({
+            style_class: 'wisp-widget-time',
+            text: time,
+            y_align: Clutter.ActorAlign.START,
+        }));
 
         item.connect('activate', () => this._onChatClicked(chat));
         return item;
