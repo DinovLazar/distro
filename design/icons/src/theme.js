@@ -142,6 +142,12 @@ D['org.gnome.FileRoller'] = (S) => S.rect(104, 180, 304, 228, 28, 'amber') + S.r
 D['org.gnome.Tour'] = (S) => S.circle(256, 256, 164, 'blue-l') + B.flat.terminal().replace(/^.*?<path d="M148/s, '<path d="M148').replace(/<\/svg>$/, '').replace('#F1F2F6', '#15171E');
 // Popular apps (Wisp's own drawings, not the projects' logos)
 // Firefox (Wisp drawing): a flame-orange fox curled around a purple globe, tail over the top.
+function bandShapes(S, b, role, round = 6) {
+  if (S.kind === 'flat') return S.shape([...b.out, ...b.inn.slice().reverse()], role, round);
+  let s = '';
+  for (let i = 0; i < b.out.length - 1; i++) s += S.shape([b.inn[i], b.out[i], b.out[i + 1], b.inn[i + 1]], role);
+  return s;
+}
 let pathUid = 0;
 function facetPath(d, r, cx, cy) {
   // low-poly fill for any outline: a jittered triangle grid, lit from the top left, clipped to the path
@@ -164,22 +170,22 @@ function facetPath(d, r, cx, cy) {
 }
 const pathOf = (S, d, r, cx = 256, cy = 256) => (S.kind === 'flat' ? `<path d="${d}" fill="${flatCol(r)}"/>` : facetPath(d, r, cx, cy));
 D['firefox'] = (S) => {
-  const fox = 'M112 110 C80 170 62 240 78 310 C96 390 170 452 262 454 C360 456 446 388 456 290 C464 220 440 160 400 122 C360 88 220 70 150 92Z';
-  const glow = 'M404 236 C426 300 410 362 356 400 C318 426 268 432 226 420 C300 414 364 370 384 300Z';
-  const tail = 'M462 276 C462 180 404 104 322 96 C288 92 258 102 234 120 C286 122 338 140 372 176 C394 200 404 230 404 262 C430 252 450 262 462 276Z';
-  const tailTip = 'M326 102 C294 98 262 106 238 122 C268 120 296 124 322 132 C312 120 316 110 326 102Z';
+  const fox = 'M100 150 C70 210 66 290 92 350 C130 432 210 466 290 458 C380 450 450 380 460 290 C466 230 450 170 410 128 C360 86 240 66 150 96 C126 106 110 124 100 150Z';
+  const glow = 'M386 330 C372 372 334 404 290 414 C258 422 226 420 200 410 C232 438 300 446 352 416 C390 394 412 352 386 330Z';
+  const tail = 'M416 408 C458 344 466 224 412 138 C376 100 330 90 290 94 C266 96 246 104 230 118 C286 120 340 140 372 178 C400 210 410 252 406 292 C404 336 404 372 416 408Z';
+  const tailTip = 'M312 94 C284 92 254 100 230 118 C262 116 292 122 318 132 C306 118 304 104 312 94Z';
   const backEar = 'M150 130 L178 40 L216 122Z';
-  const head = 'M96 152 L108 50 L172 118 C202 110 240 120 264 140 L302 168 C284 184 254 188 230 182 C200 202 178 230 162 264 C128 242 98 204 96 152Z';
+  const head = 'M96 152 L108 50 L172 118 C202 110 240 120 266 140 C282 150 296 158 304 168 C300 180 280 188 256 186 C228 188 200 206 180 232 C172 244 166 254 162 264 C128 242 98 204 96 152Z';
   const earIn = 'M117 132 L123 80 L157 120Z';
-  const cheek = 'M170 212 C190 188 220 178 252 184 C228 202 202 216 170 212Z';
+  const cheek = 'M176 222 C196 196 226 184 256 186 C232 200 206 216 176 222Z';
   let s = pathOf(S, fox, 'orange-d') + pathOf(S, glow, 'amber');
   s += S.kind === 'flat'
     ? `<clipPath id="ffg"><circle cx="262" cy="268" r="128"/></clipPath><circle cx="262" cy="268" r="128" fill="#6A48E8"/><g clip-path="url(#ffg)"><circle cx="232" cy="236" r="108" fill="#8B67FF"/>` +
       `<path d="M206 214 C232 196 270 200 286 220 C272 240 244 246 222 242 C206 238 198 226 206 214Z M286 288 C314 278 350 290 362 318 C340 344 304 350 286 332 C276 318 276 298 286 288Z" fill="#A98CFF"/></g>`
     : S.circle(262, 268, 128, 'purple') + S.shape([[206, 214], [286, 220], [222, 242]], 'purple-l') + S.shape([[286, 288], [362, 318], [286, 332]], 'purple-l');
   s += pathOf(S, tail, 'orange') + pathOf(S, tailTip, 'amber');
-  s += pathOf(S, backEar, 'orange-d') + pathOf(S, head, 'orange', 180, 160) + pathOf(S, earIn, 'red-d') + pathOf(S, cheek, 'amber-l');
-  s += `<ellipse cx="216" cy="146" rx="11" ry="8" fill="#2B2F39" transform="rotate(20 216 146)"/><circle cx="298" cy="168" r="9" fill="#2B2F39"/>`;
+  s += pathOf(S, backEar, 'orange-d') + pathOf(S, head, 'orange', 180, 160) + pathOf(S, earIn, 'red-d') + pathOf(S, cheek, 'orange-l');
+  s += `<ellipse cx="216" cy="146" rx="11" ry="8" fill="#2B2F39" transform="rotate(20 216 146)"/><circle cx="300" cy="168" r="9" fill="#2B2F39"/>`;
   return s;
 };
 const chromeLike = (S, a, b, c, mid) => S.shape(wedge(256, 256, 164, -30, 90), a, 4) + S.shape(wedge(256, 256, 164, 90, 210), b, 4) + S.shape(wedge(256, 256, 164, 210, 330), c, 4) + S.circle(256, 256, 80, 'white') + S.circle(256, 256, 58, mid);
