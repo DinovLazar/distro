@@ -597,7 +597,7 @@ export default class WispSpotlightExtension extends Extension {
         }
     }
 
-    // The user pressed Deny, Always allow or Allow on the popup.
+    // The user pressed Deny, Allow or Always allow on the popup.
     async _answerApproval(request, choice) {
         const chat = request.chat;
         try {

@@ -29,7 +29,7 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 
 | Kind of step | Buttons (D-2.05-1) |
 |---|---|
-| Asks on your level: installing apps, changing settings, files outside Will's folders, sending or posting | **Deny**, **Always allow**, **Allow** |
+| Asks on your level: installing apps, changing settings, files outside Will's folders, sending or posting | **Deny**, **Allow**, **Always allow** |
 | Always asks: deleting, admin or system changes, money or passwords, Will's own rules, or anything Hermes's own safety check flags | **Deny**, **Allow once**, and a line saying why |
 
 - **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).

@@ -42,7 +42,7 @@ The user expects to add and change a lot during testing.
 - When the agent needs a yes, the **allow/deny popup appears above the dots**, in the same place as the widget (the user, 2026-12-05; D-2.01-3).
 - How often it asks depends on the level the user picks: **Careful, Balanced (default) or Free**. Deleting files, admin or system changes, and anything with money or passwords **always ask** (D-2.01-4).
 - It **drops down by itself** but **does not take the keyboard**, so a stray Enter in another app can't answer it (the user, 2026-12-05; D-2.05-2).
-- Buttons: **Deny**, **Always allow**, **Allow** (the user, 2026-12-05; D-2.05-1). Steps on the always-ask list get only **Deny** and **Allow once**. No answer in an hour counts as a no.
+- Buttons: **Deny**, **Allow**, **Always allow** (the user, 2026-12-05; D-2.05-1). Steps on the always-ask list get only **Deny** and **Allow once**. No answer in an hour counts as a no.
 
 How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - **One tap** of Super opens the spotlight; a **double tap** opens GNOME's overview; **Super+A** opens the apps view.

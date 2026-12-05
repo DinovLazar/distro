@@ -9,7 +9,7 @@
 // hermes-plugins/wisp-autonomy). This file only shows the question and sends
 // the answer back:
 //   - A request the plugin marks "ask" (installs, settings, files outside the
-//     free folders, sending or posting) gets Deny, Always allow and Allow
+//     free folders, sending or posting) gets Deny, Allow and Always allow
 //     (the user, 5 Dec). Always allow is remembered by Hermes for that kind of
 //     step (say, "flatpak install"), in every chat, until removed.
 //   - Anything on the always-ask list (deleting, admin or system changes,
@@ -184,7 +184,8 @@ export class ApprovalPopups {
         body.add_child(this._note);
         this.actor.add_child(body);
 
-        // Deny, Always allow and Allow in a row; Allow is the blue one.
+        // Deny, Allow and Always allow in a row; Allow, the blue one, sits in
+        // the middle (the user, 5 Dec).
         const buttons = new St.BoxLayout({style_class: 'wisp-approval-buttons'});
         const button = (label, style, choice) => {
             const b = new St.Button({
@@ -198,8 +199,8 @@ export class ApprovalPopups {
             return b;
         };
         this._deny = button('Deny', 'wisp-approval-deny', 'deny');
-        this._always = button('Always allow', 'wisp-approval-always', 'always');
         this._allow = button('Allow', 'wisp-approval-allow', 'once');
+        this._always = button('Always allow', 'wisp-approval-always', 'always');
         this.actor.add_child(buttons);
 
         this._footer = new St.Label({
