@@ -20,6 +20,7 @@ const FAM = {
   purple: { f: ['#8B6CF0', '#6A4BD1', '#C2B3FF'], r: ['#43308F', '#8B6CF0', '#D3C7FF'] },
   green:  { f: ['#3CCB7F', '#24A863', '#8BE5B4'], r: ['#167A47', '#3CCB7F', '#B6F0CF'] },
   teal:   { f: ['#1FB8A6', '#138F81', '#7FE3D6'], r: ['#0B6158', '#1FB8A6', '#A6F0E6'] },
+  blurple: { f: ['#5865F2', '#4250D0', '#9AA2FF'], r: ['#2E37A6', '#5865F2', '#B9BFFF'] },
   clay:   { f: ['#D97757', '#B85C3E', '#EFA88F'], r: ['#8F3A22', '#D97757', '#F6C2AE'] },
 };
 function role(r) { const [n, v] = r.split('-'); return { fam: FAM[n], v: v || 'm' }; }
@@ -140,13 +141,15 @@ D['org.gnome.Boxes'] = (S) => S.shape([[256, 96], [408, 172], [256, 248], [104, 
 D['org.gnome.FileRoller'] = (S) => S.rect(104, 180, 304, 228, 28, 'amber') + S.rect(88, 124, 336, 80, 24, 'amber-d') + `<rect x="240" y="124" width="32" height="210" fill="#2B2F39" opacity=".85"/><rect x="226" y="290" width="60" height="60" rx="12" fill="#2B2F39"/>`;
 D['org.gnome.Tour'] = (S) => S.circle(256, 256, 164, 'blue-l') + B.flat.terminal().replace(/^.*?<path d="M148/s, '<path d="M148').replace(/<\/svg>$/, '').replace('#F1F2F6', '#15171E');
 // Popular apps (Wisp's own drawings, not the projects' logos)
-D['firefox'] = (S) => S.circle(256, 256, 172, 'orange') + S.shape([[118, 176], [140, 62], [222, 128]], 'orange', 20) +
-  st('M412 262 A156 156 0 0 1 262 412', '#FFD27A', 16) + S.circle(240, 242, 126, 'purple') +
-  `<g fill="none" stroke="#C2B3FF" stroke-width="12" stroke-linecap="round"><ellipse cx="240" cy="242" rx="52" ry="120"/><path d="M122 242 H358 M140 182 H340 M140 302 H340"/></g>`;
+D['firefox'] = (S) => S.shape([[318, 120], [376, 58], [394, 160]], 'orange', 18) + S.shape([[194, 120], [136, 58], [118, 160]], 'orange-d', 18) +
+  S.circle(256, 262, 168, 'orange') + st('M402 246 A146 146 0 0 1 240 408', '#FFD27A', 16) + S.circle(240, 246, 124, 'purple') +
+  `<g fill="none" stroke="#C2B3FF" stroke-width="12" stroke-linecap="round"><ellipse cx="240" cy="246" rx="50" ry="118"/><path d="M124 246 H356 M140 188 H340 M140 304 H340"/></g>`;
 const chromeLike = (S, a, b, c, mid) => S.shape(wedge(256, 256, 164, -30, 90), a, 4) + S.shape(wedge(256, 256, 164, 90, 210), b, 4) + S.shape(wedge(256, 256, 164, 210, 330), c, 4) + S.circle(256, 256, 80, 'white') + S.circle(256, 256, 58, mid);
 D['chromium'] = (S) => chromeLike(S, 'blue', 'sky', 'blue-d', 'sky');
 D['google-chrome'] = (S) => chromeLike(S, 'amber', 'green', 'red', 'blue');
-D['vim'] = (S) => S.shape([[256, 80], [432, 256], [256, 432], [80, 256]], 'green', 24) + st('M190 190 L256 330 L322 190', W, 34);
+D['vim'] = (S) => { const V = [[164, 172], [236, 172], [236, 198], [218, 198], [262, 300], [306, 198], [290, 198], [290, 172], [356, 172], [356, 198], [340, 198], [272, 354], [244, 354], [180, 198], [164, 198]];
+  return S.shape([[256, 70], [442, 256], [256, 442], [70, 256]], 'green-d', 28) + S.shape([[256, 104], [408, 256], [256, 408], [104, 256]], 'green', 20) +
+    `<polygon points="${P(V.map(([x, y]) => [x + 8, y + 10]))}" fill="#15171E" opacity=".35"/><polygon points="${P(V)}" fill="#F1F2F6" stroke="#F1F2F6" stroke-width="6" stroke-linejoin="round"/>`; };
 D['gimp'] = (S) => S.circle(236, 280, 146, 'paper') + `<circle cx="300" cy="352" r="28" fill="#C6C9D2"/>` +
   [['#F0545C', 170, 230], ['#F5A524', 220, 180], ['#3CCB7F', 290, 186], ['#4F6BFF', 160, 310]].map(([c, x, y]) => `<circle cx="${x}" cy="${y}" r="26" fill="${c}"/>`).join('') +
   `<g transform="translate(300 300) rotate(-45)"><rect x="0" y="-16" width="150" height="32" rx="16" fill="#2B2F39"/><rect x="-26" y="-18" width="30" height="36" fill="#A7ABB7"/><path d="M-26 -18 Q-80 0 -26 18Z" fill="#8B6CF0"/></g>`;
@@ -157,12 +160,15 @@ D['libreoffice-writer'] = (S) => office(S, 'blue', st('M142 326 H254 M142 364 H2
 D['libreoffice-calc'] = (S) => office(S, 'green', st('M140 318 H256 M140 356 H256 M178 304 V380 M218 304 V380', W, 10));
 D['libreoffice-impress'] = (S) => office(S, 'orange', `<rect x="146" y="340" width="22" height="36" rx="4" fill="#fff"/><rect x="184" y="320" width="22" height="56" rx="4" fill="#fff"/><rect x="222" y="306" width="22" height="70" rx="4" fill="#fff"/>`);
 D['libreoffice-startcenter'] = (S) => office(S, 'slate', st('M198 316 V374 M169 345 H227', W, 18));
-D['thunderbird'] = (S) => S.rect(88, 136, 336, 240, 36, 'sky') + st('M112 168 L256 284 L400 168', W, 24) + S.circle(372, 140, 46, 'blue');
+D['thunderbird'] = (S) => S.circle(256, 256, 166, 'sky-l') + S.circle(276, 276, 148, 'blue') +
+  S.rect(150, 196, 236, 160, 22, 'white') + st('M168 218 L268 292 L368 218', '#1BA3D6', 16);
 D['inkscape'] = (S) => S.circle(256, 256, 164, 'navy') + `<path d="M256 112 L332 244 L292 382 H220 L180 244Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>` + st('M256 190 V284', '#383D4A', 14) + `<circle cx="256" cy="296" r="20" fill="#383D4A"/><rect x="214" y="372" width="84" height="28" rx="8" fill="#8A91A3"/>`;
 D['blender'] = (S) => S.shape([[84, 238], [210, 170], [230, 210]], 'orange-d', 12) + S.shape([[120, 310], [200, 262], [220, 300]], 'orange-d', 12) + S.circle(286, 270, 130, 'orange') + S.circle(298, 262, 74, 'white') + S.circle(304, 258, 42, 'blue');
 D['com.obsproject.Studio'] = (S) => S.circle(256, 256, 164, 'ink') + `<circle cx="256" cy="256" r="104" fill="none" stroke="#fff" stroke-width="18"/><circle cx="256" cy="256" r="54" fill="#F0545C"/>`;
 D['steam'] = (S) => S.circle(150, 326, 76, 'slate-d') + S.circle(362, 326, 76, 'slate-d') + S.rect(80, 150, 352, 200, 100, 'slate-d') + st('M168 226 V302 M130 264 H206', W, 24) + `<circle cx="340" cy="226" r="20" fill="#3CCB7F"/><circle cx="382" cy="264" r="20" fill="#F0545C"/><circle cx="298" cy="264" r="20" fill="#4F6BFF"/><circle cx="340" cy="302" r="20" fill="#F5B83D"/>`;
-D['discord'] = (S) => S.shape([[160, 330], [244, 330], [148, 404]], 'purple', 16) + S.rect(96, 112, 320, 236, 64, 'purple') + `<ellipse cx="206" cy="232" rx="26" ry="32" fill="#fff"/><ellipse cx="306" cy="232" rx="26" ry="32" fill="#fff"/>`;
+D['discord'] = (S) => S.circle(256, 256, 164, 'blurple') +
+  `<rect x="150" y="176" width="212" height="150" rx="66" fill="#fff"/><circle cx="190" cy="304" r="34" fill="#fff"/><circle cx="322" cy="304" r="34" fill="#fff"/>` +
+  `<ellipse cx="216" cy="262" rx="20" ry="24" fill="#5865F2"/><ellipse cx="296" cy="262" rx="20" ry="24" fill="#5865F2"/>`;
 D['spotify'] = (S) => S.circle(256, 256, 164, 'green') + st('M156 206 C226 180 300 186 362 216 M172 264 C232 244 290 250 342 274 M188 318 C236 304 280 308 320 326', '#15171E', 26);
 D['telegram'] = (S) => S.circle(256, 256, 164, 'sky') + `<path d="M134 250 L374 158 L332 360 L258 312 L224 352 L220 292Z" fill="#fff" stroke="#fff" stroke-width="10" stroke-linejoin="round"/><path d="M220 292 L374 158 L258 312Z" fill="#CFE6FA"/>`;
 D['code'] = (S) => S.rect(88, 88, 336, 336, 72, 'sky') + st('M216 184 L148 256 L216 328 M296 184 L364 256 L296 328', W, 32);
