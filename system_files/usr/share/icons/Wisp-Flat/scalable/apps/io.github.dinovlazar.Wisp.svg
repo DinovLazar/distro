@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs></defs><g transform="translate(40 32) scale(6.6)">
+  
+  
+  <polygon points="8,6 26,20 14,32" fill="#7D93FF"/>
+  <polygon points="56,6 38,20 50,32" fill="#5D78FF"/>
+  <polygon points="11,11 22,20 15,27" fill="#2B2F39"/>
+  <polygon points="53,11 42,20 49,27" fill="#2B2F39"/>
+  
+  <polygon points="26,20 32,18 32,40 14,32" fill="#7D93FF"/>
+  <polygon points="38,20 32,18 32,40 50,32" fill="#7D93FF"/>
+  <polygon points="14,32 32,40 32,58 6,38" fill="#7D93FF"/>
+  <polygon points="50,32 32,40 32,58 58,38" fill="#5D78FF"/>
+  
+  <polygon points="22,42 32,40 32,58" fill="#F1F2F6"/>
+  <polygon points="42,42 32,40 32,58" fill="#F1F2F6"/>
+  
+  <ellipse cx="23" cy="34" rx="3" ry="3.4" fill="#15171E"/>
+  <ellipse cx="41" cy="34" rx="3" ry="3.4" fill="#15171E"/>
+  <circle cx="22" cy="33" r="1" fill="#FFFFFF"/>
+  <circle cx="40" cy="33" r="1" fill="#FFFFFF"/>
+  <polygon points="29,53 35,53 32,58" fill="#15171E"/>
+</g><circle cx="420" cy="420" r="34" fill="#4F6BFF"/></svg>

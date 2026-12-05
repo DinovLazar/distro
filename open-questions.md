@@ -11,7 +11,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
 | Q10 | Every preinstalled app | Phase 7.01 | Asked one by one |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
-| Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user |
+| Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user. Icons done 2026-12-05: Wisp Flat by default, Wisp Facet as the option (D-7.03-4, D-7.03-5) |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | |

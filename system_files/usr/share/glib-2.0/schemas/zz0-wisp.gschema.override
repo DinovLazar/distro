@@ -3,3 +3,8 @@
 # Top bar: turn on the Ubuntu-style Wisp top bar and tray icons (D-7.04-1, D-7.04-2).
 [org.gnome.shell]
 enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com']
+
+# Icons: Wisp Flat by default (D-7.03-4). Wisp Facet is the other choice:
+# gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Facet'
+[org.gnome.desktop.interface]
+icon-theme='Wisp-Flat'

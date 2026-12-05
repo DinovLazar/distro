@@ -12,6 +12,17 @@ dnf5 install -y gnome-shell-extension-appindicator
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
+# Wisp icon themes (D-7.03-4): Wisp-Flat is the default, Wisp-Facet the option.
+# Anything they do not draw falls back to Adwaita and hicolor.
+for theme in Wisp-Flat Wisp-Facet; do
+    test -f "/usr/share/icons/$theme/index.theme"
+    if command -v gtk4-update-icon-cache >/dev/null; then
+        gtk4-update-icon-cache -f -t "/usr/share/icons/$theme"
+    elif command -v gtk-update-icon-cache >/dev/null; then
+        gtk-update-icon-cache -f -t "/usr/share/icons/$theme"
+    fi
+done
+
 # Apply Wisp's GNOME default settings (system_files/usr/share/glib-2.0/schemas/)
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 

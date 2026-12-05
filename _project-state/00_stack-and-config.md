@@ -95,3 +95,11 @@ The only home for the stack: base system, build tooling, components and their ex
 | Autonomy levels | Hermes plugin `wisp-autonomy` 0.1.0 (Python, `pre_tool_call` hook returning `{"action": "approve"}`), shipped in `/usr/share/wisp/hermes-plugins/`; level in `~/.config/wisp/autonomy.json` | D-2.05-3 |
 | Hermes settings Wisp needs | `approvals.mode: manual`, `approvals.timeout: 3600`, `plugins.enabled: [wisp-autonomy]` in `~/.hermes/config.yaml` | D-2.05-1, D-2.05-3 |
 | Tested against | Hermes Agent main `28829d1f` (4 Dec 2026), Python 3.13, with a stand-in model; GNOME Shell 46 headless | — |
+
+## 2026-12-05 — Icon themes (Phase 7.03)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Icon themes | `Wisp-Flat` (default) and `Wisp-Facet`, freedesktop icon themes in `/usr/share/icons/`, scalable SVG only, `Inherits=Adwaita,hicolor`; icon cache built in `build.sh` | D-7.03-4, D-7.03-5 |
+| Default | `org.gnome.desktop.interface icon-theme='Wisp-Flat'` in `zz0-wisp.gschema.override` | D-7.03-4 |
+| Generator | Node + Playwright scripts in `design/icons/src/` (no runtime dependency) | D-7.03-5 |
