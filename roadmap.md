@@ -30,6 +30,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 2.03 | Taskbar dots | The prompt animates into the taskbar's right corner as a dot; two rows of dots, coloured by progress |
 | 2.04 | Small widget | Opens on hover or click over the dots; active and recent chats; click opens chat-view |
 | 2.05 | Agent actions and safety | Built 2026-12-05 (D-2.05-1 to 3), waiting for the VM test: allow/deny popups under the dots (Deny, Allow, Always allow), and the Careful / Balanced / Free rules as a Hermes plugin |
+| 2.06 | Will's hands | Built 2026-12-06 (D-2.06-1 to 4), waiting for the VM test: Will sees and uses the GNOME desktop through the Wisp extension (screenshots, clicks, typing, a glow with Stop) and reads windows through Hermes's computer_use; browses with Hermes's own Chromium; searches the web for free, with a key optional in Settings |
 
 ## Part 3 — Chat-view
 

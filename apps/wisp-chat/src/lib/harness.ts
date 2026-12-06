@@ -342,6 +342,11 @@ export type Level = "careful" | "balanced" | "free";
 export const getProviders = () => invoke<Providers>("providers");
 export const saveKey = (id: string, key: string) => invoke<string | null>("save_key", { id, key });
 export const removeKey = (id: string) => invoke<void>("remove_key", { id });
+// Web search (Phase 2.06, D-2.06-1): free with no sign-up, or a service's key
+export type WebSearch = { using: string; keys: Providers["keys"] };
+export const getWebSearch = () => invoke<WebSearch>("web_search");
+export const saveSearchKey = (id: string, key: string) => invoke<void>("save_search_key", { id, key });
+export const removeSearchKey = (id: string) => invoke<void>("remove_search_key", { id });
 export const chatgptSignIn = () => invoke<{ session_id: string; code: string; url: string }>("chatgpt_sign_in");
 export const chatgptSignInStatus = (sessionId: string) =>
   invoke<[string, string | null]>("chatgpt_sign_in_status", { sessionId });

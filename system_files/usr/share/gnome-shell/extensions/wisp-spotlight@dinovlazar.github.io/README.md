@@ -60,6 +60,14 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 
 Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
 
+## Will's eyes and hands (Phase 2.06)
+
+`desktop.js` lets Will see and use the desktop (D-2.06-3). GNOME on Wayland lets no ordinary program look at the screen or move the mouse, so the extension does it: a D-Bus object, `io.github.dinovlazar.Wisp.Desktop` at `/io/github/dinovlazar/Wisp/Desktop` on `org.gnome.Shell`, with `Screenshot`, `Windows`, `Activate`, `Click`, `Move`, `Drag`, `Scroll`, `Type`, `Key` and `Focused`. Will reaches it through the `wisp-desktop` Hermes plugin (`/usr/share/wisp/hermes-plugins/wisp-desktop/`).
+
+- **Who may call:** only Will's engine. A call is answered when the calling program, or one of the programs that started it, runs from `/usr/lib/wisp/hermes`; anything else gets `AccessDenied`. (A test session can add places with `WISP_DESKTOP_CALLERS`, colon-separated, in gnome-shell's environment.)
+- **Clicks and keys** go through a virtual mouse and keyboard (Clutter's virtual input devices, as gnome-remote-desktop uses), so the real pointer moves. **Text** goes to an app's text box whole through GNOME's input method, so accents and emoji type whatever the keyboard layout; elsewhere it is typed key by key. **Password boxes:** `Type` refuses while one has the keyboard.
+- **While Will acts** a Wisp-blue line runs round the screen with a pill, "Will is using your computer", and **Stop**. Stop ends every run Will is working on and refuses his clicks for a few seconds. A ring shows where he clicked. None of it shows in his own screenshots.
+
 ## Files
 
 | File | What it does |
@@ -71,6 +79,7 @@ Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share
 | `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
+| `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

@@ -12,6 +12,8 @@ Phase 2.05. Decides which of Will's steps need your yes, from the level you pick
 
 How it works: Hermes calls the plugin's `pre_tool_call` hook before every tool call. When a step needs a yes, the plugin returns `{"action": "approve", "message": ..., "rule_key": ...}` and Hermes's own approval gate asks the user. The message is three lines: a plain title, the command or path, and a tag (`[wisp-ask]` or `[wisp-always:delete]`) that tells the popup which buttons to show. The rule key (`wisp-ask:install:flatpak-install`) is what "Always allow" remembers, so it stays narrow. A shell command that Hermes's own check already flags is left to Hermes, so you get one popup, not two.
 
+**Using the desktop and the browser** (Phase 2.06): screenshots, listing windows and reading a window's buttons are free; clicking, typing, keys and scrolling (Wisp's `desktop` tool, Hermes's `computer_use`) and acting in Will's browser ask on Careful only, like running a program. Hermes's own computer_use asks its own question before every click; `wisp-engine-setup` tells it once (`cua:<action>:background` lines in `command_allowlist`) to leave those to these rules, so there is one question, not two.
+
 This is a best-effort reading of commands and paths, not a sandbox. Hermes's hard blocklist stays on underneath.
 
 ## Settings

@@ -222,6 +222,8 @@ READ_ONLY_TOOLS = {
 }
 SEND_TOOLS = {"send_message", "discord_tool", "react_to_message"}
 READ_ONLY_COMPUTER_ACTIONS = {"capture", "wait", "list_apps", "list_windows"}
+# Wisp's own desktop tool (Phase 2.06, wisp-desktop plugin): looking is free.
+READ_ONLY_DESKTOP_ACTIONS = {"screenshot", "windows", "wait"}
 READ_ONLY_WORDS = re.compile(r"(^|_)(get|list|search|read|view|fetch|find|query|status|describe|show|lookup)(_|$)")
 
 
@@ -259,6 +261,16 @@ def _classify(name: str, args: dict, settings: Settings) -> Verdict | None:
         if action in READ_ONLY_COMPUTER_ACTIONS:
             return None
         return Verdict("careful", "computer", "Use your mouse and keyboard", action.replace("_", " "))
+    if name == "desktop":
+        action = str(args.get("action", "")).lower()
+        if action in READ_ONLY_DESKTOP_ACTIONS:
+            return None
+        detail = action.replace("_", " ")
+        if action == "type":
+            detail = f"Type: {str(args.get('text', ''))[:200]}"
+        elif action == "key":
+            detail = f"Press {args.get('keys', '')}"
+        return Verdict("careful", "computer", "Use your mouse and keyboard", detail, "desktop")
     if name in SEND_TOOLS:
         return Verdict("ask", "send", "Send a message", _short(args))
     if name == "cronjob_manage":

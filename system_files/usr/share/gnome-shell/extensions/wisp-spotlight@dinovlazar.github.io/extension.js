@@ -26,6 +26,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ApprovalPopups} from './approvals.js';
 import {CronWatch} from './crons.js';
+import {DesktopControl} from './desktop.js';
 import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
 import {ChatLink} from './link.js';
@@ -564,9 +565,13 @@ export default class WispSpotlightExtension extends Extension {
         });
         this._lastTap = 0;
         this._superKey = new SuperKey(() => this._onSuper());
+        // Will's eyes and hands on the desktop (Phase 2.06, D-2.06-3)
+        this._desktop = new DesktopControl(this);
     }
 
     disable() {
+        this._desktop?.destroy();
+        this._desktop = null;
         this.recorder?.destroy();
         this.recorder = null;
         this._crons?.destroy();
@@ -651,6 +656,16 @@ export default class WispSpotlightExtension extends Extension {
         this._dots.reveal(chat);
         this._startChat(chat).catch(logError);
         return true;
+    }
+
+    // The Stop button on "Will is using your computer" (desktop.js): end
+    // every run Will is still working on.
+    stopWill() {
+        for (const chat of this._dots?.chats ?? []) {
+            const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
+            if (busy && typeof chat.runId === 'string')
+                this._engine?.stop(chat.runId).catch(logError);
+        }
     }
 
     _setState(chat, state) {

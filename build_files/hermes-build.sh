@@ -24,8 +24,9 @@ python3() { if command -v python3.14 >/dev/null; then command python3.14 "$@"; e
 # all = everything Hermes needs in every session; anthropic = Claude by API key
 # (D-2.01-1); voice = speech-to-text on the PC (D-3.01-2); messaging = phone
 # chat through Telegram, Discord, Slack and the like (D-4.01-2); documents =
-# reading Office files and PDFs.
-EXTRAS=(all anthropic voice messaging documents)
+# reading Office files and PDFs; computer-use = the MCP client Hermes talks to
+# cua-driver with (Will reading windows, D-2.06-3).
+EXTRAS=(all anthropic voice messaging documents computer-use)
 
 git clone --quiet --depth 1 --branch "$TAG" https://github.com/NousResearch/hermes-agent.git "$ROOT"
 cd "$ROOT"
@@ -41,9 +42,13 @@ rm -rf .git tests website
 
 export HERMES_RUNTIME_DIR="$ROOT/tools"
 
-# The tools Hermes expects in its store (same list as its Docker image, minus
-# Chromium: Will's browser tool downloads that on first use)
-python3 -c 'from pm import ensure; [ensure(n, explicit=True) for n in ("uv", "python", "node", "npm", "pnpm", "ffmpeg", "ripgrep")]'
+# The tools Hermes expects in its store (same list as its Docker image), plus
+# Will's hands (Phase 2.06): Chromium for his browser tool (D-2.06-2), baked
+# in because the tree is read-only and Will should browse from the first boot,
+# and cua-driver, which reads the buttons and text of windows through
+# accessibility for Hermes's computer-use tool (D-2.06-3). Both are pinned and
+# hash-checked by Hermes's pm/lock.json.
+python3 -c 'from pm import ensure; [ensure(n, explicit=True) for n in ("uv", "python", "node", "npm", "pnpm", "ffmpeg", "ripgrep", "chromium", "cua-driver")]'
 PYTHON="$(python3 -c 'from pm import installed_package; print(installed_package("python").binary)')"
 
 # Hermes's own package manager runtime, sealed into the tree
@@ -105,6 +110,13 @@ marker.write_text(json.dumps({"schema": 1, "deployment_kind": "image", "manager"
     sort_keys=True, separators=(",", ":")) + "\n")
 marker.chmod(0o444)
 PY
+
+# Where Will's Chromium is, as Hermes's Docker image records it (the path
+# differs per build); Hermes reads /etc/hermes/chromium-executable-path.
+browser_bin="$(python3 -c 'from pm import installed_package; print(installed_package("chromium").binary)')"
+test -x "$browser_bin"
+printf '%s' "$browser_bin" > /out-etc/hermes/chromium-executable-path
+chmod 0444 /out-etc/hermes/chromium-executable-path
 
 # No build leftovers, locks or world-writable files in the image
 rm -f "$ROOT/.venv/.lock" "$ROOT/pm-runtime/.lock"

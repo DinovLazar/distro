@@ -139,6 +139,19 @@ export class Engine {
     }
 
     /**
+     * Stop a run, as the Wisp app's stop button does (the Stop button of
+     * "Will is using your computer", Phase 2.06).
+     *
+     * @param {string} runId - the run to stop
+     */
+    async stop(runId) {
+        const {base, key} = this._config();
+        const msg = this._message('POST', `${base}/v1/runs/${runId}/stop`, key, {});
+        await this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        return msg.get_status() === Soup.Status.OK;
+    }
+
+    /**
      * Answer an approval request.
      *
      * @param {object} request - from approvals.js: runId, requestId, generation

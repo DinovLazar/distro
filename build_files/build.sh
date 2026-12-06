@@ -166,4 +166,15 @@ test -x /usr/libexec/wisp/wisp-recording
 test -x /usr/libexec/wisp/wisp-agent-folder
 test -f /usr/share/wisp/hermes-plugins/wisp-agent-folder/plugin.yaml
 systemctl --global enable wisp-agent-folder.path
+# Will's hands (Phase 2.06): his Chromium (D-2.06-2) must find every library
+# it needs in this image, cua-driver (D-2.06-3) must be in Hermes's tree, and
+# the wisp-desktop Hermes plugin drives the screen through the Wisp extension.
+chromium_bin="$(cat /etc/hermes/chromium-executable-path)"
+test -x "$chromium_bin"
+if ldd "$chromium_bin" | grep 'not found'; then
+    echo "Will's Chromium is missing the libraries above" >&2
+    exit 1
+fi
+test -n "$(find /usr/lib/wisp/hermes/tools -name cua-driver -type f -perm -u+x | head -n1)"
+test -f /usr/share/wisp/hermes-plugins/wisp-desktop/plugin.yaml
 systemctl --global enable wisp-engine.service
