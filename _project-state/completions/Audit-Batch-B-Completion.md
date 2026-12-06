@@ -113,7 +113,7 @@ Deleted: none. No packages, crates, npm modules or lockfile changes.
 - file-map.md: the new files and the changed descriptions.
 - 00_stack-and-config.md: one appended entry for the runtime files, the health-check unit change, the removed overrides and the CI step.
 - CLAUDE.md: one bullet under "Decisions so far".
-- open-questions.md and roadmap.md were **not** edited (this run's rules). The lead should add the questions in section 8 to open-questions.md.
+- open-questions.md: the questions in section 8 are Q36 to Q47 there (Q40 is the engine-key proposal BLD-P08). roadmap.md was not edited.
 
 ## 7. Tested in the VM
 Not yet. Checks run on the Mac (no GNOME, no Rust toolchain), re-run for this report on the final tree:
