@@ -6,7 +6,7 @@
   // runs. When a run finishes, the taskbar dot goes green and a
   // notification says so (D-4.03-2, the Wisp GNOME Shell extension).
   import { onMount, tick } from "svelte";
-  import { slide } from "svelte/transition";
+  import { wispSlide } from "../lib/motion";
   import { asEngineError, type ChatSummary } from "../lib/engine";
   import { chatName, whenLabel } from "../lib/chats";
   import {
@@ -148,7 +148,7 @@
   {#if making}
     <form
       class="hp-card"
-      transition:slide={{ duration: 160 }}
+      transition:wispSlide
       onsubmit={(e) => {
         e.preventDefault();
         save();
@@ -212,7 +212,7 @@
             </span>
           </button>
           {#if open}
-            <div class="details" transition:slide={{ duration: 160 }}>
+            <div class="details" transition:wispSlide>
               <p class="prompt">{job.prompt}</p>
               {#if job.last_run}
                 <p class="hp-sub">

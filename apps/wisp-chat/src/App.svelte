@@ -17,8 +17,8 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import avatar from "./assets/will-avatar.png";
-  import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
+  import { fade } from "svelte/transition";
+  import { MOTION, pop, reducedMotion, rise, wispFly } from "./lib/motion";
   import ChatList from "./components/ChatList.svelte";
   import Composer from "./components/Composer.svelte";
   import HarnessPanel from "./components/HarnessPanel.svelte";
@@ -70,6 +70,9 @@
   let recent = $state<ChatSummary[]>([]);
   let focused = $state(true);
   let opening = $state(false);
+  let slowOpen = $state(false); // opening takes long enough to show placeholders
+  let scrolled = $state(false); // the chat runs under the header
+  let behind = $state(false); // scrolled up, away from the newest message
   let title = $state("New chat");
   let turns = $state<Turn[]>([]);
   let engine = $state<"checking" | "ready" | EngineError>("checking");
@@ -82,6 +85,8 @@
   let scroller: HTMLElement;
   let composer = $state<Composer>();
   let nextId = 1;
+  // Turns from this id on arrived while the chat was open: they rise in.
+  let liveFrom = $state(Infinity);
   let projects = $state<Project[]>([]);
   let shownProject = $state<string | null>(null); // a project's page in the left panel
   let newIn = $state<string | null>(null); // a new chat that will start in this project
@@ -108,6 +113,16 @@
   function deleted(id: string) {
     if (id === chatId) newChat(newIn);
   }
+
+  // The new-chat screen says hello by the time of day and offers a few
+  // first things to ask, for people who don't know where to start.
+  const hour = new Date().getHours();
+  const greeting = hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 18 ? "Good afternoon" : "Good evening";
+  const STARTERS: { icon: string; text: string }[] = [
+    { icon: "folder", text: "Tidy up my Downloads folder" },
+    { icon: "search", text: "Why is my computer slow?" },
+    { icon: "clock", text: "Every morning at 8, tell me the weather" },
+  ];
 
   const current = $derived(
     turns.findLast((t): t is WillTurn => t.role === "will" && (t.status === "thinking" || t.status === "streaming")),
@@ -155,6 +170,7 @@
     chatId = null;
     title = "New chat";
     turns = [];
+    liveFrom = Infinity;
     items = [];
     previews = {};
     loadRecent();
@@ -209,7 +225,10 @@
     newIn = null;
     title = "New chat";
     turns = [];
+    liveFrom = Infinity;
     opening = true;
+    slowOpen = false;
+    const slow = setTimeout(() => id === chatId && opening && (slowOpen = true), 220);
     try {
       // Is Will still on this chat? Then follow it live after the history.
       run ??= await shellActiveRun(id);
@@ -278,7 +297,11 @@
     } catch (e) {
       toast = `Couldn’t open that chat. ${asEngineError(e).message}`;
     } finally {
-      if (id === chatId) opening = false;
+      clearTimeout(slow);
+      if (id === chatId) {
+        opening = false;
+        slowOpen = false;
+      }
     }
   }
 
@@ -302,10 +325,17 @@
     return !scroller || scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
   }
 
-  async function scrollDown(force = false) {
+  async function scrollDown(force = false, smooth = false) {
     const stick = force || nearBottom();
     await tick();
-    if (stick && scroller) scroller.scrollTop = scroller.scrollHeight;
+    if (!stick || !scroller) return;
+    if (smooth && !reducedMotion()) scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+    else scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  function onScroll() {
+    scrolled = scroller.scrollTop > 2;
+    behind = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 240;
   }
 
   function onEvent(turn: WillTurn, e: EngineEvent) {
@@ -396,13 +426,14 @@
       setTimeout(() => stamp++, 1500); // Hermes saves the chat once the run starts
     }
     const sent = items;
+    liveFrom = Math.min(liveFrom, nextId);
     const userTurn: UserTurn = { id: nextId++, role: "user", text: text.trim(), items: sent, previews: { ...previews } };
     turns.push(userTurn);
     turns.push({ id: nextId++, role: "will", parts: [], breakNext: false, status: "thinking", activity: null });
     const turn = turns[turns.length - 1] as WillTurn; // the reactive copy
     items = [];
     previews = {};
-    await scrollDown(true);
+    await scrollDown(true, true);
     try {
       const images = sent.filter((a) => a.kind === "image").map((a) => a.path);
       const id = chatId;
@@ -486,7 +517,7 @@
 <div class="window" class:maximized class:leaving style:--panel="{PANEL}px">
   {#if extended}
     <!-- Extended-view, left: projects, then every chat (D-3.03-1, D-4.01-3). -->
-    <aside class="panel left" transition:fly={{ x: -24, duration: 220, easing: cubicOut }}>
+    <aside class="panel left" transition:wispFly={{ x: -24, duration: MOTION.panel }}>
       {#if pageProject}
         <ProjectPage
           project={pageProject}
@@ -538,6 +569,7 @@
   <div class="center" bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
   <Header
     {title}
+    {scrolled}
     project={chatProject?.name ?? null}
     {extended}
     showClose={!extended}
@@ -549,12 +581,19 @@
     }}
   />
 
-  <main bind:this={scroller}>
+  <main bind:this={scroller} onscroll={onScroll}>
     <div class="col" class:empty={turns.length === 0}>
       {#if engine === "checking" || opening}
-        <!-- nothing yet: a blank chat for a moment is calmer than a flash -->
+        <!-- nothing yet: a blank chat for a moment is calmer than a flash;
+             only a slow chat gets soft placeholders -->
+        {#if slowOpen}
+          <div class="ghost" in:fade={{ duration: reducedMotion() ? 0 : MOTION.base }} aria-label="Opening the chat">
+            <span class="g-bubble"></span>
+            <span class="g-line"></span><span class="g-line"></span><span class="g-line short"></span>
+          </div>
+        {/if}
       {:else if engine !== "ready" && turns.length === 0}
-        <div class="hello">
+        <div class="hello" in:rise|global>
           <img src={avatar} alt="" />
           {#if engine.kind === "not-set-up"}
             <h2>Will isn’t set up yet</h2>
@@ -566,14 +605,22 @@
           <button class="pill" onclick={checkEngine}>Try again</button>
         </div>
       {:else if turns.length === 0}
-        <div class="hello">
+        <div class="hello" in:rise|global>
           <img src={avatar} alt="" />
           {#if chatProject}
             <h2>New chat in {chatProject.name}</h2>
             <p>Will works in <code>{shortPath(chatProject.folder)}</code> and reads the project’s notes in every chat here.</p>
           {:else}
-            <h2>What can I do for you?</h2>
+            <h2>{greeting}. What can I do for you?</h2>
             <p>Ask anything, or add a file, folder or picture with <b>+</b>. You can also talk: press the microphone.</p>
+            <div class="starters">
+              {#each STARTERS as s (s.text)}
+                <button class="starter" onclick={() => composer?.setText(s.text)}>
+                  <Icon name={s.icon} size={14} />
+                  <span>{s.text}</span>
+                </button>
+              {/each}
+            </div>
           {/if}
           {#if recent.length && !extended && !chatProject}
             <div class="recent">
@@ -593,16 +640,23 @@
       {:else}
         {#each turns as turn (turn.id)}
           {#if turn.role === "user"}
-            <UserMessage {turn} />
+            <UserMessage {turn} fresh={turn.id >= liveFrom} />
           {:else}
-            <WillMessage {turn} onAnswer={answer} />
+            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} />
           {/if}
         {/each}
       {/if}
     </div>
   </main>
 
-  {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+  {#if behind && turns.length}
+    <button class="jump" aria-label="Jump to the newest message" title="Newest message"
+      onclick={() => scrollDown(true, true)} transition:pop>
+      <Icon name="arrow-down" size={15} />
+    </button>
+  {/if}
+
+  {#if toast}<div class="toast" role="status" transition:pop>{toast}</div>{/if}
 
   <Composer
     bind:this={composer}
@@ -621,7 +675,7 @@
   {#if extended}
     <!-- Extended-view, right: the harness parts, each opening as a page
          inside the panel (D-4.01-1, D-4.01-2). -->
-    <aside class="panel right" transition:fly={{ x: 24, duration: 220, easing: cubicOut }}>
+    <aside class="panel right" transition:wispFly={{ x: 24, duration: MOTION.panel }}>
       <HarnessPanel
         onClose={() => win.close()}
         onAsk={(text) => {
@@ -731,6 +785,22 @@
   .hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
   .hello p { max-width: 400px; color: var(--wisp-text-secondary); }
   .hello code { font-size: 13px; color: var(--wisp-text); background: var(--wisp-surface-sunken); border-radius: 6px; padding: 1px 6px; }
+  .starters { margin-top: 18px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 560px; }
+  .starter {
+    height: 34px;
+    padding: 0 14px 0 12px;
+    border-radius: var(--wisp-radius-pill);
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--wisp-text);
+    background: var(--wisp-surface);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+  }
+  .starter :global(svg) { color: var(--wisp-text-secondary); }
+  .starter:hover { background: var(--wisp-canvas); box-shadow: 0 0 0 1px #D6D5CF, 0 4px 12px rgba(17, 18, 20, 0.06); }
   .recent {
     width: min(420px, 100%);
     margin-top: 26px;
@@ -771,6 +841,31 @@
     font-size: 14px;
     font-weight: 600;
   }
+  /* Soft placeholders while a long chat loads. */
+  .ghost { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+  .ghost span { display: block; border-radius: 10px; background: var(--wisp-surface-sunken); animation: shimmer 1.4s ease-in-out infinite; }
+  .g-bubble { align-self: flex-end; width: 46%; height: 44px; border-radius: 18px 18px 6px 18px !important; margin-bottom: 14px; }
+  .g-line { width: 88%; height: 14px; margin-left: 50px; }
+  .g-line.short { width: 52%; }
+  @keyframes shimmer { 50% { opacity: 0.55; } }
+  @media (prefers-reduced-motion: reduce) { .ghost span { animation: none; } }
+  /* Back to the newest message, when you have scrolled away from it. */
+  .jump {
+    position: absolute;
+    left: 50%;
+    bottom: 96px;
+    margin-left: -18px;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--wisp-surface);
+    color: var(--wisp-text-secondary);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.05);
+    z-index: 5;
+  }
+  .jump:hover { color: var(--wisp-text); }
   .toast {
     position: absolute;
     left: 50%;

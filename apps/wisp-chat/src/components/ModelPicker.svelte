@@ -1,8 +1,9 @@
 <script lang="ts">
   // Pick which model Will uses and how hard it thinks, for this message and
   // the ones after it. Lives inside the composer: no options outside the chat.
-  import { EFFORTS, modelOptions, saveChoice, shortName, type ModelChoice, type ModelOptions } from "../lib/models";
+  import { EFFORTS, modelOptions, prettyModel, saveChoice, type ModelChoice, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
+  import { pop } from "../lib/motion";
 
   let { choice = $bindable(), disabled }: { choice: ModelChoice; disabled: boolean } = $props();
 
@@ -35,7 +36,7 @@
     options?.providers.find((p) => p.slug === current.provider)?.models.find((m) => m.id === current.model)?.reasoning ?? true,
   );
   const effortLabel = $derived(EFFORTS.find((e) => e.value === choice.effort)?.label ?? "Auto");
-  const label = $derived(current.model ? shortName(current.model) : "Model");
+  const label = $derived(current.model ? prettyModel(current.model) : "Model");
 
   function pick(provider: string | null, model: string | null) {
     choice = { ...choice, provider, model };
@@ -62,14 +63,14 @@
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="scrim" onclick={() => (open = false)}></div>
-    <div class="panel" role="dialog" aria-label="Model and effort">
+    <div class="panel" role="dialog" aria-label="Model and effort" transition:pop>
       <p class="caption">Model</p>
       <div class="list">
         {#if options}
           <button class="row" class:on={!choice.model} onclick={() => pick(null, null)}>
             <span class="text">
               <span class="title">Will’s default</span>
-              <span class="sub">{shortName(options.model)}</span>
+              <span class="sub">{prettyModel(options.model)}</span>
             </span>
             {#if !choice.model}<Icon name="check" size={14} />{/if}
           </button>
@@ -78,7 +79,7 @@
             {#each p.models as m (m.id)}
               {@const on = choice.provider === p.slug && choice.model === m.id}
               <button class="row" class:on onclick={() => pick(p.slug, m.id)} title={m.id}>
-                <span class="text"><span class="title">{shortName(m.id)}</span></span>
+                <span class="text"><span class="title">{prettyModel(m.id)}</span></span>
                 {#if on}<Icon name="check" size={14} />{/if}
               </button>
             {/each}
@@ -127,6 +128,7 @@
     position: absolute;
     right: 0;
     bottom: 46px;
+    transform-origin: bottom right;
     z-index: 5;
     width: 290px;
     padding: 10px;
