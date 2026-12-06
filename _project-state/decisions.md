@@ -828,3 +828,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Also take `.flatpakrepo` and `.flatpak` bundles (they add sources or apps the store can't check for an open-source licence); install other sources' `.flatpakref` files in the store with a warning (would bend D-5.01-3).
 - **Consequences:** A user can still pick another app per file type in Files ("Open With") or `~/.config/mimeapps.list`, which comes before `/etc/xdg`. The dash (favourites) is unchanged.
 
+### D-5.03-3 · 2026-12-06 · Icons for apps the store doesn't offer and for Will's plugins
+- **Status:** Accepted (user asked: "add icons for all apps and plugins that have icons like gimp and spotify")
+- **Decision:** (Claude, reading the ask) The "Open in GNOME Software" page shows the app's icon (the icon theme's, else Flathub's, else the install file's own `Icon=`), so Spotify shows Spotify's icon. Will's plugins show the catalog's own icon when it gives an https one, else the icon theme's for the plugin's name, else the icon of the app the plugin is for, found by a whole word of its name in a short list in `addons.rs` (Spotify, Discord, Telegram, Slack, Signal, Teams, Zoom, Obsidian, GIMP, Blender, OBS, VLC, LibreOffice, VS Code and others) and taken from the icon theme, the installed app or Flathub. Plugins for nothing on that list (Google Meet, Disk cleanup, Image generation) keep the plugin placeholder.
+- **Alternatives considered:** Matching plugins to Flathub apps by search (could pick a wrong app's icon); brand icons from a web icon set (not the app's own icon).
+- **Consequences:** GIMP and other Flathub apps already showed Flathub's icon on their pages; only the cloud test lacked them, because Flathub's pictures are blocked there. A new plugin for an app gets its icon once a line is added to the list.
+

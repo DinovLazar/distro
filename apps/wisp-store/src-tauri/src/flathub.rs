@@ -188,10 +188,18 @@ pub async fn has_free(id: &str) -> bool {
     }
 }
 
-/// Whether Flathub has an app: Some(open source or not), or None when it
-/// doesn't have it. An error only when Flathub didn't answer (Phase 5.03
-/// links).
-pub async fn lookup(id: &str) -> Result<Option<bool>> {
+/// What Flathub says about an app it has.
+#[derive(Debug, Clone, Default)]
+pub struct Found {
+    pub free: bool,
+    pub name: String,
+    /// Flathub's icon URL ("" when it has none).
+    pub icon: String,
+}
+
+/// Whether Flathub has an app: Some(what it says), or None when it doesn't
+/// have it. An error only when Flathub didn't answer (Phase 5.03 links).
+pub async fn lookup(id: &str) -> Result<Option<Found>> {
     let url = format!("{}/appstream/{}", api(), net::enc(id));
     let resp = net::client()
         .get(&url)
@@ -208,7 +216,42 @@ pub async fn lookup(id: &str) -> Result<Option<bool>> {
     if app.is_null() {
         return Ok(None);
     }
-    Ok(Some(app.get("is_free_license").and_then(Value::as_bool).unwrap_or(false)))
+    Ok(Some(Found {
+        free: app.get("is_free_license").and_then(Value::as_bool).unwrap_or(false),
+        name: s(&app, "name"),
+        icon: s(&app, "icon"),
+    }))
+}
+
+/// An app's icon from anywhere the store can find one, open source or not:
+/// the desktop's icon theme (Yaru), the installed Flatpak's own, then
+/// Flathub's. "" when none has one. Kept for the rest of the run.
+pub async fn app_icon(id: &str) -> String {
+    use std::collections::HashMap;
+    use std::sync::Mutex;
+    static CACHE: std::sync::OnceLock<Mutex<HashMap<String, String>>> = std::sync::OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.lock().ok().and_then(|c| c.get(id).cloned()) {
+        return hit;
+    }
+    let mut icon = crate::icons::themed(id).unwrap_or_default();
+    for installation in ["system", "user"] {
+        if icon.is_empty() {
+            icon = crate::flatpak::icon(id, installation);
+        }
+    }
+    if icon.is_empty() {
+        match lookup(id).await {
+            Ok(Some(found)) => icon = found.icon,
+            Ok(None) => {}
+            // Offline: try again next time.
+            Err(_) => return String::new(),
+        }
+    }
+    if let Ok(mut c) = cache.lock() {
+        c.insert(id.to_string(), icon.clone());
+    }
+    icon
 }
 
 pub async fn details(id: &str) -> Result<AppDetails> {

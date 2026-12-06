@@ -113,6 +113,7 @@ export interface PluginDetails {
   screenshots: string[];
   tools: string[];
   too_new: boolean;
+  icon: string;
 }
 
 export type Added =
@@ -124,7 +125,7 @@ export type Added =
 /** What a store link or install file opens (Phase 5.03). */
 export type Opened =
   | { kind: "app"; card: Card }
-  | { kind: "elsewhere"; name: string; reason: string; app: string; file: string; can_hand_off: boolean };
+  | { kind: "elsewhere"; name: string; icon: string; reason: string; app: string; file: string; can_hand_off: boolean };
 
 export interface StoreError {
   kind: "offline" | "unavailable" | "cancelled" | "failed";

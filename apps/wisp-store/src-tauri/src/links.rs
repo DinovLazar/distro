@@ -92,6 +92,8 @@ pub fn parse_arg(arg: &str) -> Option<Request> {
 pub struct FlatpakRef {
     pub name: String,
     pub title: String,
+    /// An https URL to the app's icon, when the file has one.
+    pub icon: String,
     pub url: String,
     pub is_runtime: bool,
 }
@@ -113,6 +115,7 @@ pub fn parse_ref(text: &str) -> Option<FlatpakRef> {
         match k.trim() {
             "Name" => r.name = v,
             "Title" => r.title = v,
+            "Icon" if v.starts_with("https://") => r.icon = v,
             "Url" => r.url = v,
             "IsRuntime" => r.is_runtime = v.eq_ignore_ascii_case("true"),
             _ => {}
@@ -144,6 +147,9 @@ pub enum Opened {
     /// can take it.
     Elsewhere {
         name: String,
+        /// The app's icon when there is one (Flathub's, the icon theme's or
+        /// the install file's own).
+        icon: String,
         reason: String,
         /// For the hand-off: an app id (`gnome-software --details`)...
         app: String,
@@ -153,9 +159,10 @@ pub enum Opened {
     },
 }
 
-fn elsewhere(name: &str, reason: String, app: &str, file: Option<&Path>) -> Opened {
+fn elsewhere(name: &str, icon: String, reason: String, app: &str, file: Option<&Path>) -> Opened {
     Opened::Elsewhere {
         name: name.to_string(),
+        icon,
         reason,
         app: if file.is_some() { String::new() } else { app.to_string() },
         file: file.map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -170,18 +177,23 @@ fn app_card(id: &str, name: &str, source: &'static str) -> Card {
 /// An app by id: Flathub first, then the distro's packages.
 async fn resolve_app(id: &str, name: &str, file: Option<&Path>) -> Result<Opened> {
     let id = appstream::norm_id(id);
-    let shown = if name.is_empty() { id.clone() } else { name.to_string() };
+    let mut shown = if name.is_empty() { id.clone() } else { name.to_string() };
     let p = platform::get().await;
     let on_flathub = flathub::lookup(&id).await;
-    match on_flathub {
-        Ok(Some(true)) => return Ok(Opened::App { card: app_card(&id, name, "flathub") }),
-        Ok(Some(false)) => {
+    match &on_flathub {
+        Ok(Some(found)) if found.free => return Ok(Opened::App { card: app_card(&id, name, "flathub") }),
+        Ok(Some(found)) => {
+            if name.is_empty() && !found.name.is_empty() {
+                shown = found.name.clone();
+            }
+            let icon = crate::icons::or_themed(&id, found.icon.clone());
             return Ok(elsewhere(
                 &shown,
+                icon,
                 "It's on Flathub, but it isn't open source, so Wisp Store doesn't offer it.".into(),
                 &id,
                 file,
-            ))
+            ));
         }
         _ => {}
     }
@@ -192,7 +204,7 @@ async fn resolve_app(id: &str, name: &str, file: Option<&Path>) -> Result<Opened
     }
     match on_flathub {
         Err(e) => Err(e),
-        _ => Ok(elsewhere(&shown, "Wisp Store couldn't find it on Flathub or among this computer's own apps.".into(), &id, file)),
+        _ => Ok(elsewhere(&shown, crate::icons::themed(&id).unwrap_or_default(), "Wisp Store couldn't find it on Flathub or among this computer's own apps.".into(), &id, file)),
     }
 }
 
@@ -213,14 +225,16 @@ async fn resolve_ref(path: &Path) -> Result<Opened> {
     let text = std::fs::read_to_string(path).map_err(|_| StoreError::Failed("That isn't a Flatpak install file.".into()))?;
     let r = parse_ref(&text).ok_or_else(|| StoreError::Failed("That isn't a Flatpak install file.".into()))?;
     let shown = if r.title.is_empty() { r.name.clone() } else { r.title.clone() };
+    let icon = crate::icons::themed(&r.name).unwrap_or_else(|| r.icon.clone());
     if r.is_runtime {
-        return Ok(elsewhere(&shown, "It's a runtime, a part that apps use, not an app.".into(), &r.name, Some(path)));
+        return Ok(elsewhere(&shown, icon, "It's a runtime, a part that apps use, not an app.".into(), &r.name, Some(path)));
     }
     if is_flathub(&r.url) {
         return resolve_app(&r.name, &r.title, Some(path)).await;
     }
     Ok(elsewhere(
         &shown,
+        icon,
         format!(
             "It comes from {}, not Flathub. Wisp Store only adds open-source apps from Flathub and {}.",
             host(&r.url),

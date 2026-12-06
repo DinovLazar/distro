@@ -21,7 +21,7 @@
   }
 </script>
 
-<DetailHeader kind="app" name={opened.name} summary={opened.reason}>
+<DetailHeader icon={opened.icon} kind="app" name={opened.name} summary={opened.reason}>
   {#if opened.can_hand_off}
     <button class="pill primary" disabled={busy} onclick={handOff}>Open in GNOME Software</button>
   {/if}

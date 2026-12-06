@@ -86,6 +86,10 @@ pub struct PluginEntry {
     pub tools: Vec<String>,
     /// Needs a newer Hermes than the one here.
     pub too_new: bool,
+    /// The catalog's own icon (an https URL), or the icon of the app the
+    /// plugin is for (Spotify's for the Spotify plugin), filled in by
+    /// `with_icons`. "" for the plugin placeholder.
+    pub icon: String,
 }
 
 pub fn parse_catalog(v: &Value) -> Vec<PluginEntry> {
@@ -121,6 +125,11 @@ pub fn parse_catalog(v: &Value) -> Vec<PluginEntry> {
                 .map(str::to_string)
                 .collect(),
             too_new: r.get("needs_newer_hermes").is_some_and(|v| !v.is_null() && v != &Value::Bool(false)),
+            icon: ["icon", "icon_url", "logo"]
+                .iter()
+                .map(|k| s(r, k))
+                .find(|u| u.starts_with("https://"))
+                .unwrap_or_default(),
         })
         .filter(|p| !p.name.is_empty())
         .collect()
@@ -135,10 +144,83 @@ async fn catalog() -> Result<&'static [PluginEntry]> {
         .get_or_try_init(|| async {
             let out = hermes::run(&["plugins", "search", "", "--json"], Duration::from_secs(90)).await?;
             let v = hermes::json(&out.text).ok_or_else(|| StoreError::Failed(hermes::gist(&out.text)))?;
-            Ok::<_, StoreError>(parse_catalog(&v))
+            let mut list = parse_catalog(&v);
+            with_icons(&mut list).await;
+            Ok::<_, StoreError>(list)
         })
         .await?;
     Ok(list)
+}
+
+/// Plugins for an app that has an icon: a word of the plugin's name, and
+/// that app's Flathub id. The icon itself comes from the icon theme, the
+/// installed app or Flathub (`flathub::app_icon`).
+const PLUGIN_APPS: &[(&str, &str)] = &[
+    ("spotify", "com.spotify.Client"),
+    ("discord", "com.discordapp.Discord"),
+    ("telegram", "org.telegram.desktop"),
+    ("slack", "com.slack.Slack"),
+    ("signal", "org.signal.Signal"),
+    ("teams", "com.github.IsmaelMartinez.teams_for_linux"),
+    ("zoom", "us.zoom.Zoom"),
+    ("obsidian", "md.obsidian.Obsidian"),
+    ("thunderbird", "org.mozilla.Thunderbird"),
+    ("firefox", "org.mozilla.firefox"),
+    ("chromium", "org.chromium.Chromium"),
+    ("chrome", "com.google.Chrome"),
+    ("gimp", "org.gimp.GIMP"),
+    ("blender", "org.blender.Blender"),
+    ("inkscape", "org.inkscape.Inkscape"),
+    ("krita", "org.kde.krita"),
+    ("obs", "com.obsproject.Studio"),
+    ("vlc", "org.videolan.VLC"),
+    ("libreoffice", "org.libreoffice.LibreOffice"),
+    ("vscode", "com.visualstudio.code"),
+    ("vscodium", "com.vscodium.codium"),
+    ("steam", "com.valvesoftware.Steam"),
+    ("anki", "net.ankiweb.Anki"),
+    ("zotero", "org.zotero.Zotero"),
+    ("joplin", "net.cozic.joplin_desktop"),
+    ("logseq", "com.logseq.Logseq"),
+    ("nextcloud", "com.nextcloud.desktopclient.nextcloud"),
+    ("bitwarden", "com.bitwarden.desktop"),
+];
+
+/// The app a plugin is for, by a whole word of its name or title
+/// ("spotify", "teams_pipeline" → Teams), so "image_gen" or "browser" match
+/// nothing.
+pub fn plugin_app(name: &str, title: &str) -> Option<&'static str> {
+    let words: Vec<String> = format!("{name} {title}")
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_string)
+        .collect();
+    PLUGIN_APPS.iter().find(|(word, _)| words.iter().any(|w| w == word)).map(|(_, id)| *id)
+}
+
+/// Fill in each plugin's icon: the catalog's own, else the icon theme's for
+/// its name, else its app's.
+async fn with_icons(list: &mut [PluginEntry]) {
+    let jobs = list.iter().map(|p| {
+        let (own, name, title) = (p.icon.clone(), p.name.clone(), p.title.clone());
+        async move {
+            if !own.is_empty() {
+                return own;
+            }
+            if let Some(themed) = crate::icons::themed(&name) {
+                return themed;
+            }
+            match plugin_app(&name, &title) {
+                Some(id) => crate::flathub::app_icon(id).await,
+                None => String::new(),
+            }
+        }
+    });
+    let icons = futures_util::future::join_all(jobs).await;
+    for (p, icon) in list.iter_mut().zip(icons) {
+        p.icon = icon;
+    }
 }
 
 fn plugin_card(p: &PluginEntry) -> Card {
@@ -147,7 +229,7 @@ fn plugin_card(p: &PluginEntry) -> Card {
         id: p.name.clone(),
         name: if p.title.is_empty() { p.name.clone() } else { p.title.clone() },
         summary: p.description.split(". ").next().unwrap_or("").trim_end_matches('.').to_string(),
-        icon: String::new(),
+        icon: p.icon.clone(),
         source: "hermes",
         by: p.maintainer.clone(),
         verified: p.tier == "official",
@@ -487,5 +569,27 @@ mod tests {
         assert!(newer("1.9", "1.10"));
         assert!(!newer("1.0.0", "1.0.0"));
         assert!(!newer("", "1.0"));
+    }
+
+    #[test]
+    fn plugins_for_apps_get_that_app() {
+        assert_eq!(plugin_app("spotify", "Spotify"), Some("com.spotify.Client"));
+        assert_eq!(plugin_app("teams_pipeline", ""), Some("com.github.IsmaelMartinez.teams_for_linux"));
+        assert_eq!(plugin_app("gimp-batch", "GIMP batch edits"), Some("org.gimp.GIMP"));
+        assert_eq!(plugin_app("image_gen", "Image generation"), None);
+        assert_eq!(plugin_app("browser", "Browser"), None);
+        assert_eq!(plugin_app("google_meet", "Google Meet"), None);
+        assert_eq!(plugin_app("disk-cleanup", ""), None);
+    }
+
+    #[test]
+    fn catalog_icon_only_https() {
+        let v = serde_json::json!({"results": [
+            {"name": "a", "icon": "https://example.org/a.png"},
+            {"name": "b", "icon": "Puzzle"},
+        ]});
+        let list = parse_catalog(&v);
+        assert_eq!(list[0].icon, "https://example.org/a.png");
+        assert_eq!(list[1].icon, "");
     }
 }
