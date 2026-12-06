@@ -1,0 +1,97 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script src="sb.js"></script><script>
+// sky
+let gr=g.createLinearGradient(0,0,0,H*0.5); gr.addColorStop(0,'#c9dedb'); gr.addColorStop(1,'#eef1e4'); g.fillStyle=gr; g.fillRect(0,0,W,H);
+g.save(); g.filter=`blur(${200*S}px)`; g.fillStyle='rgba(255,250,225,0.8)'; g.beginPath(); g.arc(3300*S,250*S,500*S,0,7); g.fill(); g.restore();
+// clouds
+function cloud(cx,cy,s){const parts=[[0,0,1],[-0.9,0.25,0.7],[0.95,0.2,0.75],[0.35,-0.45,0.65],[-0.4,-0.35,0.55]];
+  for(const [dx,dy,k] of parts){texFill(blob(cx+dx*s*1.1,cy+dy*s*0.7,s*k,s*k*0.62,8,0.12),'#d3dee5',{cel:0.8,light:'#ffffff',dark:'#93a8b9',ticks:8,inkW:4});}
+  // swirl
+  ink(catmull([[cx-s*0.2,cy+s*0.05],[cx+s*0.1,cy-s*0.12],[cx+s*0.3,cy+s*0.05],[cx+s*0.1,cy+s*0.15]],false),3,false);}
+cloud(2350,330,170); cloud(3050,250,130); cloud(1800,420,90); cloud(3500,520,80);
+// far range (light)
+texFill(catmull([[1500,1050],[1750,700],[1900,780],[2100,560],[2300,720],[2500,600],[2750,820],[2950,1050]]),'#a9bccd',{cel:0.5,light:'#e4ecf3',dark:'#8197b0',ticks:0,inkW:4});
+// main mountains
+const mpts=[[150,1080],[420,620],[560,700],[760,430],[930,560],[1050,500],[1250,690],[1420,560],[1650,780],[1900,1080]];
+texFill(catmull(mpts),'#6f8db5',{cel:0.6,light:'#b9cde6',dark:'#4a6690',ticks:0,inkW:5.5});
+haze(500,1100,'#eef1e4',0,0.35);
+// ridge lines on mountains
+for(const [a,b] of [[[760,430],[820,700]],[[1050,500],[990,760]],[[420,620],[480,860]],[[1420,560],[1360,820]]]){ink(catmull([a,[(a[0]+b[0])/2+20,(a[1]+b[1])/2],b],false),3,false,'#3d5478',0.7);}
+// mid hills
+ground(catmull([[-50,1100],[400,980],[900,1030],[1400,980],[1900,1060],[2400,950],[3000,900],[3600,960],[3950,940],[3950,1400],[-50,1400]]),'#a8c27e',{ticks:500,tickScale:0.6,inkW:5});
+// conifer forest band
+const trees=[];
+for(let x=850;x<2250;x+=rr(55,95)) trees.push(['pine',x,1090+rr(-20,30),rr(260,520)]);
+for(let x=2350;x<3500;x+=rr(170,260)) trees.push(['round',x,1050+rr(-20,40),rr(170,260)]);
+trees.sort((a,b)=>a[2]-b[2]);
+for(const [k,x,y,h] of trees){ if(k==='pine') pine(x,y,h,mix('#4f7d52','#3a6544',rnd()),3.5);
+  else { trunk([[x,y],[x+5,y-h*0.5],[x-5,y-h*0.9]],h*0.05,h*0.035,'#7a5236',false); canopy(x,y-h*1.05,h*0.55,['#9cbf6a','#5f8a48'],{k:5,inkW:4}); } }
+// a tall parasol pine as accent
+trunk(catmull([[1480,1180],[1500,1000],[1470,850],[1520,700]],false,4),18,10,'#b9a37a',false);
+texFill(blob(1520,650,190,70,9,0.18),'#a8c46a',{light:'#e0ecb0',dark:'#7a9a4c',inkW:4.5});
+// right hill + bushes
+ground(catmull([[2300,1250],[2700,1080],[3200,1040],[3950,1000],[3950,1700],[2300,1700]]),'#8db45f',{ticks:900,inkW:5});
+for(const [x,y] of [[2650,1190],[3050,1170],[3450,1150],[3800,1140]]) castShadow(x+40,y,200,40,0.28);
+for(const [x,y,r] of [[2650,1110,150],[3050,1080,180],[3450,1060,160],[3800,1050,170]]) canopy(x,y,r,['#93bb64','#4e7c43'],{k:6});
+// left meadow
+const lm=catmull([[-50,1180],[500,1140],[1100,1170],[1600,1210],[1850,1300],[1700,1500],[1300,1700],[800,2000],[600,2200],[-50,2200]]);
+
+// stream
+const stream=catmull([[1850,1180],[2000,1180],[2150,1240],[2250,1350],[2200,1500],[2300,1700],[2550,1950],[2700,2200],[500,2200],[900,1900],[1350,1600],[1600,1400],[1700,1260]]);
+texFill(stream,'#a7d0d8',{light:'#e6f4f4',dark:'#6fa6b5',dabs:0,inkW:5});
+g.save(); g.clip(pathOf(stream));
+{let wg=g.createLinearGradient(0,1150*S,0,2200*S); wg.addColorStop(0,'rgba(240,248,245,0.7)'); wg.addColorStop(0.4,'rgba(170,210,215,0)'); wg.addColorStop(1,'rgba(60,120,140,0.35)'); g.fillStyle=wg; g.fillRect(0,1150*S,W,1050*S);
+ g.filter=`blur(${20*S}px)`; for(let i=0;i<30;i++){const y=rr(1250,2150),x=rr(800,2700); g.fillStyle=rnd()<0.5?'rgba(110,160,90,0.25)':'rgba(255,255,255,0.25)'; g.beginPath(); g.ellipse(x*S,y*S,rr(60,200)*S,rr(10,25)*S,0,0,7); g.fill();} g.filter='none';}
+for(let i=0;i<160;i++){const y=rr(1200,2200); const x=rr(900,2600); const l=rr(40,180)*(y/1600); g.strokeStyle=rnd()<0.6?'rgba(255,255,255,0.7)':'rgba(90,140,160,0.45)'; g.lineWidth=rr(3,6)*S; g.beginPath(); g.moveTo(x*S,y*S); g.quadraticCurveTo((x+l/2)*S,(y-6)*S,(x+l)*S,y*S); g.stroke();}
+g.strokeStyle='rgba(60,110,130,0.35)'; g.lineWidth=70*S; g.stroke(pathOf(stream)); g.strokeStyle='rgba(60,110,130,0.25)'; g.lineWidth=140*S; g.stroke(pathOf(stream));
+g.restore();
+// stream bank edge lines
+{ // reflection
+ g.save(); g.clip(pathOf(stream)); g.globalAlpha=0.25; g.fillStyle='#4f3a2a'; g.beginPath(); for(let x=1580;x<=2380;x+=10) g.lineTo(x*S,(2*1340+60-(1340-60*Math.sin(Math.PI*(x-1580)/(800)))+40)*S); g.lineTo(2380*S,(1340+40)*S); g.lineTo(1580*S,(1340+40)*S); g.fill(); g.restore();
+}
+ground(lm,'#9cbd67',{ticks:1600,inkW:5});
+// bridge
+{const y0=1340; const x0=1580,x1=2380; const arch=x=>y0-60*Math.sin(Math.PI*(x-x0)/(x1-x0));
+ // posts
+ for(const px of [1700,1950,2200]){const t=arch(px); texFill([[px-14,t],[px+14,t],[px+14,y0+90],[px-14,y0+90]],'#7d5638',{dabs:0,inkW:3.5});}
+ // deck
+ const deckTop=[],deckBot=[]; for(let x=x0;x<=x1;x+=20){deckTop.push([x,arch(x)]); deckBot.push([x,arch(x)+38]);}
+ texFill(deckTop.concat(deckBot.reverse()),'#9b6b45',{dabs:0,inkW:4.5});
+ for(let x=x0+40;x<x1;x+=40){ink([[x,arch(x)+2],[x,arch(x)+36]],2,false,'#4a3020',0.7);}
+ // rails
+ const rail=[]; for(let x=x0;x<=x1;x+=20) rail.push([x,arch(x)-95]);
+ for(let x=x0;x<=x1+1;x+=100){texFill([[x-8,arch(x)-100],[x+8,arch(x)-100],[x+8,arch(x)],[x-8,arch(x)]],'#8a5d3c',{dabs:0,inkW:3});}
+ const r1=rail.map(([x,y])=>[x,y]), r2=rail.map(([x,y])=>[x,y+16]).reverse(); texFill(r1.concat(r2),'#a4744c',{dabs:0,inkW:3.5});
+}
+// rocks in stream
+for(const [x,y,r] of [[2050,1600,60],[1450,1900,80],[2350,2050,70],[1900,1450,40]]){texFill(blob(x,y,r,r*0.6,5,0.06),'#9a9c92',{cel:0.9,light:'#e6e6dc',dark:'#6a6c64',ticks:0,inkW:4}); g.strokeStyle='rgba(255,255,255,0.8)'; g.lineWidth=4*S; g.beginPath(); g.ellipse(x*S,(y+r*0.45)*S,r*1.25*S,r*0.25*S,0,0.2,Math.PI-0.2); g.stroke();}
+// right foreground bank
+const rb=catmull([[2300,1700],[2700,1560],[3200,1480],[3950,1420],[3950,2200],[2650,2200],[2500,1950]]);
+ground(rb,'#4f8048',{ticks:1400,tickScale:1.4,inkW:6});
+grassTufts(2600,3900,x=>1480+ (3950-x)*0.05+ 60*rnd(),120,'#7fae5c',[40,90]);
+// mushrooms
+function shroom(x,y,s){texFill([[x-s*0.18,y],[x-s*0.14,y-s*0.7],[x+s*0.14,y-s*0.7],[x+s*0.18,y]],'#efe6d2',{dabs:0,inkW:3});
+  const cap=[]; for(let i=0;i<=20;i++){const t=Math.PI*i/20; cap.push([x-Math.cos(t)*s*0.6,y-s*0.65-Math.sin(t)*s*0.42]);} cap.push([x+s*0.55,y-s*0.6]); cap.push([x-s*0.55,y-s*0.6]);
+  texFill(cap,'#d9573f',{light:'#f2957d',dark:'#9a3527',dabs:0,inkW:3.5});
+  g.fillStyle='rgba(255,248,235,0.95)'; for(let i=0;i<4;i++){g.beginPath(); g.arc((x+rr(-0.35,0.35)*s)*S,(y-s*rr(0.75,0.95))*S,s*rr(0.04,0.07)*S,0,7); g.fill();}}
+for(const [x,y,s] of [[3040,1960,80],[3150,2010,125],[3250,1930,70],[3420,2070,110],[3530,1990,150],[3660,2060,90],[3330,1880,55]]) shroom(x,y,s);
+grassTufts(2950,3800,x=>2060+60*rnd(),90,'#6c9e50',[30,80]);
+// flowers on left meadow
+for(let i=0;i<70;i++){const x=rr(150,1300),y=rr(1300,2050); if(y>1180+ (x>1100?(x-1100)*1.2:0)+600 && x>900) continue; g.fillStyle=rnd()<0.5?'#f4f0e2':'#f3c450'; g.strokeStyle=rgb(INK,0.8); g.lineWidth=2*S; g.beginPath(); g.arc(x*S,y*S,rr(6,11)*S,0,7); g.fill(); g.stroke();}
+grassTufts(50,1500,x=>{return 1260+ (x<900? 0: (x-900)*0.25)+rr(0,700);},90,'#8bb25e',[30,70]);
+// big framing tree (left)
+g.save(); g.clip(pathOf(lm)); g.filter=`blur(${30*S}px)`; g.fillStyle='rgba(40,70,30,0.30)'; g.beginPath(); g.ellipse(560*S,1500*S,620*S,170*S,0.15,0,7); g.fill(); g.restore();
+trunk(catmull([[520,900],[380,760],[230,640],[90,560]],false,4),34,10,'#8a4b32');
+trunk(catmull([[600,690],[800,580],[1000,500],[1220,450]],false,4),34,10,'#8a4b32');
+trunk(catmull([[330,2250],[380,1900],[330,1500],[420,1150],[520,800],[640,520],[760,330]],false,5),130,55,'#8a4b32');
+// canopy over top-left
+const cps=[[150,250,330],[520,170,380],[900,160,330],[1250,250,280],[300,520,260],[700,420,300],[1100,430,240],[1450,330,200]];
+cps.sort((a,b)=>a[1]-b[1]);
+for(const [x,y,r] of cps) texFill(blob(x,y,r,r*0.72,Math.round(rr(8,12)),0.16),mix('#7da352','#4d7a3e',(y-150)/400),{cel:1,light:'#c9e39a',dark:'#2f5a32',inkW:5});
+for(const [x,y,r] of [[90,2050,260],[700,2150,230],[420,2120,200]]) canopy(x,y,r,['#7fae56','#3f6d3a'],{k:6,inkW:5});
+for(let i=0;i<26;i++){const x=rr(60,1000),y=rr(1880,2120); const c=['#f4f0e2','#f3c450','#e07b6a','#b9a0e0'][i%4]; for(let k=0;k<5;k++){const a=k/5*Math.PI*2; g.fillStyle=c; g.strokeStyle=rgb(INK,0.85); g.lineWidth=2.5*S; g.beginPath(); g.ellipse((x+Math.cos(a)*13)*S,(y+Math.sin(a)*13)*S,11*S,7*S,a,0,7); g.fill(); g.stroke();} g.fillStyle='#e8a530'; g.beginPath(); g.arc(x*S,y*S,7*S,0,7); g.fill(); g.stroke();}
+// butterflies
+for(const [x,y] of [[2800,1250],[1950,1000]]){g.fillStyle='#f3c450'; g.strokeStyle=INK; g.lineWidth=2.5*S; for(const s of [-1,1]){g.beginPath(); g.ellipse((x+s*14)*S,y*S,16*S,11*S,s*0.5,0,7); g.fill(); g.stroke();}}
+g.save(); g.globalCompositeOperation='soft-light'; let og=g.createRadialGradient(3300*S,200*S,0,3300*S,200*S,W); og.addColorStop(0,'rgba(255,240,200,0.55)'); og.addColorStop(1,'rgba(40,60,50,0.25)'); g.fillStyle=og; g.fillRect(0,0,W,H); g.restore();
+paper(); grain(7);
+window.done=true;
+</script></body></html>

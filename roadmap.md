@@ -72,7 +72,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 |---|---|---|
 | 7.01 | App list | The user chooses every preinstalled app, one by one. Picked: Blur my Shell (D-7.01-1), the app list and Hermes in the image (D-7.01-2 to 14) |
 | 7.02 | Name and logo | The user picks the name; logo made |
-| 7.03 | Wallpapers and icons | Icons 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6); wallpapers in their own PR |
+| 7.03 | Wallpapers and icons | Icons 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6). Wallpapers 2026-12-06: all 19 in the image, Glass logo wallpaper the default (D-7.03-1 to 3, D-7.03-8) |
 | 7.04 | Look and themes | Ubuntu-style top bar and tray icons (built 2026-12-05, D-7.04-1, D-7.04-2; dock later, Q30); terminal, file manager and AI app themes |
 | 7.05 | Boot and installer branding | Boot splash, login screen, installer |
 | 7.06 | Onboarding | Ubuntu-style distro setup (API key or subscription), then the agent's introduction chat in chat-view |
