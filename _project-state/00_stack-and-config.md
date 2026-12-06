@@ -205,3 +205,15 @@ The only home for the stack: base system, build tooling, components and their ex
 | Notebooks | `~/.hermes/memories/USER.md` (About you, 1,375 chars) and `MEMORY.md` (Will's notes, 2,200 chars); entries joined by `\n§\n`; lock `<file>.lock` (flock, 0600); atomic temp-and-rename; Hermes reads them once at the start of each chat | D-4.05-4 |
 | Old chats | Hermes `session_search` untouched, always available | D-4.05-2 |
 | Tested against | Real Hermes Agent v0.23.6 (cloud, stand-in model): memory off by default, switch on/off, add, change, forget, Hermes's own `MemoryStore` reads the result, and the running gateway's prompt has the notes and the `memory` tool only when on, with no restart (`live_tests.rs` `live_memory`). `cargo test` 23 pass, 3 ignored; svelte-check clean | — |
+
+## 2026-12-06 · Phase 4.06 self-building
+
+| What | Value | Decision |
+|---|---|---|
+| Switch | `~/.config/wisp/self-building.json` (`{"on": true}`; missing = off), written by `wisp-workshop on/off` | D-4.06-1, D-4.06-3 |
+| Learning loop | Hermes config `skills.creation_nudge_interval` (10 on, 0 off; Hermes's code default is 10) and `curator.enabled`, through `hermes serve` `PUT /api/config`; `wisp-engine-setup` writes 0 / false when the config doesn't say (`hermes config set` when a `skills:` section exists) | D-4.06-1, D-4.06-3 |
+| Workshop | `~/.local/share/wisp/workshop` (git, commits by "Will", trailer `Wisp-Why:`, undo commits `Wisp-Undoes:`), live copy `~/.local/share/wisp/workshop-live` (git archive of HEAD), record `~/.local/state/wisp/workshop.json` | D-4.06-3 |
+| Links | extensions/ → `~/.local/share/gnome-shell/extensions` + `org.gnome.shell enabled-extensions`; apps/ → `~/.local/share/applications`; bin/ → `~/.local/bin`; services/ → `~/.config/systemd/user` (+ `enable --now` with [Install]); autostart/ → `~/.config/autostart`; will-tools/ → `~/.hermes/plugins` (+ `hermes plugins enable`); settings.ini → `gsettings set` | D-4.06-3 |
+| Hermes plugin | `wisp-self-building` 0.1.0: tools `wisp_build_apply`, `wisp_build_undo`, `wisp_build_list` (toolset `wisp-self-building`, deferred behind Hermes's `tool_search`), hook `pre_llm_call`; enabled in `plugins.enabled` | D-4.06-3 |
+| Approvals | wisp-autonomy category `build` (always asks, Deny / Allow once); popup note in `approvals.js` and `approval.ts` | D-4.06-3 |
+| Tested against | Real Hermes Agent v0.23.6 (cloud, stand-in model): setup on a new and an older config, the plugin loads and its tools reach the model through `tool_search`, the on/off note per chat, and a `wisp_build_apply` call through Hermes's `tool_call` bridge raises the "Change Wisp" approval with the file list. `wisp-workshop` tested with stand-ins for gsettings, systemctl and hermes (`tests/test_wisp_self_building.py`); `python3 -m unittest` 25 pass; `cargo test selfbuild` passes; svelte-check clean | — |

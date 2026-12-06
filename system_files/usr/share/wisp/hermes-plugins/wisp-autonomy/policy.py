@@ -121,7 +121,25 @@ SECRET_PLACES = (
     ".var/app/org.chromium.Chromium", ".netrc", ".git-credentials", ".docker/config.json",
 )
 # Will's own rules and engine settings: only the user changes these.
-SELF_PLACES = (".hermes", ".config/wisp", ".local/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io")
+SELF_PLACES = (".hermes", ".config/wisp", ".local/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io",
+               # What self-building made live and its record: only an approved
+               # change (wisp_build_apply) may touch these (Phase 4.06).
+               ".local/share/wisp/workshop-live", ".local/state/wisp")
+# Will's workshop, where he drafts changes to Wisp (Phase 4.06). With
+# self-building on, drafting there is like working in a free folder: nothing
+# in it is live until you approve the change.
+WORKSHOP = ".local/share/wisp/workshop"
+SELF_BUILDING_SWITCH = "~/.config/wisp/self-building.json"
+
+
+def self_building_on() -> bool:
+    """Self-building is off unless the switch file says on (D-0.00-6)."""
+    path = os.path.expanduser(os.environ.get("WISP_SELF_BUILDING_SWITCH", SELF_BUILDING_SWITCH))
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f).get("on") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 # Places anyone may scribble in.
 SCRATCH_PLACES = ("/tmp", "/var/tmp", "/dev/null", "/dev/stdout", "/dev/stderr")
 
@@ -152,6 +170,8 @@ def place_of(path: str, cwd: Path, settings: Settings) -> str:
     for folder in settings.free_folders:
         if _under(p, _resolve(folder, HOME)):
             return "free"
+    if _under(p, HOME / WORKSHOP) and self_building_on():
+        return "free"
     if not _under(p, HOME):
         return "system"
     return "home"
@@ -242,6 +262,14 @@ def _classify(name: str, args: dict, settings: Settings) -> Verdict | None:
         if str(args.get("action", "")).lower() in ("list", "get", "show", "status"):
             return None
         return Verdict("ask", "settings", "Set up a repeating job", _short(args))
+    if name == "wisp_build_apply":
+        if not self_building_on():
+            return None  # the tool refuses by itself; no question to ask
+        title = " ".join(str(args.get("title", "")).split())[:120] or "A change"
+        why = " ".join(str(args.get("why", "")).split())[:300]
+        return Verdict("always", "build", f"Change Wisp: {title}", "\n".join(x for x in (why, draft_summary()) if x))
+    if name == "wisp_build_undo":
+        return Verdict("always", "build", "Undo a change Will made to Wisp", str(args.get("id", "")))
     if name in ("memory", "skill_manage"):
         return Verdict("careful", "memory", "Save to Will’s memory" if name == "memory" else "Change Will’s skills",
                        _short(args))
@@ -257,6 +285,26 @@ def _classify(name: str, args: dict, settings: Settings) -> Verdict | None:
     if READ_ONLY_WORDS.search(name.lower()):
         return None
     return Verdict("ask", "other", f"Use the {name.replace('_', ' ')} tool", _short(args))
+
+
+def draft_summary() -> str:
+    """What Will's draft in the workshop adds or changes, for the popup."""
+    import subprocess
+    try:
+        p = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"],
+                           cwd=HOME / WORKSHOP, capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    if p.returncode != 0:
+        return ""
+    words = {"A": "Adds", "?": "Adds", "M": "Changes", "D": "Removes", "R": "Renames"}
+    lines = []
+    for line in p.stdout.splitlines():
+        code, path = line[:2].strip() or "M", line[3:].strip().strip('"')
+        lines.append(f"{words.get(code[0], 'Changes')} {path}")
+    if len(lines) > 8:
+        lines = lines[:8] + [f"and {len(lines) - 8} more"]
+    return "\n".join(lines)
 
 
 def _cwd() -> Path:
@@ -356,7 +404,8 @@ def classify_command(command: str, cwd: Path, settings: Settings) -> Verdict | N
 
     # Mentions of Will's own settings anywhere in the command.
     if re.search(r"(~|\$HOME|" + re.escape(str(HOME)) + r")/(\.hermes|\.config/wisp)\b", command) or \
-            re.search(r"\bhermes\s+(config|plugins|setup|update|uninstall)\b", command):
+            re.search(r"\bhermes\s+(config|plugins|setup|update|uninstall)\b", command) or \
+            re.search(r"\bwisp-workshop\s+(apply|undo|on|off|sync)\b", command):
         if not _is_read_only_mention(command):
             return Verdict("always", "self", "Change Will’s own rules or settings", text)
 

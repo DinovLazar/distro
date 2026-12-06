@@ -4,6 +4,7 @@ Run: python3 -m unittest discover -s tests
 """
 
 import importlib.util
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -124,6 +125,45 @@ class Levels(unittest.TestCase):
             g.write('{"level": "yolo"}')
         self.assertEqual(policy.load_settings(f.name).level, "careful")
         self.assertEqual(policy.load_settings("/nonexistent.json").level, "balanced")
+
+
+class SelfBuilding(unittest.TestCase):
+    """Phase 4.06: every change Will makes to Wisp asks, on every level."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = tempfile.TemporaryDirectory()
+        self.switch = Path(self.tmp.name) / "self-building.json"
+        os.environ["WISP_SELF_BUILDING_SWITCH"] = str(self.switch)
+
+    def tearDown(self):
+        os.environ.pop("WISP_SELF_BUILDING_SWITCH", None)
+        self.tmp.cleanup()
+
+    def test_apply_and_undo_always_ask(self):
+        self.assertIsNone(policy.decide("wisp_build_apply", {"title": "x"}, FREE))  # off: the tool refuses
+        self.switch.write_text('{"on": true}')
+        for s in (CAREFUL, BALANCED, FREE):
+            v = policy.decide("wisp_build_apply", {"title": "Show  seconds", "why": "You asked"}, s)
+            self.assertEqual(v.rule_key, "wisp-always:build")
+            self.assertTrue(v.message.startswith("Change Wisp: Show seconds\nYou asked"))
+            self.assertTrue(v.message.endswith("[wisp-always:build]"))
+            self.assertEqual(policy.decide("wisp_build_undo", {"id": "abc"}, s).rule_key, "wisp-always:build")
+            self.assertIsNone(policy.decide("wisp_build_list", {}, s))
+
+    def test_live_copy_and_the_tool_itself_are_will_s_own_rules(self):
+        for s in (CAREFUL, BALANCED, FREE):
+            self.assertEqual(policy.decide("write_file", {"path": "~/.local/share/wisp/workshop-live/bin/x"}, s).rule_key,
+                             "wisp-always:self")
+            self.assertEqual(term("/usr/libexec/wisp/wisp-workshop apply 'x'", s).rule_key, "wisp-always:self")
+        self.assertIsNone(term("/usr/libexec/wisp/wisp-workshop status --json", FREE))
+
+    def test_drafting_in_the_workshop_is_free_only_while_on(self):
+        path = {"path": "~/.local/share/wisp/workshop/bin/x"}
+        self.assertEqual(policy.decide("write_file", path, BALANCED).rule_key, "wisp-ask:files:.local")
+        self.switch.write_text('{"on": true}')
+        self.assertIsNone(policy.decide("write_file", path, BALANCED))
+        self.assertIsNotNone(policy.decide("write_file", path, CAREFUL))
 
 
 if __name__ == "__main__":

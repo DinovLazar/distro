@@ -3,9 +3,8 @@
   // under three headings (D-4.01-2). A part opens as a page inside this
   // panel, with a back arrow, while the chat stays in the middle
   // (D-4.01-1). Crons, Skills and Plugins are built (Phase 4.03), Usage,
-  // Activity, Phone chat and Settings too (Phase 4.04), and Memory (Phase
-  // 4.05); until Part 4 builds Self-building, it says what it will hold and
-  // which phase brings it.
+  // Activity, Phone chat and Settings too (Phase 4.04), Memory (Phase 4.05)
+  // and Self-building (Phase 4.06).
   import { tick } from "svelte";
   import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
@@ -15,6 +14,7 @@
   import MemoryPage from "./MemoryPage.svelte";
   import PhonePage from "./PhonePage.svelte";
   import PluginsPage from "./PluginsPage.svelte";
+  import SelfBuildingPage from "./SelfBuildingPage.svelte";
   import SettingsPage from "./SettingsPage.svelte";
   import SkillsPage from "./SkillsPage.svelte";
   import UsagePage from "./UsagePage.svelte";
@@ -44,7 +44,15 @@
     memoryOn = on;
     localStorage.setItem(MEMORY_KEY, on ? "1" : "0");
   }
-  const isOff = (p: Part) => (p.id === "memory" ? !memoryOn : !!p.off);
+  // Self-building's tag the same way.
+  const BUILD_KEY = "wisp.self-building-on";
+  let buildOn = $state(localStorage.getItem(BUILD_KEY) === "1");
+  function buildState(on: boolean) {
+    buildOn = on;
+    localStorage.setItem(BUILD_KEY, on ? "1" : "0");
+  }
+  const isOff = (p: Part) =>
+    p.id === "memory" ? !memoryOn : p.id === "self-building" ? !buildOn : !!p.off;
 
   async function show(part: Part) {
     open = part;
@@ -108,6 +116,8 @@
         </div>
       {:else if part.id === "memory"}
         <div in:wispFly={{ x: 18 }}><MemoryPage onState={memoryState} /></div>
+      {:else if part.id === "self-building"}
+        <div in:wispFly={{ x: 18 }}><SelfBuildingPage onState={buildState} {onAsk} /></div>
       {:else if part.id === "settings"}
         <div in:wispFly={{ x: 18 }}>
           <SettingsPage bind:this={page} onSub={(t) => (sub = t)} />
