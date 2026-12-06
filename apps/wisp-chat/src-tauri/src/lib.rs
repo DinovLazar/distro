@@ -201,6 +201,7 @@ pub fn run() {
             settings::autonomy_level,
             settings::set_autonomy_level,
             memory::memory,
+            memory::memory_on,
             memory::set_memory,
             memory::add_memory,
             memory::change_memory,

@@ -3,10 +3,11 @@
 Phases 2.02 to 2.05, linked with the Wisp app in Phase 3.02. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
-- Type a file name: matches come from the Files app's search, like the GNOME overview.
+- Type a file name: matches come from the Files app's search, like the GNOME overview. An Enter pressed before they arrive waits for them a moment (at most 0.4 s), unless an app already matches.
 - Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies to the right of the top bar and becomes a **taskbar dot** (Phase 2.03).
-- An app that is not installed gets an "Ask Will to install" row.
-- Escape or a click outside closes it.
+- Text that matches nothing starts with "Ask Will" picked. An app that is not installed gets an "Ask Will to install" row above it.
+- Only a mouse that moves picks a row; a pointer resting where the list appears doesn't.
+- Escape, or a click or tap outside the bar, closes it.
 
 ## Taskbar dots (Phase 2.03)
 
@@ -18,6 +19,8 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 | Yellow, blinking | Will needs you (an allow/deny) |
 | Green | An answer is ready |
 | Gray | Seen (or failed); the dot goes away 10 minutes later |
+
+If Will's engine stops answering during a run, the shell opens the run's event stream again up to 3 times in a row (after 1, 2 and 4 s), carrying on from the last event it saw. After that the dot turns gray and a notification says "Will's engine stopped answering." A request the engine doesn't answer in 15 s counts as offline (EXT-04).
 
 ## Chat widget (Phase 2.04)
 
@@ -43,7 +46,11 @@ Will's scheduled jobs (crons, made in the Wisp app's Crons page) run on their ow
 - keys typed into GNOME itself (overview, Super bar), and windows that open (with a screenshot);
 - the microphone through `pw-record` (or `arecord`), one WAV per stretch between pauses.
 
-Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. Each recording is a folder in `~/.local/share/wisp/recordings/`; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. If a new GNOME renames the input method's fields it reads, no typed text is recorded at all (the journal says "Wisp: GNOME internals changed"). Each recording is a folder in `~/Will/Recordings/<id>/` (Will's agent folder, Phase 6.01); when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+
+## Lock screen
+
+The extension stays on while the screen is locked (`session-modes` in `metadata.json`), so running chats, their dots, waiting questions and scheduled-job news are all still there after unlocking. On the lock screen itself none of Wisp's own parts show (GNOME may still list Will's notifications there, as it does for any app): the dots, the chat widget, the spotlight, the allow/deny popup and the recording button hide, and Super does nothing. A recording pauses (one still counting down is dropped) and stays paused after unlock until you go on from the red button. `Ask` and `StartRecording` are refused until the screen is unlocked.
 
 ## Allow/deny popups (Phase 2.05)
 
@@ -57,6 +64,8 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 - **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).
 - Several questions queue up ("1 of 2"). The popup steps aside while the chat widget is open; clicking a yellow chat in the widget brings its question back. It never shows on the lock screen.
 - No answer in an hour counts as a no (Hermes's `approvals.timeout`).
+- If an answer doesn't reach Will's engine, the question stays in the popup with a short note and the dot stays yellow, so you can answer again.
+- A long command is shown in full and scrolls inside its box; Deny and Allow always stay on screen (EXT-17).
 
 Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
 

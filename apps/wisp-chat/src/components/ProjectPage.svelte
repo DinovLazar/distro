@@ -5,7 +5,7 @@
   // its chats (D-4.02-1): New chat starts one inside it, and chats move in
   // and out from their menus (D-4.02-2). Will reads the notes in every chat
   // of the project.
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { wispFly } from "../lib/motion";
   import {
     chatCount,
@@ -44,7 +44,8 @@
   } = $props();
 
   let notes = $state("");
-  let saved = $state("");
+  let saved = $state(""); // what the project on screen has saved
+  let savedCue = $state(false); // "Saved" by the label, for a moment
   let renaming = $state(false);
   let name = $state("");
   let menu = $state<"closed" | "open" | "remove">("closed");
@@ -52,30 +53,86 @@
   let nameInput = $state<HTMLInputElement>();
 
   // A different project (or the same one after a reload): fresh notes,
-  // unless the user is typing in them.
+  // unless the user is typing in them. Notes not saved yet go to the
+  // project they were written for first. Only a change to the project's
+  // notes counts, never our own save on its way back: that would put the
+  // old text in the box while the user types (CHF-09).
   let shown = "";
+  let seen = ""; // the project's notes as last loaded
   $effect(() => {
-    if (project.id !== shown || (notes === saved && project.notes !== saved)) {
-      shown = project.id;
-      notes = saved = project.notes;
-    }
+    const id = project.id;
+    const fresh = project.notes;
+    untrack(() => {
+      if (id !== shown) {
+        if (shown) flush(shown);
+        shown = id;
+        seen = fresh;
+        notes = saved = fresh;
+      } else if (fresh !== seen) {
+        seen = fresh;
+        // Our save comes back with its trailing spaces and newlines
+        // trimmed: keep the box as typed, or the newline just typed
+        // would vanish under the caret (CHF-09).
+        if (notes === saved && fresh !== saved.trimEnd()) notes = saved = fresh;
+      }
+    });
   });
 
   onMount(() => {
     back?.focus();
   });
 
-  async function saveNotes() {
-    if (notes === saved) return;
-    const text = notes;
-    try {
-      await setProjectNotes(project.id, text);
-      saved = text;
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
+  // Notes save a moment after the last key, and whenever the page is left:
+  // Escape, Ctrl+B or closing the panel remove it without a blur (CHF-09).
+  const SAVE_AFTER = 600;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let cueTimer: ReturnType<typeof setTimeout> | undefined;
+  // One project's saves run one after another, so an older text never
+  // lands after a newer one; a queued save a newer one has overtaken is
+  // skipped, and the same text isn't saved twice (CHF-09).
+  const pending = new Map<string, { text: string; run: Promise<void> }>();
+
+  function typed() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => flush(), SAVE_AFTER);
   }
+
+  /** Save what isn't saved yet, now. */
+  function flush(id = shown) {
+    clearTimeout(saveTimer);
+    if (id && notes !== saved) saveNotes(id, notes);
+  }
+
+  function saveNotes(id: string, text: string) {
+    const before = pending.get(id);
+    if (before?.text === text) return;
+    const mine = { text, run: Promise.resolve() };
+    mine.run = (before?.run ?? Promise.resolve()).then(async () => {
+      if (pending.get(id) !== mine) return;
+      try {
+        await setProjectNotes(id, text);
+        // Only the project still on screen shows it, and only once its
+        // newest text is in; an earlier one just saves.
+        if (id === shown && pending.get(id) === mine) {
+          saved = text;
+          savedCue = true;
+          clearTimeout(cueTimer);
+          cueTimer = setTimeout(() => (savedCue = false), 1500);
+        }
+        onChanged();
+      } catch (e) {
+        onError(String(e));
+      } finally {
+        if (pending.get(id) === mine) pending.delete(id);
+      }
+    });
+    pending.set(id, mine);
+  }
+
+  onDestroy(() => {
+    clearTimeout(cueTimer);
+    flush();
+  });
 
   async function startRename() {
     menu = "closed";
@@ -122,7 +179,10 @@
     if (e.key !== "Escape") return;
     e.stopPropagation();
     if (menu !== "closed") menu = "closed";
-    else onBack();
+    else {
+      flush();
+      onBack();
+    }
   }
 </script>
 
@@ -198,12 +258,16 @@
       </button>
 
       <label class="notes">
-        <span class="label">Notes for Will</span>
+        <span class="label">
+          Notes for Will
+          <span class="saved" class:on={savedCue} aria-hidden="true">Saved</span>
+        </span>
         <textarea
           bind:value={notes}
           rows="3"
           placeholder="What Will should know in every chat here: goals, rules, who it’s for…"
-          onblur={saveNotes}
+          oninput={typed}
+          onblur={() => flush()}
         ></textarea>
       </label>
     </div>
@@ -334,7 +398,9 @@
   .go { opacity: 0; display: grid; place-items: center; }
   .folder:hover .go { opacity: 1; }
   .notes { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0; }
-  .label { font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); padding: 0 10px; }
+  .label { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); padding: 0 10px; }
+  .saved { font-weight: 500; color: var(--t3); opacity: 0; transition: opacity 0.2s ease; }
+  .saved.on { opacity: 1; }
   textarea {
     resize: vertical;
     min-height: 64px;

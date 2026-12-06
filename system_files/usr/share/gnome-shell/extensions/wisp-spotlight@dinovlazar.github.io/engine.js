@@ -17,6 +17,17 @@ Gio._promisify(Gio.DataInputStream.prototype, 'read_line_async');
 
 const DEFAULT_PORT = 8642;
 
+// How long Will's engine gets to answer one request, or to start sending an
+// event stream (EXT-04). Reading a stream has no limit: a run can take hours.
+const REQUEST_TIMEOUT_S = 15;
+
+// When a run's event stream breaks before the run ended, it is opened again
+// after these waits, up to 3 times in a row (EXT-04).
+const RECONNECT_WAITS_S = [1, 2, 4];
+
+// A stream that stayed open this long was working, even with no news.
+const WORKED_S = 60;
+
 function readEnvFile() {
     const path = GLib.build_filenamev([GLib.get_home_dir(), '.hermes', '.env']);
     const env = {};
@@ -47,11 +58,38 @@ export class EngineError extends Error {
     }
 }
 
+function isCancelled(e) {
+    return e?.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED) ?? false;
+}
+
+// What a failed request means for the caller. A timeout is already an
+// EngineError. A cancel (the extension is being turned off) passes through
+// as it is, so the caller can tell it apart and stay quiet (EXT-23).
+function sendError(e) {
+    if (e instanceof EngineError || isCancelled(e))
+        return e;
+    return new EngineError('offline', `Will's engine is not running (${e.message}).`);
+}
+
+// Let go of an event stream without waiting for its end. A plain close()
+// would read the rest of the body first and block the shell while it does.
+function abandon(stream) {
+    stream.close_async(GLib.PRIORITY_DEFAULT, null, (s, res) => {
+        try {
+            s.close_finish(res);
+        } catch {
+            // Broken already: nothing left to tidy.
+        }
+    });
+}
+
 export class Engine {
     constructor() {
         // Every running chat keeps one event stream open, and libsoup allows
         // only 2 connections per host by default: a third chat would wait
-        // for one of the first two to finish. Allow plenty.
+        // for one of the first two to finish. Allow plenty. No timeout for
+        // the session, since event streams are long: each request gets its
+        // own limit instead (see _send).
         this._session = new Soup.Session({
             timeout: 0,
             idle_timeout: 30,
@@ -59,9 +97,14 @@ export class Engine {
             max_conns_per_host: 64,
         });
         this._cancellable = new Gio.Cancellable();
+        // Request time limits and reconnect waits, removed in destroy().
+        this._sources = new Set();
     }
 
     destroy() {
+        for (const id of this._sources)
+            GLib.source_remove(id);
+        this._sources.clear();
         this._cancellable.cancel();
         this._session.abort();
     }
@@ -85,14 +128,69 @@ export class Engine {
         return msg;
     }
 
+    _timeout(seconds, callback) {
+        const id = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, seconds, () => {
+            this._sources.delete(id);
+            callback();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._sources.add(id);
+        return id;
+    }
+
+    _clearTimeout(id) {
+        // destroy() may have removed it already.
+        if (this._sources.delete(id))
+            GLib.source_remove(id);
+    }
+
+    // A pause before opening a broken event stream again. After destroy()
+    // its timer is gone and it never resolves, so the retries stop there.
+    _wait(seconds) {
+        return new Promise(resolve => this._timeout(seconds, resolve));
+    }
+
+    /**
+     * Send one request. Will's engine gets REQUEST_TIMEOUT_S to answer it
+     * or, for an event stream, to send the headers; a hung engine used to
+     * leave a dot white for ever (EXT-04). Turning the extension off still
+     * cancels it at once.
+     *
+     * @param {Soup.Message} msg - the request
+     * @param {object} [options]
+     * @param {boolean} [options.stream] - true for an event stream: resolve
+     *   with the open body stream instead of the whole body
+     * @returns {Promise<GLib.Bytes|Gio.InputStream>} the body
+     */
+    async _send(msg, {stream = false} = {}) {
+        const cancellable = new Gio.Cancellable();
+        let late = false;
+        const timer = this._timeout(REQUEST_TIMEOUT_S, () => {
+            late = true;
+            cancellable.cancel();
+        });
+        const cancelId = this._cancellable.connect(() => cancellable.cancel());
+        try {
+            if (stream)
+                return await this._session.send_async(msg, GLib.PRIORITY_DEFAULT, cancellable);
+            return await this._session.send_and_read_async(msg, GLib.PRIORITY_DEFAULT, cancellable);
+        } catch (e) {
+            if (late)
+                throw new EngineError('offline', "Will's engine didn't answer in time.");
+            throw e;
+        } finally {
+            this._clearTimeout(timer);
+            this._cancellable.disconnect(cancelId);
+        }
+    }
+
     /**
      * Start a chat with Will.
      *
      * @param {string} prompt - what the user typed
      * @param {string} sessionId - the chat's id; Hermes keeps the chat under
      *   it, so the Wisp app can open it later (linked chats, Phase 3.02)
-     * @param {object} handlers - onDelta(text), onTool(name), onApproval(event),
-     *   onApprovalResolved(requestId), onDone(output), onError(EngineError)
+     * @param {object} handlers - as for follow()
      * @returns {Promise<string>} the run id
      */
     async startChat(prompt, sessionId, handlers = {}) {
@@ -102,10 +200,9 @@ export class Engine {
 
         let bytes;
         try {
-            bytes = await this._session.send_and_read_async(
-                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+            bytes = await this._send(msg);
         } catch (e) {
-            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+            throw sendError(e);
         }
         if (msg.get_status() !== Soup.Status.OK && msg.get_status() !== 202)
             throw new EngineError('failed', `Will's engine answered ${msg.get_status()}.`);
@@ -122,19 +219,25 @@ export class Engine {
      * so nothing is missed.
      *
      * @param {string} runId - the run to follow
-     * @param {object} handlers - as for startChat
+     * @param {object} handlers - onDelta(text), onTool(name),
+     *   onApproval(event), onApprovalResolved(requestId), onDone(output),
+     *   onError(EngineError), and the optional onRestart(): the event stream
+     *   broke, was opened again, and the reply has to be built again: the
+     *   engine replays the run's text from the start, or no longer has all
+     *   of it, so drop what onDelta gave so far (EXT-04). After a break the
+     *   engine normally carries on from the last event seen, and then it
+     *   isn't called.
      */
     follow(runId, handlers = {}) {
-        let config;
         try {
-            config = this._config();
+            this._config();
         } catch (e) {
             handlers.onError?.(e);
             return;
         }
-        this._follow(config.base, config.key, runId, handlers).catch(e => {
-            if (!e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
-                handlers.onError?.(new EngineError('failed', e.message));
+        this._follow(runId, handlers).catch(e => {
+            if (!isCancelled(e))
+                handlers.onError?.(e instanceof EngineError ? e : new EngineError('failed', e.message));
         });
     }
 
@@ -171,10 +274,9 @@ export class Engine {
         const msg = this._message('POST', `${base}/v1/runs/${request.runId}/approval`, key, body);
         let bytes;
         try {
-            bytes = await this._session.send_and_read_async(
-                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+            bytes = await this._send(msg);
         } catch (e) {
-            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+            throw sendError(e);
         }
         const status = msg.get_status();
         if (status === Soup.Status.OK)
@@ -197,15 +299,44 @@ export class Engine {
         const msg = this._message('GET', `${base}/api/sessions?source=cron&limit=20`, key);
         let bytes;
         try {
-            bytes = await this._session.send_and_read_async(
-                msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+            bytes = await this._send(msg);
         } catch (e) {
-            throw new EngineError('offline', `Will's engine is not running (${e.message}).`);
+            throw sendError(e);
         }
         if (msg.get_status() !== Soup.Status.OK)
             throw new EngineError('failed', `Will's engine answered ${msg.get_status()}.`);
         const page = JSON.parse(new TextDecoder().decode(bytes.get_data()));
         return Array.isArray(page?.data) ? page.data : [];
+    }
+
+    /**
+     * One chat, looked up by its id: for a scheduled job's run that has
+     * dropped off cronSessions()'s page while it was still going (EXT-04).
+     *
+     * @param {string} sessionId - the chat
+     * @returns {Promise<object|null>} the session row (id, title, ended_at,
+     *   end_reason, ...), or null if the engine no longer has the chat
+     */
+    async session(sessionId) {
+        const {base, key} = this._config();
+        const msg = this._message('GET',
+            `${base}/api/sessions/${encodeURIComponent(sessionId)}`, key);
+        let bytes;
+        try {
+            bytes = await this._send(msg);
+        } catch (e) {
+            throw sendError(e);
+        }
+        const status = msg.get_status();
+        if (status === 404)
+            return null;
+        if (status !== Soup.Status.OK)
+            throw new EngineError('failed', `Will's engine answered ${status}.`);
+        // {object: 'hermes.session', session: {id, title, ended_at, ...}}
+        const session = JSON.parse(new TextDecoder().decode(bytes.get_data()))?.session;
+        if (!session?.id)
+            throw new EngineError('failed', "Will's engine sent a chat without an id.");
+        return session;
     }
 
     /**
@@ -218,8 +349,12 @@ export class Engine {
         const {base, key} = this._config();
         const msg = this._message('GET',
             `${base}/api/sessions/${encodeURIComponent(sessionId)}/messages?inline_images=false`, key);
-        const bytes = await this._session.send_and_read_async(
-            msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        let bytes;
+        try {
+            bytes = await this._send(msg);
+        } catch (e) {
+            throw sendError(e);
+        }
         if (msg.get_status() !== Soup.Status.OK)
             return '';
         const list = JSON.parse(new TextDecoder().decode(bytes.get_data()))?.data ?? [];
@@ -234,19 +369,97 @@ export class Engine {
             .join('\n');
     }
 
-    async _follow(base, key, runId, handlers) {
+    // Follow a run's events until it ends. If the stream breaks first (Will's
+    // engine restarting, a dropped connection), open it again: up to 3 times
+    // in a row, after 1, 2 and 4 s, then report the engine offline. Before,
+    // a broken stream ended quietly and the dot stayed white for ever (EXT-04).
+    async _follow(runId, handlers) {
+        // The newest event seen (Hermes numbers them), and whether the last
+        // connection brought any new one.
+        const run = {seen: -1, news: false};
+        let tries = 0;
+        for (;;) {
+            run.news = false;
+            const opened = GLib.get_monotonic_time();
+            try {
+                const {base, key} = this._config();
+                // eslint-disable-next-line no-await-in-loop
+                if (await this._stream(base, key, runId, handlers, run))
+                    return;
+            } catch (e) {
+                // Only a broken connection (an I/O error) is worth another
+                // try. A wrong status (a 404 means the run is gone), a
+                // timeout, no setup or the extension turning off is final.
+                if (!(e instanceof GLib.Error) || isCancelled(e))
+                    throw e;
+            }
+            if (this._cancellable.is_cancelled())
+                return;
+            // A connection that brought news, or stayed open a while (Hermes
+            // sends a keep-alive every 10 s), was working: count afresh, so
+            // a run that lasts hours, or waits long for an answer, can
+            // survive more than 3 breaks.
+            if (run.news || GLib.get_monotonic_time() - opened > WORKED_S * GLib.USEC_PER_SEC)
+                tries = 0;
+            if (tries >= RECONNECT_WAITS_S.length)
+                throw new EngineError('offline', "Will's engine stopped answering.");
+            // eslint-disable-next-line no-await-in-loop
+            await this._wait(RECONNECT_WAITS_S[tries++]);
+            if (this._cancellable.is_cancelled())
+                return;
+        }
+    }
+
+    // One connection to a run's event stream. Resolves true once the run has
+    // ended (its last event came), false if the stream broke off first.
+    async _stream(base, key, runId, handlers, run) {
         const msg = this._message('GET', `${base}/v1/runs/${runId}/events`, key);
         msg.request_headers.append('Accept', 'text/event-stream');
-        const stream = await this._session.send_async(
-            msg, GLib.PRIORITY_DEFAULT, this._cancellable);
+        // Opened again after a break: ask only for what came after the last
+        // event seen, so the reply carries on where it was (EXT-04).
+        const seen = run.seen;
+        if (seen >= 0)
+            msg.request_headers.append('Last-Event-ID', String(seen));
+        const stream = await this._send(msg, {stream: true});
+        const status = msg.get_status();
+        if (status !== Soup.Status.OK) {
+            // An error body has no events: reading it used to end quietly
+            // and leave the dot white for ever (EXT-04). A run the engine
+            // no longer knows mostly went with an engine restart; Hermes
+            // also lets go of an old run's events while nobody listens, so
+            // the chat itself may still show where Will got to.
+            abandon(stream);
+            if (status === 404)
+                throw new EngineError('failed', "Will's engine lost this reply, likely in a restart. Open the chat, or ask again.");
+            throw new EngineError(status === 401 ? 'not-set-up' : 'failed',
+                `Will's engine answered ${status}.`);
+        }
         const lines = new Gio.DataInputStream({base_stream: stream});
         const decoder = new TextDecoder();
+        // Whether the reply was begun afresh on this connection.
+        let rebuilt = seen < 0;
+        const rebuild = () => {
+            if (rebuilt)
+                return;
+            rebuilt = true;
+            this._call(handlers.onRestart);
+        };
 
         for (;;) {
-            // eslint-disable-next-line no-await-in-loop
-            const [line] = await lines.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable);
-            if (line === null)
-                break;
+            let line;
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                [line] = await lines.read_line_async(GLib.PRIORITY_DEFAULT, this._cancellable);
+            } catch (e) {
+                if (isCancelled(e))
+                    throw e;
+                abandon(stream);
+                return false; // the connection broke
+            }
+            if (line === null) {
+                abandon(stream);
+                return false; // it ended without the run's last event
+            }
             const text = decoder.decode(line);
             if (!text.startsWith('data:'))
                 continue; // ids, keep-alive comments, blank lines
@@ -256,34 +469,75 @@ export class Engine {
             } catch {
                 continue;
             }
-            switch (event.event) {
-            case 'message.delta':
-                handlers.onDelta?.(event.delta ?? '');
-                break;
-            case 'tool.started':
-                handlers.onTool?.(event.tool ?? '');
-                break;
-            case 'approval.request':
-                // Will waits for a yes: the allow/deny popup (Phase 2.05).
-                handlers.onApproval?.(event);
-                break;
-            case 'approval.responded':
-            case 'approval.resolved':
-            case 'approval.settled':
-                // Answered, here or somewhere else (another Wisp window).
-                handlers.onApprovalResolved?.(event.request_id ?? event.prompt_id ?? null);
-                break;
-            case 'run.completed':
-                handlers.onDone?.(event.output ?? '');
-                lines.close(null);
-                return;
-            case 'run.failed':
-            case 'run.interrupted':
-            case 'run.cancelled':
-                handlers.onError?.(new EngineError('failed', event.error ?? event.event));
-                lines.close(null);
-                return;
+            if (event.event === 'replay.truncated') {
+                // Hermes no longer has every event since the last one seen:
+                // build the reply again from what it has. The run's final
+                // answer brings the whole text anyway.
+                rebuild();
+                continue;
             }
+            if (Number.isInteger(event.seq)) {
+                if (event.seq <= seen) {
+                    // An engine that ignores Last-Event-ID replays the run
+                    // from the start. Only the text is wanted again, from
+                    // the beginning; a question already answered must not
+                    // pop up again.
+                    if (event.event !== 'message.delta')
+                        continue;
+                    rebuild();
+                } else {
+                    run.seen = event.seq;
+                    run.news = true;
+                }
+            } else {
+                run.news = true; // an engine that doesn't number its events
+            }
+            if (this._handle(event, handlers)) {
+                lines.close(null);
+                return true;
+            }
+        }
+    }
+
+    // A handler's own error is not a broken stream: log it and carry on,
+    // instead of opening the stream again (EXT-04).
+    _call(handler, ...args) {
+        try {
+            handler?.(...args);
+        } catch (e) {
+            logError(e, 'Wisp: a run handler failed');
+        }
+    }
+
+    // Pass one event on. True once the run has ended.
+    _handle(event, handlers) {
+        switch (event.event) {
+        case 'message.delta':
+            this._call(handlers.onDelta, event.delta ?? '');
+            return false;
+        case 'tool.started':
+            this._call(handlers.onTool, event.tool ?? '');
+            return false;
+        case 'approval.request':
+            // Will waits for a yes: the allow/deny popup (Phase 2.05).
+            this._call(handlers.onApproval, event);
+            return false;
+        case 'approval.responded':
+        case 'approval.resolved':
+        case 'approval.settled':
+            // Answered, here or somewhere else (another Wisp window).
+            this._call(handlers.onApprovalResolved, event.request_id ?? event.prompt_id ?? null);
+            return false;
+        case 'run.completed':
+            this._call(handlers.onDone, event.output ?? '');
+            return true;
+        case 'run.failed':
+        case 'run.interrupted':
+        case 'run.cancelled':
+            this._call(handlers.onError, new EngineError('failed', event.error ?? event.event));
+            return true;
+        default:
+            return false;
         }
     }
 }

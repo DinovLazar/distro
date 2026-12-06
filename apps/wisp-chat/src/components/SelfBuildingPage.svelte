@@ -48,6 +48,12 @@
 
   onMount(load);
 
+  // The first read failed: try again, with the loading row meanwhile.
+  function retry() {
+    problem = "";
+    load();
+  }
+
   function done(r: BuildResult) {
     notes = r.notes ?? [];
   }
@@ -92,6 +98,18 @@
 <div class="hp">
   {#if sb === null && !problem}
     <div class="hp-loading"><span class="hp-spin"></span>Looking at what Will built…</div>
+  {:else if sb === null}
+    <!-- Not known: never On or Off until it is (CHF-20). -->
+    <div class="hp-card master">
+      <div class="top">
+        <span class="text">
+          <span class="hp-name">Self-building</span>
+          <span class="hp-sub">Couldn’t read this setting.</span>
+        </span>
+        <button class="hp-btn small" onclick={retry}>Try again</button>
+      </div>
+    </div>
+    <p class="hp-note bad">{problem}</p>
   {:else}
     <div class="hp-card master" class:on={sb?.on}>
       <div class="top">

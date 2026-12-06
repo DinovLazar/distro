@@ -1,7 +1,11 @@
 # Started by wisp-agent-folder.path (Phase 6.01).
 [Unit]
 Description=Update the lists in Will's folder
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
 
 [Service]
 Type=oneshot
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
 ExecStart=/usr/libexec/wisp/wisp-agent-folder lists
