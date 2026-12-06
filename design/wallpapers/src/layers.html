@@ -1,0 +1,44 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script>
+const P=new URLSearchParams(location.search);
+const W=innerWidth,H=innerHeight,S=W/3840;
+const cv=document.getElementById('c'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+let seed=+(P.get('seed')||8); const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+const PAL={
+ forest:{sky:['#e9f1df','#cfe3c9'],sun:'#fbf6df',l:['#b9d6b0','#97c294','#74ab7a','#579463','#3f7c50','#2c6440','#1d4d31','#123a25']},
+ sea:{sky:['#e3f2f1','#c3e2e3'],sun:'#f7fbf6',l:['#a9d6d6','#83c2c6','#5fabb4','#43939f','#2f7b8a','#226474','#174d5e','#0f3a49']},
+ autumn:{sky:['#fbeedb','#f6d9b6'],sun:'#fff6e3',l:['#efc58f','#e2a86b','#d08a4f','#b86e3e','#9a5733','#7b452b','#5d3524','#40261b']},
+ dusk:{sky:['#f3e4f0','#d9c8ec'],sun:'#fff1e8',l:['#c3b0e3','#a493d4','#8578c2','#6a60ac','#534c95','#3f3b7c','#2d2c62','#1f1f49']},
+ rose:{sky:['#fde9e4','#f8d3cf'],sun:'#fff7ef',l:['#f2b9b4','#e79a9a','#d77d86','#c16473','#a64f62','#873f53','#683244','#4a2534']},
+ night:{sky:['#1c2340','#0d1124'],sun:'#e9ecff',l:['#2c3766','#26305a','#212a50','#1b2346','#161d3c','#121832','#0e1328','#0a0e1f']},
+};
+const pal=PAL[P.get('pal')||'forest'];
+let gr=g.createLinearGradient(0,0,0,H*0.7); gr.addColorStop(0,pal.sky[1]); gr.addColorStop(1,pal.sky[0]); g.fillStyle=gr; g.fillRect(0,0,W,H);
+// sun
+const sx=W*0.64, sy=H*0.36, sr=230*S;
+g.save(); g.filter=`blur(${120*S}px)`; g.globalAlpha=0.7; g.fillStyle=pal.sun; g.beginPath(); g.arc(sx,sy,sr*2,0,7); g.fill(); g.restore();
+g.fillStyle=pal.sun; g.beginPath(); g.arc(sx,sy,sr,0,7); g.fill();
+if(P.get('pal')==='night'){for(let i=0;i<500;i++){g.fillStyle=`rgba(230,235,255,${0.2+rnd()*0.6})`; g.beginPath(); g.arc(rnd()*W,rnd()*H*0.6,(0.8+rnd()*1.8)*S*1.5,0,7); g.fill();}}
+// layers
+const N=pal.l.length;
+for(let i=0;i<N;i++){
+  const t=i/(N-1);
+  const base=(1020+ 1260*Math.pow(t,1.25))*S, amp=(90+70*rnd()+i*30)*S;
+  const f1=(0.35+rnd()*0.35)/1000*(1-0.35*t), f2=(0.9+rnd()*0.8)/1000, p1=rnd()*6, p2=rnd()*6;
+  const tilt=(rnd()-0.5)*260*S;
+  const y=X=>base+tilt*(X/3840-0.5)+amp*Math.sin(X*f1*Math.PI*2/1+p1)*0.7+amp*0.35*Math.sin(X*f2*Math.PI*2+p2);
+  const path=new Path2D(); path.moveTo(0,H); for(let X=0;X<=3840;X+=8) path.lineTo(X*S,y(X)); path.lineTo(W,H); path.closePath();
+  // shadow cast upward onto previous layer
+  g.save(); g.filter=`blur(${(26+i*4)*S}px)`; g.fillStyle=`rgba(0,0,0,${0.10+0.04*t})`; g.translate(0,-14*S); g.fill(path); g.restore();
+  // fill with vertical gradient (lighter at crest)
+  const c=pal.l[i]; let lg=g.createLinearGradient(0,base-amp,0,base+500*S);
+  lg.addColorStop(0,c); lg.addColorStop(1,pal.l[Math.min(N-1,i+1)]);
+  g.fillStyle=lg; g.fill(path);
+  // crest highlight
+  g.save(); g.clip(path); g.strokeStyle='rgba(255,255,255,0.12)'; g.lineWidth=6*S; g.beginPath(); for(let X=0;X<=3840;X+=8) g.lineTo(X*S,y(X)+3*S); g.stroke(); g.restore();
+  // haze over far layers
+  
+}
+// grain
+{const id=g.getImageData(0,0,W,H),d=id.data; for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*7; d[i]+=n; d[i+1]+=n; d[i+2]+=n;} g.putImageData(id,0,0);}
+window.done=true;
+</script></body></html>

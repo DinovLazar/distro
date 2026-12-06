@@ -1,0 +1,53 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script>
+const P=new URLSearchParams(location.search); const dark=P.get('theme')==='dark';
+const W=innerWidth,H=innerHeight,S=W/3840;
+const cv=document.getElementById('c'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+let seed=21; const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+// mesh gradient background on offscreen
+const bg=document.createElement('canvas'); bg.width=W; bg.height=H; const b=bg.getContext('2d');
+b.fillStyle=dark?'#0b0d18':'#f4f3f0'; b.fillRect(0,0,W,H);
+const blobs=dark?[['#1c2a8a',0.28,0.30,1300,0.75],['#3448d0',0.70,0.64,1000,0.55],['#3a1f78',0.12,0.88,1000,0.5],['#0f2f55',0.88,0.12,1000,0.55],['#4F6BFF',0.56,0.42,520,0.25]]
+ :[['#b9c4ff',0.25,0.28,1300,0.9],['#7D90FF',0.72,0.66,1000,0.55],['#cfe9df',0.12,0.85,1000,0.8],['#ffe3c7',0.88,0.12,1000,0.75],['#e2d9ff',0.55,0.35,700,0.7]];
+b.filter=`blur(${260*S}px)`;
+for(const [c,x,y,r,a] of blobs){b.globalAlpha=a; b.fillStyle=c; b.beginPath(); b.arc(x*W,y*H,r*S,0,7); b.fill();}
+b.filter='none'; b.globalAlpha=1;
+g.drawImage(bg,0,0);
+// mark geometry (svg 512 box) placed centre
+const sc=+(P.get('s')||2.6)*S, ox=W/2-256*sc+60*S, oy=H/2-256*sc;
+const T=(x,y)=>[ox+x*sc,oy+y*sc];
+const chev=new Path2D(); chev.moveTo(...T(118,132)); chev.lineTo(...T(262,256)); chev.lineTo(...T(118,380));
+const sw=66*sc;
+// outline of stroked chevron as fill path via offscreen mask
+const mask=document.createElement('canvas'); mask.width=W; mask.height=H; const m=mask.getContext('2d');
+m.lineWidth=sw; m.lineCap='round'; m.lineJoin='round'; m.strokeStyle='#000'; m.stroke(chev);
+// shadow
+g.save(); g.filter=`blur(${50*S}px)`; g.globalAlpha=dark?0.6:0.22; g.translate(30*S,50*S); g.drawImage(mask,0,0); g.restore();
+// glass body: heavily blurred bg + tint, clipped by mask
+const gl=document.createElement('canvas'); gl.width=W; gl.height=H; const q=gl.getContext('2d');
+q.filter=`blur(${60*S}px)`; q.drawImage(bg,-80*S,-40*S,W*1.08,H*1.08); q.filter='none';
+q.fillStyle=dark?'rgba(255,255,255,0.16)':'rgba(255,255,255,0.45)'; q.fillRect(0,0,W,H);
+// light gradient across
+let lg=q.createLinearGradient(ox,oy,ox+400*sc,oy+500*sc); lg.addColorStop(0,dark?'rgba(255,255,255,0.22)':'rgba(255,255,255,0.5)'); lg.addColorStop(1,'rgba(255,255,255,0)'); q.fillStyle=lg; q.fillRect(0,0,W,H);
+q.globalCompositeOperation='destination-in'; q.drawImage(mask,0,0);
+g.drawImage(gl,0,0);
+// edges: inner highlight top-left and darker bottom-right
+g.save(); g.clip(new Path2D()); g.restore();
+const edge=(off,col,w,bl)=>{const e=document.createElement('canvas'); e.width=W; e.height=H; const x=e.getContext('2d');
+  x.lineWidth=sw; x.lineCap='round'; x.lineJoin='round'; x.strokeStyle='#fff'; x.stroke(chev);
+  x.globalCompositeOperation='destination-out'; x.translate(off[0],off[1]); x.stroke(chev);
+  x.setTransform(1,0,0,1,0,0); x.globalCompositeOperation='source-in'; x.fillStyle=col; x.fillRect(0,0,W,H);
+  g.save(); if(bl) g.filter=`blur(${bl}px)`; g.drawImage(e,0,0); g.restore();};
+edge([6*S,8*S],dark?'rgba(255,255,255,0.75)':'rgba(255,255,255,0.95)',0,2*S);
+edge([-6*S,-8*S],dark?'rgba(120,140,255,0.55)':'rgba(40,50,110,0.22)',0,2*S);
+// rim line
+g.save(); g.lineWidth=sw; g.lineCap='round'; g.lineJoin='round'; g.strokeStyle='rgba(0,0,0,0)'; g.restore();
+// dot
+{const [dx,dy]=T(374,376), r=44*sc;
+ g.save(); g.filter=`blur(${40*S}px)`; g.fillStyle=dark?'rgba(79,107,255,0.9)':'rgba(79,107,255,0.35)'; g.beginPath(); g.arc(dx+(dark?0:20*S),dy+(dark?0:36*S),r*(dark?1.8:1.05),0,7); g.fill(); g.restore();
+ let dg=g.createRadialGradient(dx-r*0.35,dy-r*0.4,r*0.05,dx,dy,r); dg.addColorStop(0,'#9fb0ff'); dg.addColorStop(0.45,'#4F6BFF'); dg.addColorStop(1,'#3550e6');
+ g.fillStyle=dg; g.beginPath(); g.arc(dx,dy,r,0,7); g.fill();
+ g.fillStyle='rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(dx-r*0.32,dy-r*0.42,r*0.28,r*0.16,-0.6,0,7); g.fill();}
+// grain
+{const id=g.getImageData(0,0,W,H),d=id.data; for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*(dark?9:7); d[i]+=n; d[i+1]+=n; d[i+2]+=n;} g.putImageData(id,0,0);}
+window.done=true;
+</script></body></html>

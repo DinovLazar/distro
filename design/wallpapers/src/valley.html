@@ -1,0 +1,117 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script>
+const W=innerWidth,H=innerHeight,S=W/3840;
+const cv=document.getElementById('c'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+let seed=11; const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')},${a})`;
+const perm=[...Array(512)].map(()=>rnd());
+const vn=x=>{const i=Math.floor(x),f=x-i,u=f*f*(3-2*f);return perm[i&511]*(1-u)+perm[(i+1)&511]*u;};
+const fbm=(x,o=5)=>{let s=0,a=0.5,f=1;for(let i=0;i<o;i++){s+=a*vn(x*f+i*31.7);a*=0.5;f*=2.03;}return s;};
+const ridge=(x,o=5)=>{let s=0,a=0.5,f=1;for(let i=0;i<o;i++){s+=a*(1-Math.abs(vn(x*f+i*17.3)*2-1));a*=0.5;f*=2.1;}return s;};
+const HZ=1360*S; // waterline
+// sky
+let gr=g.createLinearGradient(0,0,0,HZ);
+gr.addColorStop(0,'#10132e'); gr.addColorStop(0.45,'#222a66'); gr.addColorStop(0.8,'#5464c4'); gr.addColorStop(1,'#a3aef0');
+g.fillStyle=gr; g.fillRect(0,0,W,HZ);
+// warm horizon glow (low sun gone)
+let rg=g.createRadialGradient(W*0.62,HZ,0,W*0.62,HZ,W*0.5); rg.addColorStop(0,'rgba(255,200,150,0.35)'); rg.addColorStop(0.4,'rgba(200,160,230,0.12)'); rg.addColorStop(1,'rgba(0,0,0,0)');
+g.fillStyle=rg; g.fillRect(0,0,W,HZ);
+// stars
+for(let i=0;i<900;i++){const x=rnd()*W,y=Math.pow(rnd(),1.7)*HZ*0.75; const r=(rnd()<0.04?2.6:0.6+rnd()*1.3)*S*1.6; g.fillStyle=`rgba(235,240,255,${(0.25+rnd()*0.7)*(1-y/HZ/0.8)})`; g.beginPath(); g.arc(x,y,r,0,7); g.fill();}
+// moon crescent
+{const mx=W*0.66,my=H*0.13,mr=95*S; g.save(); g.filter=`blur(${60*S}px)`; g.fillStyle='rgba(200,210,255,0.35)'; g.beginPath(); g.arc(mx,my,mr*2.2,0,7); g.fill(); g.restore();
+ g.save(); g.beginPath(); g.arc(mx,my,mr,0,7); g.clip(); g.fillStyle='#eef0ff'; g.fillRect(mx-mr,my-mr,2*mr,2*mr); g.globalCompositeOperation='destination-out'; g.beginPath(); g.arc(mx+mr*0.45,my-mr*0.2,mr*0.92,0,7); g.fill(); g.restore();}
+// soft clouds
+g.save(); g.filter=`blur(${50*S}px)`;
+for(let i=0;i<14;i++){const x=rnd()*W,y=HZ*(0.35+rnd()*0.4); g.fillStyle=`rgba(170,180,240,${0.06+rnd()*0.08})`; g.beginPath(); g.ellipse(x,y,(300+rnd()*500)*S,(30+rnd()*40)*S,0,0,7); g.fill();}
+g.restore();
+// mountain layers: [base y, amplitude, freq, colour, peakiness]
+const layers=[
+ {y:1010,a:520,f:1/900,c:'#8792e0',haze:'#a3aef0',k:'ridge',o:0},
+ {y:1130,a:380,f:1/700,c:'#5d6ac8',haze:'#8792e0',k:'ridge',o:50},
+ {y:1250,a:260,f:1/560,c:'#3a4499',haze:'#5d6ac8',k:'fbm',o:90},
+ {y:1330,a:150,f:1/380,c:'#232a6a',haze:'#3a4499',k:'fbm',o:130},
+];
+function ridgeY(L,x){const n=L.k==='ridge'?ridge(x*L.f*S/S+L.o):fbm(x*L.f+L.o); return (L.y - L.a*(L.k==='ridge'?Math.pow(n,1.6)*1.5:n*1.4))*S;}
+function drawLayer(L,mirror){
+  g.beginPath(); g.moveTo(0,HZ);
+  for(let X=0;X<=3840;X+=4){const y=ridgeY(L,X); g.lineTo(X*S, mirror? 2*HZ-y : y);}
+  g.lineTo(W,HZ); g.closePath();
+}
+const mistBands=[];
+for(const L of layers){
+  drawLayer(L,false);
+  let lg=g.createLinearGradient(0,(L.y-L.a*1.2)*S,0,HZ); lg.addColorStop(0,L.c); lg.addColorStop(1,L.haze);
+  g.fillStyle=lg; g.fill();
+  // snow/light facets on far ridges: lighter strokes on left-facing slopes
+  if(L.k==='ridge'){ g.save(); drawLayer(L,false); g.clip();
+    g.fillStyle=rgb(mix(hex(L.c),[235,238,255],0.38)); g.fillRect(0,0,W,HZ);
+    g.translate(34*S,26*S); drawLayer(L,false); g.fillStyle=lg; g.fill();
+    g.restore(); }
+  // mist above next layer
+  let mg=g.createLinearGradient(0,(L.y-60)*S,0,(L.y+80)*S); mg.addColorStop(0,'rgba(170,180,240,0)'); mg.addColorStop(1,'rgba(170,180,240,0.18)'); g.fillStyle=mg; g.fillRect(0,(L.y-60)*S,W,140*S);
+}
+// pines on nearest ridge
+function pine(x,yb,h,col){const w=h*0.36; g.fillStyle=col; g.beginPath();
+  const tiers=5; for(let i=0;i<tiers;i++){const t0=i/tiers; const yy=yb-h*t0*0.92; const ww=w*(1-t0*0.8); g.moveTo(x-ww,yy); g.lineTo(x,yy-h*0.32); g.lineTo(x+ww,yy);} g.fill();
+  g.fillRect(x-h*0.025,yb-h*0.05,h*0.05,h*0.08);}
+for(let X=0;X<3840;X+=14+rnd()*20){const y=ridgeY(layers[3],X); if(rnd()<0.75) pine(X*S,y+8*S,(40+rnd()*50)*S,'#1c225a');}
+// water
+let wg=g.createLinearGradient(0,HZ,0,H); wg.addColorStop(0,'#7d8ae0'); wg.addColorStop(0.25,'#3c48a4'); wg.addColorStop(1,'#10143a'); g.fillStyle=wg; g.fillRect(0,HZ,W,H-HZ);
+// reflections
+g.save(); g.beginPath(); g.rect(0,HZ,W,H-HZ); g.clip(); g.globalAlpha=0.55;
+for(const L of layers){ drawLayer(L,true); g.fillStyle=L.c; g.fill(); }
+g.globalAlpha=1;
+for(let X=0;X<3840;X+=14+rnd()*20){const y=ridgeY(layers[3],X); if(rnd()<0.6){ g.save(); g.translate(0,2*HZ); g.scale(1,-1); pine(X*S,y+8*S,(40+rnd()*50)*S,'rgba(28,34,90,0.6)'); g.restore(); }}
+// ripple lines
+for(let i=0;i<520;i++){const y=HZ+Math.pow(rnd(),1.6)*(H-HZ); const x=rnd()*W; const l=(40+rnd()*260)*S*(0.5+(y-HZ)/(H-HZ)); g.fillStyle=`rgba(200,210,255,${0.05+rnd()*0.12})`; g.fillRect(x,y,l,(1.5+ (y-HZ)/(H-HZ)*3)*S);}
+g.restore();
+// shoreline light
+g.fillStyle='rgba(210,218,255,0.35)'; g.fillRect(0,HZ-1*S,W,3*S);
+// right bank with cabin
+function bank(pts,col){g.beginPath(); g.moveTo(...pts[0]); for(const p of pts) g.lineTo(...p); g.closePath(); g.fillStyle=col; g.fill();}
+const bankTop=X=>{const t=Math.max(0,(X-2250)/1590); return (HZ/S+4-430*Math.pow(t,0.75)+ (t>0? 30*fbm(X/120)*Math.min(1,t*6):0))*S;};
+const rb=[];
+for(let X=2250;X<=3840;X+=8) rb.push([X*S,bankTop(X)]);
+rb.push([W,H]);
+for(let i=0;i<=40;i++){const t=i/40; const X=2020+230*Math.pow(t,0.7)+20*Math.sin(t*9); const y=H-(H-HZ-4*S)*t; rb.push([X*S,y]);}
+// reflection of right bank
+g.save(); g.beginPath(); g.rect(0,HZ,W,H-HZ); g.clip(); g.globalAlpha=0.45; g.beginPath(); g.moveTo(2250*S,HZ); for(let X=2250;X<=3840;X+=8) g.lineTo(X*S,2*HZ-bankTop(X)); g.lineTo(W,HZ); g.closePath(); g.fillStyle='#141a4a'; g.fill(); g.restore();
+bank(rb,'#141a4a');
+// pines on right bank
+for(let X=2950;X<3840;X+=30+rnd()*40){const y=bankTop(X); pine(X*S,y+10*S,(160+rnd()*260)*S,'#0d1133');}
+// cabin
+{const cx=2560*S, base=bankTop(2560-115)+6*S; const w=230*S,h=140*S;
+ g.fillStyle='#0f1440'; g.fillRect(cx-w/2,base-h,w,h);
+ g.beginPath(); g.moveTo(cx-w/2-30*S,base-h); g.lineTo(cx,base-h-120*S); g.lineTo(cx+w/2+30*S,base-h); g.closePath(); g.fillStyle='#0b0f30'; g.fill();
+ g.fillStyle='#0b0f30'; g.fillRect(cx+50*S,base-h-120*S,26*S,70*S);
+ // windows glow
+ for(const [wx,wy] of [[cx-70*S,base-95*S],[cx+30*S,base-95*S]]){
+   g.save(); g.filter=`blur(${30*S}px)`; g.fillStyle='rgba(245,184,61,0.55)'; g.fillRect(wx-30*S,wy-30*S,100*S,110*S); g.restore();
+   g.fillStyle='#ffd27a'; g.fillRect(wx,wy,42*S,52*S); g.fillStyle='#0f1440'; g.fillRect(wx+19*S,wy,4*S,52*S); g.fillRect(wx,wy+24*S,42*S,4*S);}
+ g.save(); g.filter=`blur(${40*S}px)`; g.fillStyle='rgba(245,184,61,0.22)'; g.beginPath(); g.ellipse(cx-10*S,base+40*S,260*S,60*S,0,0,7); g.fill(); g.restore();
+ // smoke
+ g.save(); g.filter=`blur(${14*S}px)`; for(let i=0;i<12;i++){const t=i/12; g.fillStyle=`rgba(190,200,240,${0.18*(1-t)})`; g.beginPath(); g.arc(cx+63*S-t*160*S+Math.sin(t*6)*20*S, base-h-140*S-t*260*S,(14+t*45)*S,0,7); g.fill();} g.restore();
+}
+for(let X=3300;X<3900;X+=60+rnd()*70){pine(X*S,H+40*S,(700+rnd()*500)*S,'#080b24');}
+for(let i=0;i<300;i++){let X=2100+rnd()*1740; if(X>2360&&X<2760) continue; const y=bankTop(X)+ (rnd())*(H-bankTop(X))*0.0; g.strokeStyle='#141a4a'; g.lineWidth=3*S; g.beginPath(); g.moveTo(X*S,y+4*S); g.quadraticCurveTo(X*S+(rnd()-0.5)*20*S,y-18*S,X*S+(rnd()-0.5)*36*S,y-(20+rnd()*35)*S); g.stroke();}
+// left foreground bank + pines
+const lb=[[0,H],[0,1420*S]]; for(let X=0;X<=1900;X+=10){const t=X/1500; lb.push([X*S,(1420+520*Math.pow(t,1.6)+30*fbm(X/90+9))*S]);} lb.push([1900*S,H]);
+bank(lb,'#0c1030');
+for(let X=0;X<700;X+=40+rnd()*50){const y=(1420+520*Math.pow(X/1500,1.6))*S; pine(X*S,y+20*S,(380+rnd()*520)*S,'#080b24');}
+// grass tufts
+for(let i=0;i<500;i++){const X=rnd()*1700; const y=(1420+520*Math.pow(X/1500,1.6)+30*fbm(X/90+9))*S; g.strokeStyle='#0c1030'; g.lineWidth=3*S; g.beginPath(); g.moveTo(X*S,y+4*S); g.quadraticCurveTo(X*S+(rnd()-0.5)*20*S,y-20*S,X*S+(rnd()-0.5)*40*S,y-(25+rnd()*45)*S); g.stroke();}
+// wisps over the lake
+const wisps=[[1560,1170,30],[1820,1060,20],[2000,1225,42],[2170,1110,16],[1380,1265,18],[1260,1150,12],[1710,1290,14],[2120,1300,11],[1930,960,10]];
+for(const [x,y,r] of wisps){
+  g.save(); g.filter=`blur(${r*3*S}px)`; g.fillStyle='rgba(79,107,255,0.9)'; g.beginPath(); g.arc(x*S,y*S,r*3*S,0,7); g.fill(); g.restore();
+  g.save(); g.filter=`blur(${r*0.8*S}px)`; g.fillStyle='rgba(170,185,255,1)'; g.beginPath(); g.arc(x*S,y*S,r*1.1*S,0,7); g.fill(); g.restore();
+  g.fillStyle='#eef1ff'; g.beginPath(); g.arc(x*S,y*S,r*0.55*S,0,7); g.fill();
+  // reflection
+  const ry=2*HZ-y*S; g.save(); g.filter=`blur(${r*1.5*S}px)`; g.fillStyle='rgba(125,144,255,0.5)'; g.beginPath(); g.ellipse(x*S,ry,r*1.6*S,r*0.6*S,0,0,7); g.fill(); g.restore();
+}
+// grain
+{const id=g.getImageData(0,0,W,H),d=id.data; for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*14; d[i]+=n; d[i+1]+=n; d[i+2]+=n;} g.putImageData(id,0,0);}
+window.done=true;
+</script></body></html>

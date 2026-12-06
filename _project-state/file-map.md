@@ -12,7 +12,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - brand.md — branding: logo, colours, fonts, wallpapers, icons, themes (all placeholders for now)
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
-- Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45
+- Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45; copies the wallpapers from design/wallpapers/ into /usr/share/backgrounds/wisp/
 - build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, the terminal tools and Tweaks, copies system_files/, enables Wisp's services)
 - build_files/hermes-build.sh — builds Will's engine (Hermes Agent, pinned) into /usr/lib/wisp/hermes in its own Containerfile stage (D-7.01-13)
 - system_files/usr/share/flatpak/preinstall.d/wisp.preinstall — the Flathub apps Wisp preinstalls, one group per app with the decision that picked it (D-7.01-2 to 12)
@@ -44,7 +44,8 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
-- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, and sets which parts Blur my Shell blurs (D-7.01-1)
+- system_files/usr/share/gnome-background-properties/wisp.xml — lists the Wisp wallpapers in Settings > Appearance (Glass and Ripple as light/dark pairs; names numbered so they come first, D-7.03-8, D-7.03-9)
+- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, sets which parts Blur my Shell blurs (D-7.01-1), and sets the Glass wallpaper as the default (D-7.03-8)
 
 ## design/ (brand, Phase 7.02)
 - design/README.md — what is in the design folder
@@ -62,6 +63,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/onboarding/ — onboarding mockups v1: 12 PNG screens (Part 1 setup, Part 2 meet Will), README, and src/ (HTML, render script, wallpaper and fox images used to draw them)
 - design/chat-view/ — previews of chat-view v0.1 (new chat, conversation, attachments, allow/deny, voice, model picker), with a README
 - design/spotlight/ — screenshots of spotlight v0.1 from a test GNOME Shell session, with a README
+- design/wallpapers/ — Wisp wallpapers (4K PNG: silk, lowpoly-fox, night-valley, fox-moon, green-valley, hills-* in 6 colourways, ferns, floating-isle, ripple-light/dark, glass-light/dark, storybook-stream, storybook-waterfall), README, and src/ (HTML generators + render.js); the PNGs are copied into the image at /usr/share/backgrounds/wisp/ (D-7.03-8)
 - design/tokens/tokens.json — design tokens (colours, fonts, radii, shadows, spacing)
 - design/tokens/tokens.css — the same tokens as CSS variables
 

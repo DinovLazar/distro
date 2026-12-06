@@ -44,6 +44,11 @@ COPY --from=wisp-chat /out/ /
 COPY --from=hermes /usr/lib/wisp/hermes /usr/lib/wisp/hermes
 COPY --from=hermes /out-etc/hermes /etc/hermes
 
+# Wisp wallpapers (D-7.03-1 to 3), listed in Settings > Appearance by
+# system_files/usr/share/gnome-background-properties/wisp.xml (D-7.03-8).
+# Only the PNGs; the generator code in design/wallpapers/src stays out.
+COPY design/wallpapers/*.png /usr/share/backgrounds/wisp/
+
 # All changes to the system go in build_files/build.sh
 RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/cache \
