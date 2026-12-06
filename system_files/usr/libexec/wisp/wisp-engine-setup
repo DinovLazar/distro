@@ -5,13 +5,21 @@
 #  - ~/.hermes/.env: turns on Hermes's local API server, which the spotlight,
 #    the dots and the Wisp app talk to, with a long random key (Hermes refuses
 #    a short one).
-#  - Wisp's autonomy plugin (D-2.05-3), linked into ~/.hermes/plugins.
+#  - Wisp's autonomy plugin (D-2.05-3) and self-building plugin (D-4.06-1),
+#    linked into ~/.hermes/plugins.
 #  - ~/.hermes/config.yaml, only if there is none yet: manual approvals, a one
-#    hour answer window and the autonomy plugin on (see its README).
+#    hour answer window and both plugins on (see their READMEs).
 #  - Memory off (D-0.00-6; Hermes's own default is on). A config without a
 #    memory section gets one saying off; one that has it is the user's
 #    choice (the Wisp app's Memory page, Phase 4.05) and is left alone.
+#  - Self-building off (D-0.00-6, Phase 4.06): Hermes's own learning loop
+#    (saving skills on its own after long tasks, and the curator tidying
+#    them) is on in Hermes; Wisp writes it off once, the same way. The
+#    self-building plugin is enabled once in an older config; Will's build
+#    tools only appear while ~/.config/wisp/self-building.json says on.
 set -eu
+
+HERMES_BIN="$(command -v hermes || echo /usr/lib/wisp/hermes/libexec/hermes)"
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
 mkdir -p "$HERMES_HOME/plugins"
@@ -28,10 +36,12 @@ if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
 fi
 
-plugin=/usr/share/wisp/hermes-plugins/wisp-autonomy
-if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/wisp-autonomy" ]; then
-    ln -s "$plugin" "$HERMES_HOME/plugins/wisp-autonomy"
-fi
+for name in wisp-autonomy wisp-self-building; do
+    plugin="/usr/share/wisp/hermes-plugins/$name"
+    if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/$name" ]; then
+        ln -s "$plugin" "$HERMES_HOME/plugins/$name"
+    fi
+done
 
 if [ ! -e "$HERMES_HOME/config.yaml" ]; then
     cat > "$HERMES_HOME/config.yaml" <<'YAML'
@@ -40,8 +50,14 @@ approvals:
   mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
   timeout: 3600     # no answer in an hour counts as a no
 plugins:
-  enabled: [wisp-autonomy]
+  enabled: [wisp-autonomy, wisp-self-building]
 YAML
+fi
+
+# An older config: enable the self-building plugin once. A config that
+# names it already (on or off) is the user's choice.
+if ! grep -q 'wisp-self-building' "$HERMES_HOME/config.yaml"; then
+    "$HERMES_BIN" plugins enable wisp-self-building >/dev/null 2>&1 || true
 fi
 
 if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
@@ -51,5 +67,28 @@ if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
 memory:
   memory_enabled: false
   user_profile_enabled: false
+YAML
+fi
+
+# Will's learning loop is off until you turn self-building on (Wisp app >
+# Self-building). A config that already says is left alone.
+if ! grep -q 'creation_nudge_interval' "$HERMES_HOME/config.yaml"; then
+    if grep -q '^skills:' "$HERMES_HOME/config.yaml"; then
+        "$HERMES_BIN" config set skills.creation_nudge_interval 0 >/dev/null 2>&1 || true
+    else
+        cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+
+# Will doesn't save skills on his own until self-building is on.
+skills:
+  creation_nudge_interval: 0
+YAML
+    fi
+fi
+if ! grep -q '^curator:' "$HERMES_HOME/config.yaml"; then
+    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+
+# Will doesn't tidy his skills on his own until self-building is on.
+curator:
+  enabled: false
 YAML
 fi

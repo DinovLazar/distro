@@ -16,8 +16,8 @@ export type Part = {
   will: string[];
   /** The roadmap phase that builds the page. */
   phase: string;
-  /** Parts that exist but are off by default (D-0.00-6). Memory's tag
-   * follows its switch (HarnessPanel.svelte). */
+  /** Parts that exist but are off by default (D-0.00-6). Memory's and
+   * Self-building's tags follow their switches (HarnessPanel.svelte). */
   off?: boolean;
 };
 
@@ -134,8 +134,8 @@ export const PARTS: Part[] = [
     group: "Will",
     icon: "build",
     name: "Self-building",
-    about: "Will improves Wisp",
-    intro: "With self-building on, Will can add features to Wisp and fix it, with you approving each change.",
+    about: "Will improves Wisp and himself",
+    intro: "With self-building on, Will can build add-ons and fixes for Wisp, asking before each change, and learn skills on his own.",
     will: ["Turn self-building on or off", "See what Will has changed", "Undo a change"],
     phase: "4.06",
     off: true,

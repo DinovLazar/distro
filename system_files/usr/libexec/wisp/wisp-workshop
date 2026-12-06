@@ -1,0 +1,516 @@
+#!/usr/bin/python3
+"""Will's workshop: what Will builds for Wisp with self-building on (Phase 4.06).
+
+Self-building is off by default (D-0.00-6). With it on, Will can build
+add-ons for Wisp and the desktop. He drafts them in the workshop folder,
+then asks to apply them; each apply is one change you approved, kept as a
+git commit so it can be undone. Nothing Will builds touches the image
+(`/usr` is read-only on Wisp): everything is linked into your home folder,
+and switching self-building off takes all of it out again (the files stay
+in the workshop, and switching back on brings them back).
+
+What goes where (the workshop folder is ~/.local/share/wisp/workshop):
+
+  extensions/<uuid>/   a desktop add-on (GNOME Shell extension), linked into
+                       ~/.local/share/gnome-shell/extensions and switched on.
+                       It loads at the next log-in (Wayland can't load a new
+                       one into a running desktop).
+  apps/<name>.desktop  an app in the apps view (~/.local/share/applications)
+  bin/<name>           a command (~/.local/bin, made runnable)
+  services/<unit>      a background job or timer (~/.config/systemd/user),
+                       enabled and started when it has an [Install] section
+  autostart/<name>.desktop  starts at log-in (~/.config/autostart)
+  will-tools/<name>/   a tool for Will himself (a Hermes plugin, linked into
+                       ~/.hermes/plugins and enabled; ready from his next start)
+  settings.ini         desktop settings, one per line:
+                       org.gnome.desktop.interface clock-show-seconds = true
+                       The value before Will's first change is kept, so undo
+                       and switching off put it back.
+
+Anything else in the folder (notes, sources) is kept but not linked.
+
+Commands (all print JSON with --json):
+  status             is it on, and every change, newest first
+  apply TITLE [WHY]  commit what Will drafted and link it (self-building on)
+  undo ID            take one change back (a new commit that reverses it)
+  on | off           switch self-building on or off (off keeps what was built)
+  sync               make the links match the workshop again
+"""
+
+from __future__ import annotations
+
+import configparser
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
+HERMES_HOME = Path(os.environ.get("HERMES_HOME") or HOME / ".hermes")
+
+WORKSHOP = Path(os.environ.get("WISP_WORKSHOP") or DATA / "wisp/workshop")
+# What is live: a copy of the last approved state of the workshop. Links
+# point in here, so Will's unapproved drafts in the workshop never reach the
+# computer.
+LIVE = WORKSHOP.with_name(WORKSHOP.name + "-live")
+SWITCH = CONFIG / "wisp/self-building.json"
+STATE = STATE_HOME / "wisp/workshop.json"
+SYSTEM_EXTENSIONS = Path(os.environ.get("WISP_SYSTEM_EXTENSIONS") or "/usr/share/gnome-shell/extensions")
+
+# Where each kind of build is linked to.
+TARGETS = {
+    "extensions": DATA / "gnome-shell/extensions",
+    "apps": DATA / "applications",
+    "bin": HOME / ".local/bin",
+    "services": CONFIG / "systemd/user",
+    "autostart": CONFIG / "autostart",
+    "will-tools": HERMES_HOME / "plugins",
+}
+# How a change's parts are named on the Self-building page.
+KIND_NAMES = {
+    "extensions": "Desktop add-on",
+    "apps": "App",
+    "bin": "Command",
+    "services": "Background job",
+    "autostart": "Starts at log-in",
+    "will-tools": "Tool for Will",
+    "settings": "Setting",
+}
+SETTING_LINE = re.compile(r"^\s*([A-Za-z0-9.\-]+(?::/[^\s]*)?)\s+([A-Za-z0-9\-]+)\s*=\s*(.+?)\s*$")
+TRAILER = "Wisp-Why:"
+
+
+class WorkshopError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Small helpers
+
+
+def run(args: list[str], check: bool = True, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    try:
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+    except FileNotFoundError:
+        if check:
+            raise WorkshopError(f"{args[0]} is missing on this computer.")
+        return subprocess.CompletedProcess(args, 127, "", "")
+    if check and p.returncode != 0:
+        raise WorkshopError((p.stderr or p.stdout or f"{args[0]} failed").strip())
+    return p
+
+
+def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return run(["git", "-c", "user.name=Will", "-c", "user.email=will@wisp.local",
+                "-c", "commit.gpgsign=false", *args], check=check, cwd=WORKSHOP)
+
+
+def is_on() -> bool:
+    try:
+        return bool(json.loads(SWITCH.read_text()).get("on", False))
+    except (OSError, ValueError, AttributeError):
+        return False  # off by default (D-0.00-6)
+
+
+def write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    tmp.write_text(json.dumps(data, indent=2) + "\n")
+    os.replace(tmp, path)
+
+
+def load_state() -> dict:
+    try:
+        data = json.loads(STATE.read_text())
+    except (OSError, ValueError):
+        data = {}
+    data.setdefault("links", [])  # [{"kind", "src", "dst"}]
+    data.setdefault("settings_before", {})  # {"schema key": "value before Will"}
+    data.setdefault("settings", {})  # {"schema key": "value Will set"}
+    return data
+
+
+README = """# Will's workshop
+
+Everything Will builds for Wisp with self-building on lives here. Each
+change you approved is a commit; the Self-building page in the Wisp app
+lists them and can undo any of them.
+
+Folders: extensions/ (desktop add-ons), apps/ (.desktop files),
+bin/ (commands), services/ (systemd user units), autostart/,
+will-tools/ (Hermes plugins for Will) and settings.ini (desktop settings,
+"schema key = value"). See /usr/libexec/wisp/wisp-workshop for details.
+"""
+
+
+def ensure_workshop() -> None:
+    WORKSHOP.mkdir(parents=True, exist_ok=True)
+    if not (WORKSHOP / ".git").exists():
+        git("init", "-q", "-b", "main")
+        (WORKSHOP / "README.md").write_text(README)
+        git("add", "README.md")
+        git("commit", "-q", "-m", "Will's workshop", "-m", f"{TRAILER} start")
+
+
+# ---------------------------------------------------------------------------
+# What the workshop asks for
+
+
+def read_settings(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith(("#", ";")):
+            continue
+        m = SETTING_LINE.match(line)
+        if not m:
+            raise WorkshopError(f"settings.ini: can't read “{line.strip()}”. Write “schema key = value”.")
+        out[f"{m.group(1)} {m.group(2)}"] = m.group(3)
+    return out
+
+
+def wanted(root: Path) -> tuple[list[dict], dict[str, str]]:
+    """The links and settings a copy of the workshop asks for, checked."""
+    links: list[dict] = []
+    for kind, target in TARGETS.items():
+        folder = root / kind
+        if not folder.is_dir():
+            continue
+        for item in sorted(folder.iterdir()):
+            if item.name.startswith("."):
+                continue
+            if kind in ("extensions", "will-tools"):
+                if not item.is_dir():
+                    continue
+                marker = "metadata.json" if kind == "extensions" else "plugin.yaml"
+                if not (item / marker).is_file():
+                    raise WorkshopError(f"{kind}/{item.name} has no {marker}.")
+                if kind == "extensions":
+                    try:
+                        uuid = json.loads((item / "metadata.json").read_text()).get("uuid")
+                    except ValueError:
+                        raise WorkshopError(f"extensions/{item.name}/metadata.json is not valid JSON.")
+                    if uuid != item.name:
+                        raise WorkshopError(f"extensions/{item.name}: the folder must be named after its uuid ({uuid}).")
+                    if (SYSTEM_EXTENSIONS / item.name).exists():
+                        raise WorkshopError(f"{item.name} is part of Wisp itself; Will can't replace it.")
+            elif not item.is_file():
+                continue
+            if kind in ("apps", "autostart") and item.suffix != ".desktop":
+                continue
+            if kind == "services" and item.suffix not in (".service", ".timer", ".path", ".socket"):
+                continue
+            links.append({"kind": kind, "src": str(item), "dst": str(target / item.name)})
+    settings_file = root / "settings.ini"
+    settings = read_settings(settings_file.read_text()) if settings_file.is_file() else {}
+    return links, settings
+
+
+# ---------------------------------------------------------------------------
+# Making the computer match
+
+
+def gsettings_get(key: str) -> str | None:
+    schema, name = key.split(" ", 1)
+    p = run(["gsettings", "get", schema, name], check=False)
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def gsettings_set(key: str, value: str) -> None:
+    schema, name = key.split(" ", 1)
+    run(["gsettings", "set", schema, name, value])
+
+
+def extension_switch(uuid: str, on: bool) -> None:
+    """Edits org.gnome.shell enabled-extensions directly: `gnome-extensions
+    enable` refuses an extension the running Shell hasn't loaded yet."""
+    raw = gsettings_get("org.gnome.shell enabled-extensions") or "@as []"
+    raw = raw.removeprefix("@as ").strip()
+    names = re.findall(r"'([^']*)'", raw)
+    if on and uuid not in names:
+        names.append(uuid)
+    elif not on and uuid in names:
+        names.remove(uuid)
+    else:
+        return
+    gsettings_set("org.gnome.shell enabled-extensions", "[" + ", ".join(f"'{n}'" for n in names) + "]")
+
+
+def unit_has_install(path: Path) -> bool:
+    parser = configparser.ConfigParser(strict=False, interpolation=None)
+    try:
+        parser.read(path)
+    except configparser.Error:
+        return False
+    return parser.has_section("Install")
+
+
+def unlink(link: dict, notes: list[str]) -> None:
+    dst = Path(link["dst"])
+    kind = link["kind"]
+    if kind == "services" and dst.is_symlink():
+        run(["systemctl", "--user", "disable", "--now", dst.name], check=False)
+        notes.append("units")
+    if kind == "extensions":
+        extension_switch(dst.name, False)
+        notes.append("logout")
+    if kind == "will-tools":
+        run(["hermes", "plugins", "disable", dst.name], check=False)
+        notes.append("restart-will")
+    if dst.is_symlink():
+        dst.unlink()
+
+
+def link(item: dict, notes: list[str]) -> None:
+    src, dst, kind = Path(item["src"]), Path(item["dst"]), item["kind"]
+    if dst.is_symlink() and os.readlink(dst) == str(src):
+        return
+    if dst.exists() or dst.is_symlink():
+        raise WorkshopError(f"{dst} is already there and isn't Will's; he won't replace it.")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "bin":
+        src.chmod(src.stat().st_mode | 0o111)
+    dst.symlink_to(src)
+    if kind == "extensions":
+        extension_switch(dst.name, True)
+        notes.append("logout")
+    if kind == "will-tools":
+        run(["hermes", "plugins", "enable", dst.name], check=False)
+        notes.append("restart-will")
+    if kind == "services":
+        notes.append("units")
+        if unit_has_install(src):
+            notes.append(f"start:{dst.name}")
+
+
+def sync() -> list[str]:
+    """Links what the approved workshop asks for and takes out the rest.
+    The switch doesn't matter here: off only stops Will building (D-4.06-2).
+    Returns notes for the page: "logout" when a desktop add-on changed,
+    "restart-will" when one of Will's tools did."""
+    state = load_state()
+    notes: list[str] = []
+    if LIVE.is_dir():
+        links, settings = wanted(LIVE)
+    else:
+        links, settings = [], {}
+    want_dst = {l["dst"]: l for l in links}
+
+    # Take out what is no longer asked for.
+    for old in list(state["links"]):
+        if want_dst.get(old["dst"], {}).get("src") != old["src"]:
+            unlink(old, notes)
+            state["links"].remove(old)
+    # Link what is new.
+    for item in links:
+        if any(l["dst"] == item["dst"] for l in state["links"]):
+            continue
+        link(item, notes)
+        state["links"].append(item)
+        write_json(STATE, state)  # a later failure must not forget this link
+    if "units" in notes:
+        run(["systemctl", "--user", "daemon-reload"], check=False)
+    for note in [n for n in notes if n.startswith("start:")]:
+        run(["systemctl", "--user", "enable", "--now", note.split(":", 1)[1]], check=False)
+
+    # Settings: remember the value before Will's first change, put it back
+    # when the line goes.
+    for key in list(state["settings"]):
+        if key not in settings:
+            before = state["settings_before"].pop(key, None)
+            if before is not None:
+                gsettings_set(key, before)
+            del state["settings"][key]
+    for key, value in settings.items():
+        if state["settings"].get(key) == value:
+            continue
+        if key not in state["settings_before"]:
+            before = gsettings_get(key)
+            if before is None:
+                raise WorkshopError(f"There is no setting “{key}” on this computer.")
+            state["settings_before"][key] = before
+        gsettings_set(key, value)
+        state["settings"][key] = value
+
+    write_json(STATE, state)
+    return sorted({n for n in notes if n in ("logout", "restart-will")})
+
+
+# ---------------------------------------------------------------------------
+# Changes (commits)
+
+
+def describe(commit: str) -> list[dict]:
+    """What a commit touched, in page words: [{"kind", "name"}]."""
+    p = git("show", "--name-only", "--format=", commit, check=False)
+    seen: list[dict] = []
+    for path in p.stdout.splitlines():
+        parts = path.split("/")
+        if parts[0] == "settings.ini":
+            entry = {"kind": KIND_NAMES["settings"], "name": "Desktop settings"}
+        elif parts[0] in TARGETS and len(parts) > 1:
+            name = parts[1]
+            for suffix in (".desktop", ".service", ".timer", ".path", ".socket"):
+                name = name.removesuffix(suffix)
+            entry = {"kind": KIND_NAMES[parts[0]], "name": name}
+        else:
+            entry = {"kind": "File", "name": path}
+        if entry not in seen:
+            seen.append(entry)
+    return seen
+
+
+def changes() -> list[dict]:
+    if not (WORKSHOP / ".git").exists():
+        return []
+    sep, end = "\x1f", "\x1e"
+    p = git("log", f"--format=%H{sep}%s{sep}%cI{sep}%b{end}", check=False)
+    out: list[dict] = []
+    undone: dict[str, str] = {}
+    for record in p.stdout.split(end):
+        record = record.strip("\n")
+        if not record:
+            continue
+        sha, title, when, body = (record.split(sep) + ["", "", ""])[:4]
+        why, reverts = "", ""
+        for line in body.splitlines():
+            if line.startswith(TRAILER):
+                why = line[len(TRAILER):].strip()
+            if line.startswith("Wisp-Undoes:"):
+                reverts = line.split(":", 1)[1].strip()
+        if why == "start":
+            continue
+        if reverts:
+            undone[reverts] = when
+            continue
+        out.append({"id": sha[:12], "title": title, "why": why, "when": when,
+                    "undone": undone.get(sha[:12]), "touches": describe(sha)})
+    return out
+
+
+def status() -> dict:
+    return {"on": is_on(), "folder": str(WORKSHOP), "changes": changes()}
+
+
+def publish() -> None:
+    """Makes the live copy match the last commit, swapping it in whole."""
+    ensure_workshop()
+    fresh = LIVE.with_name(LIVE.name + ".new")
+    old = LIVE.with_name(LIVE.name + ".old")
+    for d in (fresh, old):
+        shutil.rmtree(d, ignore_errors=True)
+    fresh.mkdir(parents=True)
+    p = subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=WORKSHOP, capture_output=True)
+    if p.returncode != 0:
+        raise WorkshopError("Couldn't read the workshop.")
+    subprocess.run(["tar", "-x", "-C", str(fresh)], input=p.stdout, check=True)
+    if LIVE.exists():
+        os.rename(LIVE, old)
+    os.rename(fresh, LIVE)
+    shutil.rmtree(old, ignore_errors=True)
+
+
+def apply(title: str, why: str) -> dict:
+    if not is_on():
+        raise WorkshopError("Self-building is off. It can be switched on in the Wisp app, under Self-building.")
+    title = " ".join(title.split())[:120]
+    if not title:
+        raise WorkshopError("A change needs a short title.")
+    ensure_workshop()
+    wanted(WORKSHOP)  # check the draft before committing anything
+    git("add", "-A")
+    if git("diff", "--cached", "--quiet", check=False).returncode == 0:
+        raise WorkshopError("Nothing new in the workshop to apply.")
+    git("commit", "-q", "-m", title, "-m", f"{TRAILER} {' '.join(why.split())}")
+    try:
+        publish()
+        notes = sync()
+    except (WorkshopError, OSError, subprocess.CalledProcessError) as e:
+        # Put the computer back as it was; Will's draft stays in the workshop.
+        git("reset", "-q", "--soft", "HEAD~1")
+        git("reset", "-q")
+        publish()
+        sync()
+        raise WorkshopError(str(e)) from e
+    sha = git("rev-parse", "--short=12", "HEAD").stdout.strip()
+    return {"id": sha, "notes": notes, "touches": describe(sha)}
+
+
+def undo(change_id: str) -> dict:
+    if not re.fullmatch(r"[0-9a-f]{7,40}", change_id or ""):
+        raise WorkshopError("That isn't one of Will's changes.")
+    ensure_workshop()
+    match = [c for c in changes() if c["id"].startswith(change_id[:12])]
+    if not match:
+        raise WorkshopError("That isn't one of Will's changes.")
+    change = match[0]
+    if change["undone"]:
+        raise WorkshopError("That change is already undone.")
+    # A draft Will hasn't applied yet is set aside and put back after.
+    stashed = bool(git("status", "--porcelain").stdout.strip())
+    if stashed:
+        git("stash", "push", "-q", "--include-untracked", "-m", "Will's draft")
+    try:
+        p = git("revert", "--no-commit", change["id"], check=False)
+        if p.returncode != 0:
+            git("revert", "--abort", check=False)
+            git("reset", "-q", "--hard", "HEAD", check=False)
+            raise WorkshopError("A later change builds on this one. Undo the later one first.")
+        git("commit", "-q", "--allow-empty", "-m", f"Undo: {change['title']}", "-m",
+            f"{TRAILER} undone from the Self-building page\nWisp-Undoes: {change['id']}")
+    finally:
+        if stashed and git("stash", "pop", "-q", check=False).returncode != 0:
+            git("reset", "-q", "--hard", "HEAD", check=False)  # the draft stays in `git stash list`
+    publish()
+    return {"id": change["id"], "notes": sync()}
+
+
+def switch(on: bool) -> dict:
+    data = {}
+    try:
+        data = json.loads(SWITCH.read_text())
+    except (OSError, ValueError):
+        pass
+    data["on"] = on
+    write_json(SWITCH, data)
+    if on:
+        ensure_workshop()
+    return {"on": on, "notes": []}
+
+
+def main(argv: list[str]) -> int:
+    as_json = "--json" in argv
+    args = [a for a in argv if a != "--json"]
+    cmd = args[0] if args else "status"
+    try:
+        if cmd == "status":
+            result = status()
+        elif cmd == "apply" and len(args) >= 2:
+            result = apply(args[1], args[2] if len(args) > 2 else "")
+        elif cmd == "undo" and len(args) == 2:
+            result = undo(args[1])
+        elif cmd in ("on", "off"):
+            result = switch(cmd == "on")
+        elif cmd == "sync":
+            result = {"notes": sync()}
+        else:
+            print(__doc__.split("Commands", 1)[1], file=sys.stderr)
+            return 2
+    except WorkshopError as e:
+        if as_json:
+            print(json.dumps({"error": str(e)}))
+        else:
+            print(f"wisp-workshop: {e}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=None if as_json else 2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

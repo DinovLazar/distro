@@ -1,0 +1,10 @@
+name: wisp-self-building
+version: 0.1.0
+description: Wisp's self-building for Will (off by default). With it on, Will builds add-ons and fixes for Wisp in his workshop and applies each one only after the user says yes; the Wisp app's Self-building page lists and undoes them.
+author: Wisp
+provides_hooks:
+  - pre_llm_call
+provides_tools:
+  - wisp_build_apply
+  - wisp_build_undo
+  - wisp_build_list

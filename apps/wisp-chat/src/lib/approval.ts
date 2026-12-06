@@ -14,6 +14,7 @@ const ALWAYS_NOTES: Record<string, string> = {
   admin: "Admin and system changes always ask, whatever level you picked.",
   money: "Money and passwords always ask, whatever level you picked.",
   self: "Changing Will’s own rules always asks.",
+  build: "Every change Will makes to Wisp asks first. You can undo it on the Self-building page.",
 };
 
 export type Approval = {

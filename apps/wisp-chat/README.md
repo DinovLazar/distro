@@ -176,10 +176,16 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
 (`uv sync --extra voice`). `WISP_HERMES_PYTHON` can point at Hermes's Python if
 `hermes` is not on `PATH`.
 
+- **Self-building** (Phase 4.06, D-4.06-1 to 3): one switch, off by
+  default. With it on, Will can build add-ons and fixes for Wisp, each asked
+  first, and learns skills on his own. The page lists every change with what
+  it touched, and undoes any of them (also while off: off keeps what Will
+  built). `src/components/SelfBuildingPage.svelte`, `src-tauri/src/selfbuild.rs`,
+  which runs `/usr/libexec/wisp/wisp-workshop` (`WISP_WORKSHOP_BIN` to point
+  elsewhere).
+
 ## Open ends
 
-- Memory and Self-building are still held places: phases 4.05 and 4.06 fill
-  them in.
 - Telegram's quick QR, Sign in with ChatGPT and WhatsApp's QR could not reach
   their servers from the cloud test; they wait for the VM test.
 - Phase 4.03 was tested against stand-ins that print what Hermes prints (read

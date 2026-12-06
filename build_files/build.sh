@@ -140,4 +140,7 @@ test -x /usr/lib/wisp/hermes/libexec/hermes
 test -f /etc/hermes/image-provenance.json
 ln -sf /usr/lib/wisp/hermes/libexec/hermes /usr/bin/hermes
 test -x /usr/libexec/wisp/wisp-engine-setup
+# Self-building (D-4.06-3): Will's workshop tool and its Hermes plugin
+test -x /usr/libexec/wisp/wisp-workshop
+test -f /usr/share/wisp/hermes-plugins/wisp-self-building/plugin.yaml
 systemctl --global enable wisp-engine.service

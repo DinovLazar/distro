@@ -11,7 +11,9 @@
 //! `activity.rs` and `phone.rs`; all but Activity go through Hermes's
 //! settings backend, `hermes serve`, started when needed (`backend.rs`).
 //! Memory (Phase 4.05) is `memory.rs`: the switch through that backend,
-//! Will's two notebooks read and changed on disk.
+//! Will's two notebooks read and changed on disk. Self-building (Phase
+//! 4.06) is `selfbuild.rs`: Will's workshop through `wisp-workshop`, his
+//! learning loop through the same backend.
 
 mod activity;
 mod backend;
@@ -23,6 +25,7 @@ mod memory;
 mod phone;
 mod plugins;
 mod projects;
+mod selfbuild;
 mod settings;
 mod skills;
 mod usage;
@@ -195,6 +198,10 @@ pub fn run() {
             memory::change_memory,
             memory::forget_memory,
             memory::forget_all_memory,
+            selfbuild::self_building,
+            selfbuild::set_self_building,
+            selfbuild::undo_build,
+            selfbuild::open_workshop,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,
