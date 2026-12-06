@@ -61,7 +61,7 @@ export const PARTS: Part[] = [
     will: [
       "Search Will's skills and turn them on or off",
       "Add new ones from the skill hub",
-      "Keep the skills you teach Will by recording your screen (4.07)",
+      "Record a job once and Will learns it as a skill",
     ],
     phase: "4.03",
   },

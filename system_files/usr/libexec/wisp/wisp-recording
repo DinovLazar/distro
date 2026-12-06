@@ -1,0 +1,271 @@
+#!/usr/bin/python3
+"""Skill recordings (Phase 4.07): the picture and sound work for the Wisp app.
+
+The Wisp GNOME Shell extension records a job (recorder.js): a folder in
+~/.local/share/wisp/recordings/<id>/ with recording.json (the steps),
+shots/NNNN.png (screenshots) and voice-N.wav (the microphone). The Wisp app
+reads it and lets the user check every step before Will sees anything
+(D-4.07-3). This helper does the parts that need Pillow and Will's local
+speech-to-text, both in Hermes's own Python, which the app runs it with:
+
+  wisp-recording thumbs <dir>      small pictures for the check page
+  wisp-recording transcribe <dir>  what was said around each step, on this
+                                   PC only (Hermes's faster-whisper), into
+                                   said.json
+  wisp-recording teach <dir> <n,n,...>
+                                   the pictures that go to Will: the steps
+                                   given, scaled down, each click marked with
+                                   a ring; prints their paths
+
+Each command prints one JSON line. Nothing here talks to the network.
+"""
+
+from __future__ import annotations
+
+import array
+import json
+import math
+import os
+import shutil
+import sys
+import wave
+from pathlib import Path
+
+THUMB_WIDTH = 480
+TEACH_WIDTH = 1280
+MIN_SLICE_S = 0.6
+AFTER_STEP_S = 1.0  # words said just after a click still belong to it
+QUIET_RMS = 120  # 16-bit samples quieter than this are silence
+
+
+def load(folder: Path) -> dict:
+    with open(folder / "recording.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write_json(path: Path, data) -> None:
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+def shot_steps(rec: dict) -> list[dict]:
+    return [s for s in rec.get("steps", []) if s.get("shot")]
+
+
+# ---------------------------------------------------------------------------
+# Pictures
+
+
+def thumbs(folder: Path) -> dict:
+    from PIL import Image
+
+    out = folder / "thumbs"
+    out.mkdir(exist_ok=True)
+    made = 0
+    for step in shot_steps(load(folder)):
+        src = folder / step["shot"]
+        dst = out / (Path(step["shot"]).stem + ".jpg")
+        if dst.exists() or not src.exists():
+            continue
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            im.thumbnail((THUMB_WIDTH, THUMB_WIDTH * 4))
+            im.save(dst, "JPEG", quality=82)
+        made += 1
+    return {"ok": True, "made": made}
+
+
+def mark_click(im, x: float, y: float, scale: float) -> None:
+    """A ring around where the click was, so Will sees what was clicked."""
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(im)
+    cx, cy = x * scale, y * scale
+    for radius, width, colour in ((19, 6, (255, 255, 255)), (18, 4, (229, 72, 77))):
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), outline=colour, width=width)
+
+
+def teach(folder: Path, numbers: list[int]) -> dict:
+    from PIL import Image
+
+    rec = load(folder)
+    wanted = set(numbers)
+    out = folder / "teach"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir()
+    screen_w = (rec.get("screen") or {}).get("width") or 0
+    images = []
+    for step in shot_steps(rec):
+        if step["n"] not in wanted:
+            continue
+        src = folder / step["shot"]
+        if not src.exists():
+            continue
+        with Image.open(src) as im:
+            im = im.convert("RGB")
+            # Screenshots are in real pixels; clicks in screen points.
+            scale_pts = im.width / screen_w if screen_w else 1.0
+            ratio = min(1.0, TEACH_WIDTH / im.width)
+            if ratio < 1.0:
+                im = im.resize((round(im.width * ratio), round(im.height * ratio)), Image.LANCZOS)
+            if step.get("kind") == "click" and "x" in step:
+                mark_click(im, step["x"], step["y"], scale_pts * ratio)
+            dst = out / f"step-{step['n']:03d}.jpg"
+            im.save(dst, "JPEG", quality=80)
+            images.append({"n": step["n"], "path": str(dst)})
+    return {"ok": True, "images": images}
+
+
+# ---------------------------------------------------------------------------
+# Sound
+
+
+def windows(rec: dict) -> list[tuple[str, float, float]]:
+    """Which stretch of the recording belongs to which step.
+
+    What is said before a step (since the step before it) and in the second
+    after it belongs to it; what comes after the last step is "end".
+    """
+    steps = sorted(rec.get("steps", []), key=lambda s: s.get("t", 0))
+    out = []
+    start = 0.0
+    for i, step in enumerate(steps):
+        t = float(step.get("t", 0))
+        nxt = float(steps[i + 1]["t"]) if i + 1 < len(steps) else None
+        end = t + AFTER_STEP_S if nxt is None else min(t + AFTER_STEP_S, nxt)
+        end = max(end, start)
+        out.append((str(step["n"]), start, end))
+        start = end
+    out.append(("end", start, math.inf))
+    return out
+
+
+def read_slice(piece: Path, piece_start: float, a: float, b: float) -> tuple[bytes, wave._wave_params] | None:
+    """The sound between a and b (recording clock) from one voice piece."""
+    try:
+        w = wave.open(str(piece), "rb")
+    except (OSError, wave.Error, EOFError):
+        return None
+    with w:
+        params = w.getparams()
+        rate = params.framerate
+        first = max(0, int((a - piece_start) * rate))
+        last = min(params.nframes, int((b - piece_start) * rate)) if b != math.inf else params.nframes
+        if last - first < MIN_SLICE_S * rate:
+            return None
+        w.setpos(first)
+        return w.readframes(last - first), params
+
+
+def loud_enough(frames: bytes, sampwidth: int) -> bool:
+    if sampwidth != 2 or not frames:
+        return True
+    samples = array.array("h")
+    samples.frombytes(frames[: len(frames) - len(frames) % 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    if not samples:
+        return False
+    rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+    return rms >= QUIET_RMS
+
+
+def slices(folder: Path, rec: dict) -> list[tuple[str, Path]]:
+    """Cut the voice pieces into one WAV per step (skipping silence)."""
+    tmp = folder / ".slices"
+    shutil.rmtree(tmp, ignore_errors=True)
+    tmp.mkdir()
+    out = []
+    pieces = [v for v in rec.get("voice", []) if (folder / v["file"]).exists()]
+    for key, a, b in windows(rec):
+        chunks = []
+        params = None
+        for v in pieces:
+            p_start = float(v.get("start") or 0)
+            p_end = float(v["end"]) if v.get("end") is not None else math.inf
+            lo, hi = max(a, p_start), min(b, p_end)
+            if hi <= lo:
+                continue
+            got = read_slice(folder / v["file"], p_start, lo, hi)
+            if got:
+                chunks.append(got[0])
+                params = got[1]
+        if not chunks or params is None:
+            continue
+        frames = b"".join(chunks)
+        if not loud_enough(frames, params.sampwidth):
+            continue
+        dst = tmp / f"{key}.wav"
+        with wave.open(str(dst), "wb") as w:
+            w.setnchannels(params.nchannels)
+            w.setsampwidth(params.sampwidth)
+            w.setframerate(params.framerate)
+            w.writeframes(frames)
+        out.append((key, dst))
+    return out
+
+
+def local_transcriber():
+    """Hermes's speech-to-text, only if it runs on this PC (D-3.01-2)."""
+    from speech.transcription import transcriber as t
+
+    provider = t._get_provider(t._load_stt_config())
+    if provider not in ("local", "local_command"):
+        return None
+    return lambda path: t.transcribe_audio(str(path), source="wisp-recording")
+
+
+def transcribe(folder: Path, transcriber=None) -> dict:
+    rec = load(folder)
+    said_path = folder / "said.json"
+    if not rec.get("voice"):
+        write_json(said_path, {"done": True, "steps": {}})
+        return {"ok": True, "said": 0}
+    if transcriber is None:
+        try:
+            transcriber = local_transcriber()
+        except Exception as e:  # Hermes or its voice extra missing
+            return {"ok": False, "error": f"Will's speech-to-text could not start ({e})."}
+        if transcriber is None:
+            return {"ok": False, "error": "local-missing"}
+    said = {}
+    try:
+        for key, path in slices(folder, rec):
+            result = transcriber(path)
+            text = (result.get("transcript") or "").strip() if result.get("success") else ""
+            if text:
+                said[key] = text
+    finally:
+        shutil.rmtree(folder / ".slices", ignore_errors=True)
+    write_json(said_path, {"done": True, "steps": said})
+    return {"ok": True, "said": len(said)}
+
+
+# ---------------------------------------------------------------------------
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) < 3 or argv[1] not in ("thumbs", "transcribe", "teach"):
+        print(json.dumps({"ok": False, "error": "usage: wisp-recording thumbs|transcribe|teach <dir> [steps]"}))
+        return 2
+    folder = Path(argv[2])
+    try:
+        if argv[1] == "thumbs":
+            result = thumbs(folder)
+        elif argv[1] == "transcribe":
+            result = transcribe(folder)
+        else:
+            numbers = [int(n) for n in (argv[3] if len(argv) > 3 else "").split(",") if n.strip()]
+            result = teach(folder, numbers)
+    except FileNotFoundError:
+        result = {"ok": False, "error": "This recording is gone."}
+    except Exception as e:
+        result = {"ok": False, "error": str(e)}
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result.get("ok") else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

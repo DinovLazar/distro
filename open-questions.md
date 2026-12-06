@@ -13,7 +13,6 @@ Options listed here are starting points to research when the question comes up, 
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers done 2026-12-06: 19 in the image, Glass the default (D-7.03-1 to 3, D-7.03-8). Icons done 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6) |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | Partly answered 2026-12-05 (D-4.01-2): Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings, Phone chat, plus Projects and chats on the left. More can be added. Projects and old chats built in 4.02 (D-4.02-1 to 5); Crons, Skills and Plugins in 4.03 (D-4.03-1 to 6); Settings, Usage, Activity and Phone chat in 4.04 (D-4.04-1 to 6); Memory in 4.05 (D-4.05-1 to 4); Self-building in 4.06 (D-4.06-1 to 3) |
-| Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Phase 4.07 | |
 | Q23 | Where are the projects folder and the agent folder (desktop, home folder, both), and how does opting out of the projects folder work? | Phase 6.02 | Partly: since 4.02 each project is a folder (D-4.02-1), made in `~/Projects` for now |
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | Partly answered 2026-12-05 (D-4.01-2, D-4.01-3); see Q16 |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
@@ -26,6 +25,7 @@ Options listed here are starting points to research when the question comes up, 
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
+| Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Steps, screenshots and voice; Will saves a skill at once; every step checked before sending; recordings kept on the PC until deleted (in the agent folder once Q20 places it) | D-4.07-1 to 4 |
 | Q15 | What do the taskbar dot colours mean? | White working, yellow blinking needs you, green answer ready, gray seen | D-2.03-1 |
 | Q29 | What happens to GNOME's overview when Super opens the spotlight? | One tap: spotlight; double tap: overview; Super+A: apps view | D-2.02-1 |
 | Q17 | How does the spotlight tell an app or file from a prompt? | Apple-style: suggestions below, gray autofill, Tab or mouse to pick, "Ask Will" always last, sentences and Ctrl+Enter go to Will, missing apps get "Ask Will to install" | D-2.02-2 |

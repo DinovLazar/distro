@@ -217,3 +217,14 @@ The only home for the stack: base system, build tooling, components and their ex
 | Hermes plugin | `wisp-self-building` 0.1.0: tools `wisp_build_apply`, `wisp_build_undo`, `wisp_build_list` (toolset `wisp-self-building`, deferred behind Hermes's `tool_search`), hook `pre_llm_call`; enabled in `plugins.enabled` | D-4.06-3 |
 | Approvals | wisp-autonomy category `build` (always asks, Deny / Allow once); popup note in `approvals.js` and `approval.ts` | D-4.06-3 |
 | Tested against | Real Hermes Agent v0.23.6 (cloud, stand-in model): setup on a new and an older config, the plugin loads and its tools reach the model through `tool_search`, the on/off note per chat, and a `wisp_build_apply` call through Hermes's `tool_call` bridge raises the "Change Wisp" approval with the file list. `wisp-workshop` tested with stand-ins for gsettings, systemctl and hermes (`tests/test_wisp_self_building.py`); `python3 -m unittest` 25 pass; `cargo test selfbuild` passes; svelte-check clean | — |
+
+## 2026-12-06 · Phase 4.07 skill recording
+
+| What | Value | Decision |
+|---|---|---|
+| Recordings | `~/.local/share/wisp/recordings/<id>/` (`rec-YYYYMMDD-HHMMSS-xxxx`): `recording.json` (version 1, written by the extension), `shots/NNNN.png` (`Shell.Screenshot`, at most 150), `voice-N.wav` (16 kHz mono s16), `thumbs/` (480 px JPEG), `teach/step-NNN.jpg` (1280 px JPEG, red ring), `said.json`, `wisp.json` (name, left-out steps, taught) | D-4.07-3, D-4.07-4 |
+| Capture | Pointer buttons polled every 20 ms (`global.get_pointer()`); text from `Main.inputMethod` (`surrounding-text-set`, `_currentFocus` of type `MetaWaylandTextInputFocus`, `_purpose` 8 = password, 9 = PIN); shell keys from `Clutter.Event.add_filter`; new windows from `window-created` + `shown`; at most 400 steps, 30 minutes | D-4.07-1, D-4.07-4 |
+| Microphone | `pw-record --rate 16000 --channels 1 --format s16`, else `arecord`; stopped with SIGINT | D-4.07-1 |
+| D-Bus | `io.github.dinovlazar.Wisp.Chats`: `StartRecording(u pid) -> s id`, `RecordingState() -> s json`, `StopRecording() -> b`; app flag `wisp-chat --recording <id>` | D-4.07-4 |
+| Helper | `/usr/libexec/wisp/wisp-recording thumbs|transcribe|teach`, run with Hermes's Python (`PYTHONPATH=/usr/lib/wisp/hermes`); Pillow 13 (Hermes core dependency); speech via `speech.transcription.transcriber.transcribe_audio`, local or local_command only | D-4.07-4 |
+| Tested against | Extension in a headless GNOME Shell 46 (Ubuntu 24.04) with gedit: clicks, double clicks, typing, a prefilled box, a dialog window, overview typing and keys, pause, discard, the start countdown, screenshots, a stand-in microphone. Helper unit tests (stand-in speech-to-text: Hugging Face is blocked in the cloud, so the real model was not tried). App screens in a browser with the Tauri side mocked. Not tried: a real Hermes learning a skill from a recording | — |

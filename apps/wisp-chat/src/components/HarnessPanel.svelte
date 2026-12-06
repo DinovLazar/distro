@@ -4,8 +4,10 @@
   // panel, with a back arrow, while the chat stays in the middle
   // (D-4.01-1). Crons, Skills and Plugins are built (Phase 4.03), Usage,
   // Activity, Phone chat and Settings too (Phase 4.04), Memory (Phase 4.05)
-  // and Self-building (Phase 4.06).
-  import { tick } from "svelte";
+  // and Self-building (Phase 4.06). Skill recordings open on the Skills page
+  // (Phase 4.07).
+  import { onMount, tick } from "svelte";
+  import type { Lesson } from "../lib/harness";
   import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
   import ActivityPage from "./ActivityPage.svelte";
@@ -23,11 +25,17 @@
     onClose,
     onAsk,
     onOpenChat,
+    onTeach,
+    openRecording = null,
   }: {
     onClose: () => void;
     /** Start a new chat with this text waiting in the message box. */
     onAsk: (text: string) => void;
     onOpenChat: (id: string) => void;
+    /** Teach Will a checked skill recording in a new chat (Phase 4.07). */
+    onTeach: (lesson: Lesson, recording: string) => Promise<string | null>;
+    /** A recording that just stopped: open Skills on its check page. */
+    openRecording?: string | null;
   } = $props();
 
   let open = $state<Part | null>(null);
@@ -53,6 +61,11 @@
   }
   const isOff = (p: Part) =>
     p.id === "memory" ? !memoryOn : p.id === "self-building" ? !buildOn : !!p.off;
+
+  onMount(() => {
+    const skills = PARTS.find((p) => p.id === "skills");
+    if (openRecording && skills) open = skills;
+  });
 
   async function show(part: Part) {
     open = part;
@@ -100,7 +113,7 @@
         <div in:wispFly={{ x: 18 }}><CronsPage {onAsk} {onOpenChat} /></div>
       {:else if part.id === "skills"}
         <div in:wispFly={{ x: 18 }}>
-          <SkillsPage bind:this={page} {onAsk} onSub={(t) => (sub = t)} />
+          <SkillsPage bind:this={page} {onAsk} {onTeach} {onOpenChat} {openRecording} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "plugins"}
         <div in:wispFly={{ x: 18 }}>

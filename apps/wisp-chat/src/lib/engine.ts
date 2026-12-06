@@ -25,7 +25,9 @@ export function asEngineError(e: unknown): EngineError {
 
 export const engineStatus = () => invoke<void>("engine_status");
 /** What to show first: `wisp-chat --chat <id> [--run <id>]`, `--all`, or a new chat. */
-export type Launch = { chat: string | null; run: string | null; list: boolean };
+/** How the app was opened: a chat, all chats, or a skill recording that
+ *  just stopped (`--recording <id>`, Phase 4.07). */
+export type Launch = { chat: string | null; run: string | null; list: boolean; recording: string | null };
 export const launch = () => invoke<Launch>("launch");
 export const newChatId = () => invoke<string>("new_chat_id");
 export const describePaths = (paths: string[]) => invoke<Attachment[]>("describe_paths", { paths });

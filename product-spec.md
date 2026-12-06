@@ -125,7 +125,7 @@ Also from earlier: full custom branding (name, logo, icon pack, terminal and fil
 ### Skill recording
 The user can **record a skill or job**: the system **screen-records** the user working, then sends the recording to the agent to **learn** from. Learned skills are **kept in the agent folder**.
 
-Open: what "learn" produces, where recordings are stored, and how privacy is handled.
+Decided in Phase 4.07 (D-4.07-1 to 4): a recording keeps the steps (clicks, typing, windows), a screenshot at each step and what the user says out loud; password boxes are never written down. When it stops, the user checks every step on the Skills page and can leave any out; nothing goes to Will before "Teach Will". Will then saves the job as a skill at once. Recordings stay on the PC until deleted (in `~/.local/share/wisp/recordings` until the agent folder exists).
 
 ### First-run onboarding
 Runs the first time the distro is opened after install. Two parts for now; more may be added during testing.

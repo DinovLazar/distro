@@ -49,7 +49,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 4.04 | Settings, usage, activity and phone chat | API keys or subscription, MCPs, and more; Usage, Activity and Phone chat added by D-4.01-2. Built 2026-12-06 (D-4.04-1 to 6), waiting for the VM test |
 | 4.05 | Memory (off by default) | Built 2026-12-06 (D-4.05-1 to 4): the Memory page in extended-view, Hermes's notes on this PC, off by default |
 | 4.06 | Self-building (off by default) | Built 2026-12-06 (D-4.06-1 to 3): one switch for Will improving Wisp (add-ons and fixes, each asked first, Undo on the page) and himself (skill learning); off keeps what he built. Waiting for the VM test |
-| 4.07 | Skill recording | Screen-record a job, send it to the agent, keep the learned skill in the agent folder |
+| 4.07 | Skill recording | Built 2026-12-06 (D-4.07-1 to 4): record a job (steps, screenshots, your voice), check every step, Will saves it as a skill at once; recordings kept on the PC. Waiting for the VM test |
 
 ## Part 5 — The app store (standalone, all distros)
 

@@ -25,6 +25,7 @@ mod memory;
 mod phone;
 mod plugins;
 mod projects;
+mod recordings;
 mod selfbuild;
 mod settings;
 mod skills;
@@ -79,6 +80,9 @@ struct Launch {
     /// `--all`: open in extended-view, whose left panel lists every chat
     /// (D-3.03-1; "Show all chats" in the taskbar widget).
     list: bool,
+    /// `--recording <id>`: a skill recording just stopped; open it on the
+    /// Skills page to check (Phase 4.07).
+    recording: Option<String>,
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -99,6 +103,7 @@ fn launch() -> Launch {
         chat: flag_value(&args, "--chat"),
         run: flag_value(&args, "--run"),
         list: args.iter().any(|a| a == "--all"),
+        recording: flag_value(&args, "--recording"),
     }
 }
 
@@ -198,6 +203,17 @@ pub fn run() {
             memory::change_memory,
             memory::forget_memory,
             memory::forget_all_memory,
+            recordings::recording_start,
+            recordings::recording_state,
+            recordings::recording_stop,
+            recordings::list_recordings,
+            recordings::get_recording,
+            recordings::transcribe_recording,
+            recordings::rename_recording,
+            recordings::set_step_left_out,
+            recordings::delete_recording,
+            recordings::teach_recording,
+            recordings::recording_taught,
             selfbuild::self_building,
             selfbuild::set_self_building,
             selfbuild::undo_build,

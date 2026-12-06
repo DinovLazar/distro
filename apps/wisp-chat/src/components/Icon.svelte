@@ -67,6 +67,8 @@
     <circle cx="3.5" cy="8" r=".9" fill="currentColor" /><circle cx="8" cy="8" r=".9" fill="currentColor" /><circle cx="12.5" cy="8" r=".9" fill="currentColor" />
   {:else if name === "open"}
     <path d="M9.5 2.5h4v4M13.5 2.5 8 8" /><path d="M12 9.5V12a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 12V5.5A1.5 1.5 0 0 1 4 4h2.5" />
+  {:else if name === "record"}
+    <circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="2.6" fill="currentColor" stroke="none" />
   {:else if name === "maximize"}
     <rect x="3.5" y="3.5" width="9" height="9" rx="1.5" />
   {/if}
