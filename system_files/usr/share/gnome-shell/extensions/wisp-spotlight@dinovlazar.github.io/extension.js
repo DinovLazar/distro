@@ -9,7 +9,8 @@
 // 2.04). When Will needs a yes, the allow/deny popup (approvals.js, Phase
 // 2.05) drops down under the dots. Chats are linked with the Wisp app
 // (link.js, Phase 3.02): a click on a chat opens it there, and chats started
-// in the app get dots too.
+// in the app get dots too. Skill recording (recorder.js, Phase 4.07) starts
+// from the Wisp app's Skills page or from here ("Record a skill").
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -28,6 +29,7 @@ import {CronWatch} from './crons.js';
 import {Chat, ChatState, Dots} from './dots.js';
 import {Engine} from './engine.js';
 import {ChatLink} from './link.js';
+import {Recorder} from './recorder.js';
 import {Searcher} from './search.js';
 
 const DOUBLE_TAP_MS = 350;
@@ -326,6 +328,30 @@ class Spotlight {
         };
     }
 
+    // "Record a skill" (Phase 4.07) for "rec…", "record…" or "teach…".
+    _recordRow(query) {
+        const q = query.toLowerCase();
+        const words = ['record a skill', 'record', 'teach will', 'teach'];
+        if (q.length < 3 || !words.some(w => w.startsWith(q) || q.startsWith(`${w} `) || q === w))
+            return null;
+        if (this._ext.recorder?.active) {
+            return {
+                kind: 'record',
+                title: 'Stop recording',
+                subtitle: 'Check the steps, then teach Will',
+                createIcon: () => new St.Icon({icon_name: 'media-playback-stop-symbolic', icon_size: 20}),
+                activate: () => this._ext.recorder.stop().catch(logError),
+            };
+        }
+        return {
+            kind: 'record',
+            title: 'Record a skill',
+            subtitle: 'Show Will a job so he can learn it',
+            createIcon: () => new St.Icon({icon_name: 'media-record-symbolic', icon_size: 20, style_class: 'wisp-rec-icon'}),
+            activate: () => this._ext.recorder?.start(0),
+        };
+    }
+
     _installRow(query) {
         return {
             kind: 'install',
@@ -353,7 +379,8 @@ class Spotlight {
         }
 
         const apps = this._searcher.searchApps(query);
-        const matches = [...apps, ...this._fileResults];
+        const record = this._recordRow(query);
+        const matches = [...(record ? [record] : []), ...apps, ...this._fileResults];
         const lower = query.toLowerCase();
         const prefixMatch = matches.some(r => r.title.toLowerCase().startsWith(lower));
         const isSentence = query.split(/\s+/).length >= SENTENCE_WORDS;
@@ -364,7 +391,7 @@ class Spotlight {
         // with the whole text ("visual studio code"), else Will for a
         // sentence, else the best match.
         this._results = [...matches];
-        if (apps.length === 0 && !isSentence && query.length >= 2)
+        if (apps.length === 0 && !record && !isSentence && query.length >= 2)
             this._results.push(this._installRow(query));
         this._results.push(will);
         this._defaultIndex = isSentence && !prefixMatch ? this._results.length - 1 : 0;
@@ -517,6 +544,13 @@ export default class WispSpotlightExtension extends Extension {
             (request, choice) => this._answerApproval(request, choice));
         this._approvals.onExpired = chat => this._afterApproval(chat);
         this._link = new ChatLink(this);
+        this.recorder = new Recorder({
+            windowForPid: pid => this._link?.windowForPid(pid) ?? null,
+            onStopped: (id, pid) => {
+                if (!this._link?.openRecording(id, pid))
+                    Main.notify('Recording saved', 'Open the Wisp app’s Skills page to check it and teach Will.');
+            },
+        });
         // A chat open in front of the user asks inside the Wisp app instead.
         this._approvals.quiet = chat => this._link?.isViewing(chat.sessionId) ?? false;
         // The widget opens in the same spot: the popup steps aside meanwhile.
@@ -533,6 +567,8 @@ export default class WispSpotlightExtension extends Extension {
     }
 
     disable() {
+        this.recorder?.destroy();
+        this.recorder = null;
         this._crons?.destroy();
         this._crons = null;
         this._notices?.destroy();
@@ -551,6 +587,7 @@ export default class WispSpotlightExtension extends Extension {
     }
 
     _onSuper() {
+        this.recorder?.noteKey('Super');
         const now = GLib.get_monotonic_time() / 1000;
         const doubleTap = now - this._lastTap < DOUBLE_TAP_MS;
         this._lastTap = doubleTap ? 0 : now;

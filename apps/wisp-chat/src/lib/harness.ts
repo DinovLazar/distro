@@ -406,3 +406,85 @@ export const getSelfBuilding = () => invoke<SelfBuilding>("self_building");
 export const setSelfBuilding = (on: boolean) => invoke<BuildResult>("set_self_building", { on });
 export const undoBuild = (id: string) => invoke<BuildResult>("undo_build", { id });
 export const openWorkshop = () => invoke<void>("open_workshop");
+
+// --- Skill recording (Phase 4.07) ------------------------------------------------
+
+export type Taught = { chat: string; skill: string; at: number };
+export type RecordingSummary = {
+  id: string;
+  name: string;
+  started: string;
+  seconds: number;
+  steps: number;
+  shots: number;
+  thumb: string | null;
+  taught: Taught | null;
+  recording: boolean;
+};
+export type RecordingStep = {
+  n: number;
+  at: string;
+  kind: "click" | "type" | "keys" | "window" | string;
+  text: string;
+  shot: string | null;
+  thumb: string | null;
+  /** Where the click was, as shares of the picture (0..1). */
+  mark: [number, number] | null;
+  left_out: boolean;
+  said: string | null;
+};
+export type Recording = {
+  id: string;
+  name: string;
+  started: string;
+  seconds: number;
+  steps: RecordingStep[];
+  said_end: string | null;
+  has_voice: boolean;
+  transcribed: boolean;
+  taught: Taught[];
+  skill: string;
+};
+export type RecordingState = {
+  state: "idle" | "starting" | "recording" | "paused" | "stopped" | "discarded";
+  id: string;
+  seconds?: number;
+  steps?: number;
+};
+/** What goes to Will: the message and its pictures. */
+export type Lesson = { title: string; text: string; images: string[]; skill: string };
+
+export const startRecording = () => invoke<string>("recording_start");
+export const recordingState = () => invoke<RecordingState>("recording_state");
+export const stopRecording = () => invoke<boolean>("recording_stop");
+export const listRecordings = () => invoke<RecordingSummary[]>("list_recordings");
+export const getRecording = (id: string) => invoke<Recording>("get_recording", { id });
+export const transcribeRecording = (id: string) => invoke<Recording>("transcribe_recording", { id });
+export const renameRecording = (id: string, name: string) => invoke<void>("rename_recording", { id, name });
+export const setStepLeftOut = (id: string, n: number, leftOut: boolean) =>
+  invoke<void>("set_step_left_out", { id, n, leftOut });
+export const deleteRecording = (id: string) => invoke<void>("delete_recording", { id });
+export const teachRecording = (id: string) => invoke<Lesson>("teach_recording", { id });
+export const recordingTaught = (id: string, chat: string, skill: string) =>
+  invoke<void>("recording_taught", { id, chat, skill });
+
+/** "2:05" from seconds. */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.round(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** "Today 14:02", "Yesterday 09:15" or "3 Dec 14:02". */
+export function whenRecorded(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const day = new Date(d);
+  day.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((today.getTime() - day.getTime()) / 86400000);
+  if (diff === 0) return `Today ${time}`;
+  if (diff === 1) return `Yesterday ${time}`;
+  return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })} ${time}`;
+}

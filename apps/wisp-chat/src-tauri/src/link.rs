@@ -77,3 +77,18 @@ pub async fn shell_extend(on: bool, side: i32) -> bool {
 pub async fn shell_states() -> String {
     call("States", &()).await.unwrap_or_else(|| "[]".to_string())
 }
+
+/// Skill recording (Phase 4.07): start one; this window steps aside until
+/// it stops. "" if one already runs; None without the extension.
+pub async fn shell_start_recording() -> Option<String> {
+    call("StartRecording", &(std::process::id(),)).await
+}
+
+/// {state, id, seconds, steps} as JSON; None without the extension.
+pub async fn shell_recording_state() -> Option<String> {
+    call("RecordingState", &()).await
+}
+
+pub async fn shell_stop_recording() -> bool {
+    call("StopRecording", &()).await.unwrap_or(false)
+}

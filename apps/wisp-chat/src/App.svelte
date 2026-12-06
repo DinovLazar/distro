@@ -42,6 +42,7 @@
     listChats,
     loadChat,
     newChatId,
+    renameChat,
     sendMessage,
     runStatus,
     stopRun,
@@ -51,6 +52,7 @@
     type EngineEvent,
   } from "./lib/engine";
   import { chatName, whenLabel } from "./lib/chats";
+  import { recordingTaught, type Lesson } from "./lib/harness";
   import { growForPanels, PANEL, shrinkAfterPanels } from "./lib/extend";
   import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
   import { loadChoice, type ModelChoice } from "./lib/models";
@@ -77,6 +79,7 @@
   let turns = $state<Turn[]>([]);
   let engine = $state<"checking" | "ready" | EngineError>("checking");
   let items = $state<Attachment[]>([]);
+  let recordingToOpen = $state<string | null>(null);
   let choice = $state<ModelChoice>(loadChoice());
   let previews = $state<Record<string, string>>({});
   let dropping = $state(false);
@@ -448,6 +451,22 @@
     }
   }
 
+  // Skill recording (Phase 4.07): a checked recording goes to Will as a new
+  // chat with its pictures attached, so the user sees exactly what he got.
+  // He saves the skill at once (D-4.07-2).
+  async function teach(lesson: Lesson, recording: string): Promise<string | null> {
+    newChat();
+    title = lesson.title;
+    await addPaths(lesson.images);
+    await send(lesson.text);
+    const id = chatId;
+    if (!id) return null;
+    renameChat(id, lesson.title).catch(() => {});
+    await recordingTaught(recording, id, lesson.skill).catch(() => {});
+    stamp++;
+    return id;
+  }
+
   async function stop() {
     if (current?.runId) {
       try {
@@ -484,6 +503,11 @@
       const start = await launch();
       // "Show all chats" in the taskbar widget opens extended-view (D-3.03-1).
       if (start.list) setExtended(true);
+      // A skill recording just stopped: Skills, on its check page.
+      if (start.recording) {
+        recordingToOpen = start.recording;
+        setExtended(true);
+      }
       if (start.chat && engine === "ready") await openChat(start.chat, start.run);
       else if (engine === "ready") loadRecent();
       composer?.focus();
@@ -683,6 +707,8 @@
           composer?.setText(text);
         }}
         onOpenChat={pick}
+        onTeach={teach}
+        openRecording={recordingToOpen}
       />
     </aside>
   {/if}

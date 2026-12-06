@@ -143,4 +143,7 @@ test -x /usr/libexec/wisp/wisp-engine-setup
 # Self-building (D-4.06-3): Will's workshop tool and its Hermes plugin
 test -x /usr/libexec/wisp/wisp-workshop
 test -f /usr/share/wisp/hermes-plugins/wisp-self-building/plugin.yaml
+# Skill recording (Phase 4.07): the helper that makes the pictures and
+# writes down what was said
+test -x /usr/libexec/wisp/wisp-recording
 systemctl --global enable wisp-engine.service

@@ -34,6 +34,17 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 
 Will's scheduled jobs (crons, made in the Wisp app's Crons page) run on their own. `crons.js` looks at Hermes's chats from cron runs every 30 seconds (`/api/sessions?source=cron`; Hermes has no event stream for them): a run gets a white dot while Will works, and when it finishes the dot goes **green** and a **notification** ("Scheduled job done: <name>", with the start of Will's answer) pops up; clicking it opens the chat in the Wisp app (D-4.03-2). A run without an answer gets a gray dot and a "had a problem" notification; a run whose check saw nothing new just drops its dot. Runs that ended before the shell started are left alone.
 
+## Skill recording (Phase 4.07)
+
+`recorder.js` records a job for Will to learn (D-4.07-1 to 4). It starts from the Wisp app's Skills page (`StartRecording` on the D-Bus object above) or by typing "record" in the Super bar, after a 3-second count. While it runs a red button with the time sits left of the dots; its menu has Stop and check, Pause, the microphone switch and "Throw this recording away". It keeps:
+
+- each click (app, window, where in the window) with a screenshot; clicks come from the pointer's button state 50 times a second, because on Wayland app windows get their clicks before any shell event filter;
+- what was typed into which box, from GNOME's input method; password and PIN boxes only say that something was typed;
+- keys typed into GNOME itself (overview, Super bar), and windows that open (with a screenshot);
+- the microphone through `pw-record` (or `arecord`), one WAV per stretch between pauses.
+
+Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. Each recording is a folder in `~/.local/share/wisp/recordings/`; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+
 ## Allow/deny popups (Phase 2.05)
 
 When Will needs a yes, its dot blinks yellow and a popup **drops down under the dots by itself**. It does **not take the keyboard**, so typing in another app can never answer it (D-2.05-2). It shows the chat, what Will wants to do in plain words, and the command or file.
@@ -59,6 +70,7 @@ Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share
 | `approvals.js` | The allow/deny popups under the dots |
 | `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
+| `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

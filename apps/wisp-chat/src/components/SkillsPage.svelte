@@ -5,30 +5,61 @@
   // community hubs (D-4.03-3); Hermes safety-scans each one before it
   // installs. Will can also write its own skills when asked: "Teach Will a
   // new skill" starts a chat for that.
-  import { onMount, tick } from "svelte";
-  import { asEngineError } from "../lib/engine";
+  //
+  // Skill recording (Phase 4.07): "Record a skill" records a job on screen
+  // (the GNOME extension does the recording, the window steps aside); when
+  // it stops, the recording opens here to be checked (RecordingPage). Every
+  // recording is listed under Recordings and kept until deleted (D-4.07-3).
+  import { onDestroy, onMount, tick } from "svelte";
+  import { asEngineError, imagePreview } from "../lib/engine";
   import {
     hubName,
     installSkill,
+    listRecordings,
     listSkills,
+    recordingState,
     removeSkill,
     searchSkills,
     setSkillEnabled,
     skillTitle,
+    startRecording,
+    stopRecording,
+    whenRecorded,
     type HubSkill,
+    type Lesson,
+    type RecordingState,
+    type RecordingSummary,
     type Skill,
   } from "../lib/harness";
   import Icon from "./Icon.svelte";
+  import RecordingPage from "./RecordingPage.svelte";
   import Switch from "./Switch.svelte";
 
   let {
     onAsk,
     onSub,
+    onTeach,
+    onOpenChat,
+    openRecording = null,
   }: {
     onAsk: (text: string) => void;
     /** The page's own sub-page title, or null when back on the list. */
     onSub: (title: string | null) => void;
+    /** Teach Will a checked recording in a new chat; resolves to its id. */
+    onTeach: (lesson: Lesson, recording: string) => Promise<string | null>;
+    onOpenChat: (id: string) => void;
+    /** Open this recording's check page first (a recording just stopped). */
+    openRecording?: string | null;
   } = $props();
+
+  // Recordings.
+  let recordings = $state<RecordingSummary[]>([]);
+  let thumbs = $state<Record<string, string>>({});
+  let checking = $state<string | null>(null); // the recording whose page is open
+  let recPage = $state<{ back: () => boolean }>();
+  let live = $state<RecordingState | null>(null); // one started from here
+  let recProblem = $state("");
+  let pollId = 0;
 
   let skills = $state<Skill[] | null>(null);
   let problem = $state("");
@@ -56,7 +87,57 @@
     }
   }
 
-  onMount(load);
+  async function loadRecordings() {
+    recordings = await listRecordings().catch(() => recordings);
+    for (const r of recordings) {
+      if (r.thumb && !thumbs[r.id]) imagePreview(r.thumb).then((u) => (thumbs[r.id] = u)).catch(() => {});
+    }
+  }
+
+  onMount(() => {
+    load();
+    loadRecordings();
+    if (openRecording) check(openRecording);
+    // A recording still running (this window was closed and opened again):
+    // keep waiting for it.
+    recordingState().then((s) => {
+      if (["starting", "recording", "paused"].includes(s.state)) follow(s);
+    });
+  });
+  onDestroy(() => clearInterval(pollId));
+
+  async function check(id: string) {
+    checking = id;
+    onSub("Check the recording");
+    await tick();
+  }
+
+  async function record() {
+    recProblem = "";
+    try {
+      const id = await startRecording();
+      follow({ state: "starting", id });
+    } catch (e) {
+      recProblem = asEngineError(e).message;
+    }
+  }
+
+  // Wait for the recording to stop; the shell brings this window back.
+  function follow(s: RecordingState) {
+    live = s;
+    clearInterval(pollId);
+    pollId = window.setInterval(async () => {
+      const now = await recordingState();
+      if (now.id && now.id !== live?.id && live?.id) return;
+      live = now;
+      if (now.state === "stopped" || now.state === "discarded" || now.state === "idle") {
+        clearInterval(pollId);
+        live = null;
+        await loadRecordings();
+        if (now.state === "stopped" && now.id) check(now.id);
+      }
+    }, 1000);
+  }
 
   const shown = $derived.by(() => {
     const q = filter.trim().toLowerCase();
@@ -107,6 +188,14 @@
 
   /** Called by the panel's back arrow and Esc: true if handled here. */
   export function back(): boolean {
+    if (checking) {
+      if (recPage?.back()) return true;
+      checking = null;
+      onSub(null);
+      loadRecordings();
+      load();
+      return true;
+    }
     if (!adding) return false;
     adding = false;
     onSub(null);
@@ -147,7 +236,17 @@
   }
 </script>
 
-{#if adding}
+{#if checking}
+  {#key checking}
+    <RecordingPage
+      bind:this={recPage}
+      id={checking}
+      {onTeach}
+      {onOpenChat}
+      onDeleted={() => back()}
+    />
+  {/key}
+{:else if adding}
   <div class="hp">
     <p class="hp-intro">Search the official skills and the community hubs. Hermes checks each skill for risky parts before it’s added.</p>
     <form
@@ -209,9 +308,51 @@
   <div class="hp">
     <p class="hp-intro">Ready-made know-how Will picks up when a job needs it. Switch one off and Will won’t use it.</p>
     <button class="hp-primary" onclick={openAdd}><Icon name="plus" size={15} /><span>Add skills</span></button>
+    {#if live}
+      <div class="hp-card live">
+        <span class="rec-line">
+          <span class="rec-dot" class:paused={live.state === "paused"}></span>
+          <strong>{live.state === "starting" ? "Get ready…" : live.state === "paused" ? "Recording paused" : "Recording"}</strong>
+          {#if live.steps}<span class="hp-sub">· {live.steps} {live.steps === 1 ? "step" : "steps"}</span>{/if}
+        </span>
+        <span class="hp-desc">Show Will the job, and talk if you like. Stop with the red button at the top, or here.</span>
+        <span class="hp-actions">
+          <button class="hp-btn small" onclick={() => stopRecording()}>Stop and check</button>
+        </span>
+      </div>
+    {:else}
+      <button class="hp-primary" onclick={record}>
+        <span class="rec-icon"><Icon name="record" size={15} /></span><span>Record a skill</span>
+      </button>
+    {/if}
+    {#if recProblem}<p class="hp-note bad">{recProblem}</p>{/if}
     <button class="hp-link" onclick={() => onAsk("Make yourself a new skill: ")}>
       <Icon name="compose" size={13} /><span>Teach Will a new skill</span>
     </button>
+
+    {#if recordings.length}
+      <h3 class="hp-section">Recordings <span class="hp-count">{recordings.length}</span></h3>
+      <div class="hp-list">
+        {#each recordings as r (r.id)}
+          <button class="hp-row click rec" onclick={() => check(r.id)} disabled={r.recording}>
+            <span class="rec-thumb">
+              {#if thumbs[r.id]}<img src={thumbs[r.id]} alt="" />{:else}<Icon name="record" size={14} />{/if}
+            </span>
+            <span class="hp-row-text">
+              <span class="hp-name">{r.name || "Untitled recording"}</span>
+              <span class="hp-sub">{whenRecorded(r.started)} · {r.steps} {r.steps === 1 ? "step" : "steps"}</span>
+            </span>
+            {#if r.recording}
+              <span class="hp-tag red">Recording</span>
+            {:else if r.taught}
+              <span class="hp-tag green">Taught</span>
+            {:else}
+              <span class="hp-tag yellow">Check</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+    {/if}
 
     {#if problem}<p class="hp-note bad">{problem}</p>{/if}
 
@@ -273,4 +414,28 @@
   .hp-row.dim .hp-name, .hp-row.dim .hp-desc { opacity: 0.55; }
   .off { padding: 0 8px; }
   .start { justify-content: flex-start; margin-top: 6px; }
+  .rec-icon { display: inline-flex; color: #E5484D; }
+  .hp-primary .rec-icon :global(svg) { color: #E5484D; }
+  .live { gap: 6px; }
+  .rec-line { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+  .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: #E5484D; animation: rec-blink 1s steps(1) infinite; }
+  .rec-dot.paused { background: var(--wisp-dot-gray); animation: none; }
+  @keyframes rec-blink { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
+  .rec { align-items: center; }
+  .rec:disabled { cursor: default; }
+  .rec-thumb {
+    flex: none;
+    width: 48px;
+    height: 30px;
+    border-radius: 6px;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+    color: #E5484D;
+    background: var(--wisp-surface-sunken);
+    box-shadow: 0 0 0 1px var(--wisp-border);
+  }
+  .rec-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+  .rec .hp-tag { flex: none; margin-right: 0; }
 </style>

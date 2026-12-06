@@ -183,6 +183,16 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
   built). `src/components/SelfBuildingPage.svelte`, `src-tauri/src/selfbuild.rs`,
   which runs `/usr/libexec/wisp/wisp-workshop` (`WISP_WORKSHOP_BIN` to point
   elsewhere).
+- **Skill recording** (Phase 4.07, D-4.07-1 to 4): "Record a skill" on the
+  Skills page (or `wisp-chat --recording <id>` from the Super bar's red
+  button) asks the GNOME Shell extension to record. When it stops, the app
+  opens the recording to check: every step with its screenshot and what was
+  said, any step can be left out, the job gets a name; Teach Will sends it in
+  a new chat and Will saves it as a skill at once. Recordings are listed on
+  the Skills page and kept until deleted. `src/components/RecordingPage.svelte`,
+  `src-tauri/src/recordings.rs`, which runs `/usr/libexec/wisp/wisp-recording`
+  with Hermes's Python (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point
+  elsewhere).
 
 ## Open ends
 

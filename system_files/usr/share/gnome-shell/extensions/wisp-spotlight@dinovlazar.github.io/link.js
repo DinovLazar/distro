@@ -17,11 +17,19 @@
 //                                  window by `side` px on both sides for
 //                                  extended-view's panels, or give the room
 //                                  back; false if the window isn't found
+//   StartRecording(pid) -> id      skill recording (Phase 4.07): the Skills
+//                                  page's "Record a skill"; the window steps
+//                                  aside and comes back when it stops
+//   RecordingState() -> json       {state, id, seconds, steps}, polled by
+//                                  the app while a recording it started runs
+//   StopRecording() -> bool        stop it from the app
 //
 // The other way round, the shell opens chats in the app: a click on a chat in
 // the widget brings its window forward or starts `wisp-chat --chat <id>`;
 // "Show all chats" brings forward a window in extended-view, whose left
-// panel lists every chat, or starts `wisp-chat --all` (D-3.03-1).
+// panel lists every chat, or starts `wisp-chat --all` (D-3.03-1). A stopped
+// recording opens in the window that started it, or `wisp-chat --recording
+// <id>` (Phase 4.07).
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -63,6 +71,16 @@ const IFACE = `
       <arg type="i" direction="in" name="side"/>
       <arg type="b" direction="out" name="done"/>
     </method>
+    <method name="StartRecording">
+      <arg type="u" direction="in" name="pid"/>
+      <arg type="s" direction="out" name="id"/>
+    </method>
+    <method name="RecordingState">
+      <arg type="s" direction="out" name="json"/>
+    </method>
+    <method name="StopRecording">
+      <arg type="b" direction="out" name="stopped"/>
+    </method>
   </interface>
 </node>`;
 
@@ -76,7 +94,7 @@ const RESIZE_MS = 220;
 export class ChatLink {
     /**
      * @param {object} host - the extension: onAppStarted(session, run, title),
-     *   onViewingChanged(), activeRun(session), states()
+     *   onViewingChanged(), activeRun(session), states(), recorder
      */
     constructor(host) {
         this._host = host;
@@ -115,6 +133,21 @@ export class ChatLink {
 
     FocusChat(session) {
         return this._focus(session);
+    }
+
+    StartRecording(pid) {
+        return this._host.recorder?.start(pid) ?? '';
+    }
+
+    RecordingState() {
+        return JSON.stringify(this._host.recorder?.status() ?? {state: 'idle', id: ''});
+    }
+
+    StopRecording() {
+        if (!this._host.recorder?.active)
+            return false;
+        this._host.recorder.stop().catch(logError);
+        return true;
     }
 
     States() {
@@ -161,6 +194,22 @@ export class ChatLink {
         if (run)
             args.push('--run', run);
         return this._launch(args);
+    }
+
+    // A stopped recording (Phase 4.07): back to the Wisp window that started
+    // it, which is waiting for it, or a new window on its check page.
+    openRecording(id, pid) {
+        const win = pid ? this._window(pid) : null;
+        if (win) {
+            win.unminimize();
+            Main.activateWindow(win);
+            return true;
+        }
+        return this._launch(['--recording', id]);
+    }
+
+    windowForPid(pid) {
+        return this._window(pid);
     }
 
     // "Show all chats" (D-2.04-1, D-3.03-1): the Wisp app in extended-view,
