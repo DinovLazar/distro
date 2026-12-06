@@ -507,6 +507,36 @@ pub struct ChatSummary {
     pinned: bool,
 }
 
+impl ChatSummary {
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+
+    pub(crate) fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Will's name for the chat, or its first words (as `chatName` in the
+    /// window does, without the "[Attached …]" lines).
+    pub(crate) fn name(&self) -> String {
+        if let Some(t) = self.title.as_deref().filter(|t| !t.trim().is_empty()) {
+            return t.trim().to_string();
+        }
+        let first: String = self
+            .preview
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("[Attached"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let words = first.split_whitespace().collect::<Vec<_>>().join(" ");
+        if words.is_empty() {
+            "Untitled chat".into()
+        } else {
+            words
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub struct ChatPage {
     chats: Vec<ChatSummary>,

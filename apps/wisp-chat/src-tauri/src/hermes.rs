@@ -20,7 +20,7 @@ fn executable(p: &Path) -> bool {
 
 /// Where `hermes` is: `$WISP_HERMES_BIN`, then `$PATH`, then the places
 /// Hermes's own installer and the Wisp image put it.
-fn binary() -> Option<PathBuf> {
+pub fn binary() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("WISP_HERMES_BIN") {
         return Some(PathBuf::from(p));
     }
