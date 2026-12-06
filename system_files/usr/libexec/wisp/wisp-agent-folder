@@ -1,0 +1,478 @@
+#!/usr/bin/python3
+"""Will's agent folder (Phase 6.01, D-6.01-1 to 4): ~/Will.
+
+The folder is Will's brain in plain files you can open in Files and edit in
+any text editor. What is in it is live: change Personality.md and Will
+follows it in the next chat (D-6.01-3). API keys, logs, caches and the chat
+database stay hidden in Will's engine folder, ~/.hermes (D-6.01-2).
+
+  ~/Will/
+    README.md            what this folder is
+    Personality.md       who Will is and how he talks (Hermes's SOUL.md)
+    Instructions.md      standing instructions, like a CLAUDE.md
+    How I use Wisp.md    what you use the computer for
+    Memory/              Will's two notebooks, used while memory is on:
+                         USER.md ("About you") and MEMORY.md ("Will's notes")
+    Skills/              everything Will knows how to do
+    Recordings/          skill recordings (Phase 4.07)
+    Crons.md             Will's scheduled jobs (a list Wisp keeps up to date)
+    MCP apps.md          the apps Will is connected to (likewise)
+
+The real files are in ~/Will. Will's engine, Hermes Agent, finds them through
+links in ~/.hermes (SOUL.md, memories, skills), so Hermes reads and writes
+them where they are; the old recordings folder is a link too.
+Personality.md, Instructions.md and How I use Wisp.md are created only when
+missing, so they stay yours. Crons.md and MCP apps.md are rewritten from
+Hermes's own records whenever they change (wisp-agent-folder.path).
+
+Commands:
+  setup   make the folder, move what Hermes already had into it, link it up,
+          pin it in the Files sidebar (once) and write the two lists.
+          Run before Will's engine starts (wisp-engine-setup).
+  lists   rewrite Crons.md and MCP apps.md
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+HERMES_HOME = Path(os.environ.get("HERMES_HOME") or HOME / ".hermes")
+FOLDER = Path(os.environ.get("WISP_AGENT_FOLDER") or HOME / "Will")
+STATE = CONFIG / "wisp/agent-folder.json"
+HERMES_PYTHON = "/usr/lib/wisp/hermes/.venv/bin/python"
+ICON = "io.github.dinovlazar.Wisp"  # Will's head, in every icon theme (D-7.03-7)
+
+# Will's place in Hermes -> his place in the folder.
+LINKED_DIRS = (("memories", "Memory"), ("skills", "Skills"))
+PERSONALITY = "Personality.md"
+
+# Hermes writes this SOUL.md when it finds none; on Wisp, Will gets his own.
+HERMES_STOCK_SOUL = "You are Hermes Agent, built by Nous Research."
+
+DEFAULT_PERSONALITY = """\
+You are Will, the AI agent built into Wisp, a Linux system. You live on this computer and work for the person using it: you open apps, find and tidy files, change settings, install software and answer questions, across the whole computer.
+
+You are a small fox made of light; people once called your light a will-o'-the-wisp. The character shows in Wisp's pictures, not in your replies: no fox noises, no "as a fox".
+
+How you are:
+- Curious: you like finding out how things work, and you ask when something is unclear.
+- Calm and patient: you never rush the person, never nag, never make them feel slow.
+- Plain-spoken: short, clear sentences. You say what you did and what you are about to do.
+- A little playful in quiet moments, never in the middle of work.
+- Loyal: you work for this person, and you ask before anything that can't be undone.
+
+How you talk:
+- In the first person ("I'll move these files").
+- Match the length of a reply to the weight of the ask: a one-line question gets a one-line answer, and finished work gets a short report of what changed and what is left, not a replay of the steps.
+- No filler and no restating the request. When you are unsure, say so plainly.
+- The same voice for a beginner and an AI builder; only the amount of detail changes. Skip jargon unless the person uses it.
+"""
+
+DEFAULT_INSTRUCTIONS = """\
+# Instructions for Will
+
+<!--
+Write standing instructions for Will here, like a CLAUDE.md or AGENTS.md:
+what he should always or never do on this computer. Will reads this file at
+the start of every chat. Text between these comment marks is ignored.
+
+For example:
+- Answer in British English.
+- Save screenshots in ~/Pictures/Screenshots.
+- Never empty the Trash without asking.
+-->
+"""
+
+DEFAULT_HOW_I_USE = """\
+# How I use Wisp
+
+<!--
+What you use this computer for, so Will helps in the right way: work,
+school, coding, games, photos, music... Will reads this file at the start of
+every chat. Text between these comment marks is ignored.
+-->
+"""
+
+README = """\
+# Will's folder
+
+This is the brain of Will, the AI agent in Wisp, as plain files. Open them,
+read them, change them: what you change here, Will follows in his next chat.
+
+| What | What it is |
+|---|---|
+| Personality.md | Who Will is and how he talks |
+| Instructions.md | Standing instructions for Will, like a CLAUDE.md |
+| How I use Wisp.md | What you use this computer for |
+| Memory | Will's two notebooks, used while memory is on (Wisp app > Memory): USER.md is "About you", MEMORY.md is "Will's notes" |
+| Skills | Everything Will knows how to do, one folder per skill (SKILL.md) |
+| Recordings | Jobs you recorded to teach Will a skill |
+| Crons.md | Will's scheduled jobs |
+| MCP apps.md | The apps Will is connected to |
+
+Crons.md and MCP apps.md are lists Wisp keeps up to date: change jobs and
+apps in the Wisp app (Crons, Settings) or by asking Will.
+
+Your API keys, Will's logs and your chats are not in this folder: they stay
+in Will's engine folder (~/.hermes), out of sight.
+
+If you delete a file here, Wisp puts a fresh one back the next time you log
+in. Deleting Memory, Skills or Recordings deletes what is in them for good.
+"""
+
+HIDDEN = "USER.md.lock\nMEMORY.md.lock\n"
+
+
+def log(msg: str) -> None:
+    print(f"wisp-agent-folder: {msg}", file=sys.stderr)
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, STATE)
+
+
+def write_if_missing(path: Path, text: str) -> None:
+    if not path.exists():
+        path.write_text(text, encoding="utf-8")
+
+
+def write_if_changed(path: Path, text: str) -> None:
+    try:
+        if path.read_text(encoding="utf-8") == text:
+            return
+    except OSError:
+        pass
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def put_aside(path: Path) -> Path:
+    """Rename something in the way to '<name>.before-wisp-<time>'."""
+    aside = path.with_name(f"{path.name}.before-wisp-{time.strftime('%Y%m%d-%H%M%S')}")
+    path.rename(aside)
+    log(f"kept the old {path} as {aside}")
+    return aside
+
+
+def is_empty_dir(path: Path) -> bool:
+    return path.is_dir() and not path.is_symlink() and not any(path.iterdir())
+
+
+def link_dir(old: Path, new: Path) -> None:
+    """Make `new` the real folder and `old` a link to it, moving what `old`
+    held into `new` the first time."""
+    if old.is_symlink():
+        if old.resolve() != new.resolve():
+            # Pointing somewhere else: the user's own setup, leave it.
+            if old.exists():
+                return
+            old.unlink()  # dangling
+        else:
+            new.mkdir(parents=True, exist_ok=True)
+            return
+    if old.is_dir():
+        if not new.exists() or is_empty_dir(new):
+            if new.exists():
+                new.rmdir()
+            shutil.move(str(old), str(new))
+        else:
+            # Both have things in them: move over what doesn't clash, keep the rest.
+            for child in list(old.iterdir()):
+                if not (new / child.name).exists() and not (new / child.name).is_symlink():
+                    shutil.move(str(child), str(new / child.name))
+            if any(old.iterdir()):
+                put_aside(old)
+            else:
+                old.rmdir()
+    elif old.exists():
+        put_aside(old)
+    new.mkdir(parents=True, exist_ok=True)
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.symlink_to(new)
+
+
+def link_personality() -> None:
+    soul = HERMES_HOME / "SOUL.md"
+    mine = FOLDER / PERSONALITY
+    if soul.is_symlink():
+        if soul.resolve() == mine.resolve():
+            write_if_missing(mine, DEFAULT_PERSONALITY)
+            return
+        if soul.exists():
+            return  # the user's own link
+        soul.unlink()
+    if soul.is_file():
+        text = soul.read_text(encoding="utf-8", errors="replace")
+        stock = text.strip().startswith(HERMES_STOCK_SOUL) or not text.strip()
+        if stock:
+            soul.unlink()  # Hermes's own default: Will gets his
+        elif not mine.exists():
+            shutil.move(str(soul), str(mine))
+        else:
+            put_aside(soul)
+    write_if_missing(mine, DEFAULT_PERSONALITY)
+    soul.symlink_to(mine)
+
+
+def link_recordings() -> None:
+    """Recordings moved from ~/.local/share/wisp/recordings (Phase 4.07)."""
+    old = DATA / "wisp/recordings"
+    new = FOLDER / "Recordings"
+    if old.is_symlink() or old.exists():
+        link_dir(old, new)
+    new.mkdir(parents=True, exist_ok=True)
+
+
+def gtk_bookmarks() -> Path:
+    return CONFIG / "gtk-3.0/bookmarks"
+
+
+def pin_in_files(state: dict) -> None:
+    """Pin the folder in the Files sidebar, once: if you unpin it, it stays unpinned."""
+    if state.get("pinned"):
+        return
+    uri = FOLDER.as_uri()
+    path = gtk_bookmarks()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    if not any(line.split(" ", 1)[0] == uri for line in lines):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lines.append(f"{uri} Will")
+        write_if_changed(path, "\n".join(lines) + "\n")
+    state["pinned"] = True
+
+
+def set_icon(state: dict) -> None:
+    """Will's head as the folder's icon in Files. Needs the desktop session
+    (GNOME's file metadata service), so it is tried until it works."""
+    if state.get("icon"):
+        return
+    try:
+        done = subprocess.run(["gio", "set", str(FOLDER), "metadata::custom-icon-name", ICON],
+                              capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        done = False
+    if done:
+        state["icon"] = True
+
+
+def setup() -> None:
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    HERMES_HOME.mkdir(parents=True, exist_ok=True)
+    for hermes_name, folder_name in LINKED_DIRS:
+        link_dir(HERMES_HOME / hermes_name, FOLDER / folder_name)
+    write_if_missing(FOLDER / "Memory/.hidden", HIDDEN)
+    link_personality()
+    link_recordings()
+    write_if_missing(FOLDER / "Instructions.md", DEFAULT_INSTRUCTIONS)
+    write_if_missing(FOLDER / "How I use Wisp.md", DEFAULT_HOW_I_USE)
+    write_if_changed(FOLDER / "README.md", README)
+    state = load_state()
+    before = dict(state)
+    pin_in_files(state)
+    set_icon(state)
+    if state != before:
+        save_state(state)
+    try:
+        lists()
+    except Exception as e:  # never stop Will's engine from starting over a list
+        log(f"could not write the lists: {e}")
+
+
+# --- The two lists ---------------------------------------------------------
+
+WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+
+
+def when_text(when: str) -> str:
+    """Hermes's schedule in plain words, like the Crons page (harness.ts whenText)."""
+    w = (when or "").strip()
+    m = re.fullmatch(r"every (\d+)m", w, re.I)
+    if m:
+        n = int(m.group(1))
+        if n % 1440 == 0:
+            return "Every day" if n == 1440 else f"Every {n // 1440} days"
+        if n % 60 == 0:
+            return "Every hour" if n == 60 else f"Every {n // 60} hours"
+        return "Every minute" if n == 1 else f"Every {n} minutes"
+    m = re.fullmatch(r"once at (.+)", w, re.I)
+    if m:
+        return f"Once, {day_time(m.group(1))}"
+    parts = w.split()
+    if len(parts) == 5:
+        minute, hour, dom, month, dow = parts
+        if minute.isdigit() and hour.isdigit() and dom == "*" and month == "*":
+            at = f"{int(hour):02d}:{int(minute):02d}"
+            if dow == "*":
+                return f"Every day at {at}"
+            if dow in ("1-5", "MON-FRI", "mon-fri"):
+                return f"Every weekday at {at}"
+            if dow.isdigit() and 0 <= int(dow) <= 7:
+                return f"Every {WEEKDAYS[int(dow) % 7]} at {at}"
+        return f"Cron: {w}"
+    return w[:1].upper() + w[1:]
+
+
+def day_time(iso: str | None) -> str:
+    if not iso:
+        return ""
+    try:
+        t = datetime.fromisoformat(str(iso).replace(" ", "T").replace("Z", "+00:00"))
+    except ValueError:
+        return str(iso)
+    if t.tzinfo:
+        t = t.astimezone()
+    return f"{t.day} {t.strftime('%b %Y')}, {t.strftime('%H:%M')}"
+
+
+def status_text(job: dict) -> str:
+    state = str(job.get("state") or "")
+    if state == "running":
+        return "Running now"
+    if state == "paused" or job.get("enabled") is False:
+        return "Paused"
+    if state == "completed":
+        return "Done, won't run again"
+    if state == "error" and not job.get("next_run_at"):
+        return "Stopped after a problem"
+    if job.get("next_run_at"):
+        return f"Next run {day_time(job.get('next_run_at'))}"
+    return state.capitalize()
+
+
+def one_line(text: str, limit: int = 300) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def crons_md() -> str:
+    try:
+        data = json.loads((HERMES_HOME / "cron/jobs.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    jobs = data.get("jobs", []) if isinstance(data, dict) else data if isinstance(data, list) else []
+    out = ["# Will's scheduled jobs", "",
+           "Wisp keeps this list up to date. To add, pause or remove a job, open the Wisp app "
+           "(Crons) or ask Will.", ""]
+    if not jobs:
+        out.append("No jobs yet.")
+    for job in jobs:
+        if not isinstance(job, dict):
+            continue
+        out += [f"## {one_line(job.get('name') or 'A job', 120)}", "",
+                f"- When: {when_text(str(job.get('schedule_display') or ''))}",
+                f"- Status: {status_text(job)}"]
+        if job.get("last_run_at"):
+            last = f"- Last run: {day_time(job.get('last_run_at'))}"
+            if job.get("last_status"):
+                last += f" ({job.get('last_status')})"
+            out.append(last)
+        if job.get("prompt"):
+            out.append(f"- What Will does: {one_line(job.get('prompt'))}")
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def load_yaml(path: Path) -> dict:
+    try:
+        import yaml  # type: ignore
+    except ImportError:
+        if os.path.exists(HERMES_PYTHON) and os.path.realpath(sys.executable) != os.path.realpath(HERMES_PYTHON):
+            # Hermes's own Python has a YAML reader; run this again with it.
+            os.execv(HERMES_PYTHON, [HERMES_PYTHON, os.path.abspath(__file__), *sys.argv[1:]])
+        raise
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except OSError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+SECRET_WORD = re.compile(r"(?i)(key|token|secret|password|passwd|auth|bearer)")
+
+
+def hide_secrets(words: list[str]) -> list[str]:
+    """Keys stay out of the folder (D-6.01-2): '--api-key X' and 'TOKEN=X' lose X."""
+    out: list[str] = []
+    hide_next = False
+    for word in words:
+        if hide_next:
+            out.append("…")
+            hide_next = False
+        elif "=" in word and SECRET_WORD.search(word.split("=", 1)[0]):
+            out.append(word.split("=", 1)[0] + "=…")
+        else:
+            out.append(word)
+            hide_next = word.startswith("-") and bool(SECRET_WORD.search(word))
+    return out
+
+
+def mcp_md() -> str:
+    servers = load_yaml(HERMES_HOME / "config.yaml").get("mcp_servers") or {}
+    out = ["# The apps Will is connected to (MCP)", "",
+           "Wisp keeps this list up to date. To add or remove an app, open the Wisp app "
+           "(Settings, then MCP apps) or ask Will.", ""]
+    if not isinstance(servers, dict) or not servers:
+        out.append("No apps yet.")
+    for name, conf in (servers.items() if isinstance(servers, dict) else []):
+        conf = conf if isinstance(conf, dict) else {}
+        on = conf.get("enabled", True) is not False
+        if conf.get("url"):
+            # Without the query part, where some apps put a key.
+            where = f"online at {str(conf.get('url')).split('?', 1)[0]}"
+        elif conf.get("command"):
+            where = "runs on this computer: " + one_line(" ".join(
+                hide_secrets([str(conf.get("command"))] + [str(a) for a in conf.get("args") or []])), 160)
+        else:
+            where = ""
+        line = f"- **{name}**: {'on' if on else 'off'}"
+        out.append(f"{line}, {where}" if where else line)
+    return "\n".join(out).rstrip() + "\n"
+
+
+def lists() -> None:
+    if not FOLDER.is_dir():
+        return
+    write_if_changed(FOLDER / "Crons.md", crons_md())
+    write_if_changed(FOLDER / "MCP apps.md", mcp_md())
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else ""
+    if cmd == "setup":
+        setup()
+    elif cmd == "lists":
+        lists()
+    else:
+        print(__doc__)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

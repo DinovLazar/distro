@@ -18,7 +18,8 @@
 // recording so they can check every step before anything goes to Will
 // (D-4.07-3); recordings stay on the PC afterwards.
 //
-// Each recording is a folder in ~/.local/share/wisp/recordings/<id>/:
+// Each recording is a folder in ~/Will/Recordings/<id>/ (Will's agent folder,
+// Phase 6.01; it was ~/.local/share/wisp/recordings, now a link to it):
 //   recording.json   the steps (format: version 1, see _save())
 //   shots/0001.png   one screenshot per step that has one
 //   voice-1.wav ...  the microphone, one file per stretch between pauses
@@ -92,7 +93,7 @@ export const RecState = {
 };
 
 export function recordingsDir() {
-    return GLib.build_filenamev([GLib.get_user_data_dir(), 'wisp', 'recordings']);
+    return GLib.build_filenamev([GLib.get_home_dir(), 'Will', 'Recordings']);
 }
 
 function newId() {

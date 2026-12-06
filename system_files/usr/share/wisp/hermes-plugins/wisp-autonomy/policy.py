@@ -124,7 +124,10 @@ SECRET_PLACES = (
 SELF_PLACES = (".hermes", ".config/wisp", ".local/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io",
                # What self-building made live and its record: only an approved
                # change (wisp_build_apply) may touch these (Phase 4.06).
-               ".local/share/wisp/workshop-live", ".local/state/wisp")
+               ".local/share/wisp/workshop-live", ".local/state/wisp",
+               # Will's agent folder (Phase 6.01): the files that steer him.
+               # His skills and recordings in it are ordinary files.
+               "Will/Personality.md", "Will/Instructions.md", "Will/How I use Wisp.md", "Will/Memory")
 # Will's workshop, where he drafts changes to Wisp (Phase 4.06). With
 # self-building on, drafting there is like working in a free folder: nothing
 # in it is live until you approve the change.
@@ -404,6 +407,8 @@ def classify_command(command: str, cwd: Path, settings: Settings) -> Verdict | N
 
     # Mentions of Will's own settings anywhere in the command.
     if re.search(r"(~|\$HOME|" + re.escape(str(HOME)) + r")/(\.hermes|\.config/wisp)\b", command) or \
+            re.search(r"(~|\$HOME|" + re.escape(str(HOME)) + r")/[\"']?Will/[\"']?(Personality\.md|Instructions\.md|How|Memory\b)",
+                      command) or \
             re.search(r"\bhermes\s+(config|plugins|setup|update|uninstall)\b", command) or \
             re.search(r"\bwisp-workshop\s+(apply|undo|on|off|sync)\b", command):
         if not _is_read_only_mention(command):

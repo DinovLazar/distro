@@ -2,7 +2,7 @@
 //!
 //! The Wisp GNOME Shell extension records (its `recorder.js`): steps,
 //! screenshots and the microphone (D-4.07-1), into a folder per recording in
-//! `~/.local/share/wisp/recordings/<id>/`. This side:
+//! `~/Will/Recordings/<id>/`. This side:
 //! - starts and stops recordings through the extension's D-Bus object, and
 //!   waits for one it started (the window steps aside meanwhile);
 //! - lists the recordings and shows one step by step, so the user checks
@@ -31,18 +31,14 @@ use tokio::process::Command;
 
 use crate::engine::EngineError;
 
-/// Where recordings live: $XDG_DATA_HOME/wisp/recordings.
+/// Where recordings live: Recordings in Will's agent folder, ~/Will (Phase
+/// 6.01, D-6.01-2). The old place, ~/.local/share/wisp/recordings, is a link
+/// to it, made by wisp-agent-folder.
 pub fn recordings_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("WISP_RECORDINGS_DIR") {
         return PathBuf::from(dir);
     }
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or_else(|| {
-            std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".local/share")
-        });
-    data.join("wisp/recordings")
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Will/Recordings")
 }
 
 fn helper_bin() -> PathBuf {

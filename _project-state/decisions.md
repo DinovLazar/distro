@@ -834,3 +834,30 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Matching plugins to Flathub apps by search (could pick a wrong app's icon); brand icons from a web icon set (not the app's own icon).
 - **Consequences:** GIMP and other Flathub apps already showed Flathub's icon on their pages; only the cloud test lacked them, because Flathub's pictures are blocked there. A new plugin for an app gets its icon once a line is added to the list.
 
+
+### D-6.01-1 · 2026-12-06 · Will's agent folder is ~/Will
+- **Status:** Accepted (user picked "~/Will in the home folder")
+- **Context:** Phase 6.01, open question Q20. The spec asked whether the agent folder sits on the desktop, in the home folder or both. Stock GNOME shows no desktop icons. Options were: `~/Will` pinned in the Files sidebar (Claude's recommendation); `~/Agent`, the same with a generic name; hidden in `~/.local/share/wisp`, opened from the Wisp app.
+- **Decision:** The agent folder is `~/Will`, made at the first login, pinned once in the Files sidebar (`~/.config/gtk-3.0/bookmarks`; unpinning it sticks) and shown with Will's head as its icon in Files.
+- **Alternatives considered:** `~/Agent`; a hidden folder.
+- **Consequences:** The folder's name follows the agent's name (D-7.02-8). Where the projects folder goes is still Q23 (Phase 6.02).
+
+### D-6.01-2 · 2026-12-06 · What is in it: Will's brain, keys stay hidden
+- **Status:** Accepted (user picked "Will's brain, keys stay hidden")
+- **Context:** The user's list (spec, Part 5): personality, user info, how the user plans to use the OS, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more". Options were: the brain only, with keys, logs and the chat database left in Hermes's folder (Claude's recommendation); the same plus every chat as a readable file; Hermes's whole folder (`~/.hermes`) moved there.
+- **Decision:** `~/Will` holds `README.md`, `Personality.md`, `Instructions.md` (Will's CLAUDE.md), `How I use Wisp.md`, `Memory/` (`USER.md` "About you" and `MEMORY.md` "Will's notes"), `Skills/`, `Recordings/`, `Crons.md` and `MCP apps.md`. API keys (`.env`, `auth.json`), logs, caches and the chat database stay in `~/.hermes`.
+- **Alternatives considered:** Readable chats too; the whole engine folder.
+- **Consequences:** Chats are read in the Wisp app, not in Files. The two lists leave out anything that looks like a key (a URL's query part, `--token X`, `KEY=X`). Skill recordings moved from `~/.local/share/wisp/recordings` (D-4.07-3) to `~/Will/Recordings`, as Q19's answer said they would.
+
+### D-6.01-3 · 2026-12-06 · The files are live
+- **Status:** Accepted (user picked "Yes, the files are live")
+- **Context:** Options were: edit the files and Will follows them (Claude's recommendation); a read-only view, every change made in the Wisp app.
+- **Decision:** Editing `Personality.md`, `Instructions.md`, `How I use Wisp.md`, the notebooks or a skill in any text editor changes Will from his next chat. `Crons.md` and `MCP apps.md` are lists Wisp rewrites whenever they change; jobs and apps are changed in the Wisp app or by asking Will.
+- **Alternatives considered:** Read-only.
+- **Consequences:** A deleted starter file comes back at the next login; deleting `Memory`, `Skills` or `Recordings` deletes what was in them (the README says so). Will himself asks first, on every autonomy level, before changing `Personality.md`, `Instructions.md`, `How I use Wisp.md` or `Memory/` (D-6.01-4).
+
+### D-6.01-4 · 2026-12-06 · How the folder is wired to Will's engine
+- **Status:** Accepted (Claude, technical; within D-6.01-1 to 3)
+- **Decision:** The real files live in `~/Will`; Hermes reaches them through links: `~/.hermes/SOUL.md` → `Personality.md`, `~/.hermes/memories` → `Memory`, `~/.hermes/skills` → `Skills` (and `~/.local/share/wisp/recordings` → `Recordings`). `/usr/libexec/wisp/wisp-agent-folder setup`, run by `wisp-engine-setup` before every engine start, makes what is missing and, for an existing user, moves what Hermes already had into the folder (a clash is kept aside as `<name>.before-wisp-<time>`; a link the user made elsewhere is left alone). Hermes's stock personality ("You are Hermes Agent, built by Nous Research…", which Will was still using) is replaced by Will's own, written from `design/character/README.md`; a personality the user already wrote is kept. A new Hermes plugin, `wisp-agent-folder`, passes `Instructions.md` and `How I use Wisp.md` on once per chat and again when they change, with a short note on the folder (text in `<!-- -->` comments is left out, so the starter files add nothing). `wisp-agent-folder.path` (a systemd user path unit, on for every user) rewrites `Crons.md` and `MCP apps.md` when `~/.hermes/cron/jobs.json` or `~/.hermes/config.yaml` changes. The wisp-autonomy plugin counts `Personality.md`, `Instructions.md`, `How I use Wisp.md` and `Memory/` as Will's own rules (always ask).
+- **Alternatives considered:** Moving Hermes's whole home with `HERMES_HOME` (would move keys and logs too); links the other way round, real files in `~/.hermes` (the folder would show link arrows and deleting it would do nothing, contrary to "live"); links to single notebook files (Hermes replaces those files on every save, which would break the link).
+- **Consequences:** Tested against a real Hermes Agent v0.23.6: it reads Will's personality, saves notes and skills through the links, and the plugin's note and instructions reach the model. `How I use Wisp.md` is filled in by the onboarding chat later (Phase 7.06, Q21).

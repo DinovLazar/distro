@@ -119,12 +119,14 @@ The **full documentation and "brain"** of the agent. It keeps:
 - MCPs
 - "and more" **(open: full list)**
 
+Decided in Phase 6.01 (D-6.01-1 to 4): the agent folder is **`~/Will`**, pinned in the Files sidebar, with Will's head as its icon. It holds `Personality.md`, `Instructions.md` (Will's CLAUDE.md), `How I use Wisp.md`, `Memory/` (the two notebooks, "About you" and "Will's notes"), `Skills/`, `Recordings/`, and two lists Wisp keeps up to date, `Crons.md` and `MCP apps.md`. API keys, logs and chats stay hidden in Will's engine folder. The files are live: what the user changes there, Will follows in his next chat; Will asks before changing his personality, instructions or notebooks himself.
+
 ### The projects folder
 - **Empty** at first.
 - **Whenever the user starts a new project with the agent**, the project's **documentation and code live in a new folder inside the projects folder**, even if the user does not ask for it.
 - The user **can choose not to** have a project there.
 
-Open: where both folders are (the desktop, the home folder, or both), and how opting out of the projects folder works.
+Open: where the projects folder is (the desktop, the home folder, or both), and how opting out of it works (Q23).
 
 ## Part 6 — The distro look
 
@@ -144,7 +146,7 @@ Also from earlier: full custom branding (name, logo, icon pack, terminal and fil
 ### Skill recording
 The user can **record a skill or job**: the system **screen-records** the user working, then sends the recording to the agent to **learn** from. Learned skills are **kept in the agent folder**.
 
-Decided in Phase 4.07 (D-4.07-1 to 4): a recording keeps the steps (clicks, typing, windows), a screenshot at each step and what the user says out loud; password boxes are never written down. When it stops, the user checks every step on the Skills page and can leave any out; nothing goes to Will before "Teach Will". Will then saves the job as a skill at once. Recordings stay on the PC until deleted (in `~/.local/share/wisp/recordings` until the agent folder exists).
+Decided in Phase 4.07 (D-4.07-1 to 4): a recording keeps the steps (clicks, typing, windows), a screenshot at each step and what the user says out loud; password boxes are never written down. When it stops, the user checks every step on the Skills page and can leave any out; nothing goes to Will before "Teach Will". Will then saves the job as a skill at once. Recordings stay on the PC until deleted, in `~/Will/Recordings` (D-6.01-2).
 
 ### First-run onboarding
 Runs the first time the distro is opened after install. Two parts for now; more may be added during testing.
