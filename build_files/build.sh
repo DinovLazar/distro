@@ -28,10 +28,14 @@ dnf5 install -y vim-enhanced nano git gnome-tweaks
 # fastfetch, btop and the GitHub CLI, picked from Claude's suggestions (D-7.01-12)
 dnf5 install -y fastfetch btop gh
 
+# Sysprof, one of Ubuntu's stock apps picked by the user (D-7.01-16). A Fedora
+# package, not a Flatpak: it needs its system service (sysprofd) to profile.
+dnf5 install -y sysprof
+
 # Preinstalled apps (D-7.01-2 to D-7.01-12, D-7.01-14): Firefox stays in the base image
 # (D-7.01-4); every other app comes from Flathub. The list is
 # system_files/usr/share/flatpak/preinstall.d/wisp.preinstall and
-# wisp-flatpak-apps.service installs it at boot (an image can't carry Flatpaks
+# the installer installs it (D-7.01-15), wisp-flatpak-apps.service catches up at boot (an image can't carry Flatpaks
 # itself). Flathub's remote file is fetched here so first boot doesn't need to.
 mkdir -p /usr/share/wisp/flatpak
 curl -fsSL --retry 5 --retry-all-errors -o /usr/share/wisp/flatpak/flathub.flatpakrepo \
@@ -118,6 +122,7 @@ test -f /usr/share/applications/io.github.dinovlazar.Wisp.desktop
 # the list must be in place, and the service must start at boot
 flatpak preinstall --help >/dev/null
 test -f /usr/share/flatpak/preinstall.d/wisp.preinstall
+test -x /usr/libexec/wisp/wisp-flatpak-apps
 systemctl enable wisp-flatpak-apps.service
 
 # ...and Will's engine (D-7.01-13): Hermes in /usr/lib/wisp/hermes (from the

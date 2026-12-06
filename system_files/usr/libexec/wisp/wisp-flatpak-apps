@@ -1,0 +1,19 @@
+#!/bin/bash
+# Installs Wisp's preinstalled apps from Flathub (D-7.01-2 to 12, how: D-7.01-14, D-7.01-15).
+# The list is /usr/share/flatpak/preinstall.d/wisp.preinstall.
+# Two places run this:
+#   - the installer, while it installs Wisp (disk_config/iso.toml), so the apps
+#     are there at first boot (D-7.01-15);
+#   - wisp-flatpak-apps.service at every boot, which picks up anything the
+#     installer could not get (no internet then) and apps added to the list later.
+# `flatpak preinstall` installs whatever on the list is missing and never puts
+# back an app the user removed, so running it again is safe.
+set -euo pipefail
+
+# Flathub is the source of every preinstalled app (D-7.01-2). Add it if it is
+# missing, switch off any filter Fedora puts on it, and rank it above Fedora's
+# own Flatpak remote so the same app is never pulled from both.
+flatpak remote-add --system --if-not-exists flathub /usr/share/wisp/flatpak/flathub.flatpakrepo
+flatpak remote-modify --system --enable --no-filter --prio=10 flathub
+
+flatpak preinstall --system --assumeyes --noninteractive
