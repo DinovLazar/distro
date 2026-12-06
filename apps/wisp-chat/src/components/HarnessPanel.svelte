@@ -88,15 +88,15 @@
           <PluginsPage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "usage"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}><UsagePage /></div>
+        <div in:wispFly={{ x: 18 }}><UsagePage /></div>
       {:else if part.id === "activity"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}><ActivityPage {onOpenChat} /></div>
+        <div in:wispFly={{ x: 18 }}><ActivityPage {onOpenChat} /></div>
       {:else if part.id === "phone"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+        <div in:wispFly={{ x: 18 }}>
           <PhonePage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "settings"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+        <div in:wispFly={{ x: 18 }}>
           <SettingsPage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else}

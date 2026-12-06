@@ -103,19 +103,38 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   - Skills and plugins go through Hermes's own command line
     (`src-tauri/src/hermes.rs` finds `hermes`: `$WISP_HERMES_BIN`, `$PATH`,
     `~/.local/bin`, `~/.hermes/hermes-agent/venv/bin`, `/usr/bin`).
+- **Usage, Activity, Phone chat and Settings** (Phase 4.04, D-4.04-1 to 6),
+  pages in the right panel. Usage, Phone chat and Settings talk to `hermes
+  serve`, Hermes's own desktop backend, which the app starts the first time a
+  page needs it and stops after 10 quiet minutes (`backend.rs`, D-4.04-5);
+  Activity reads the chats from Hermes's API server:
+  - **Usage**: tokens and cost for 7, 30 or 90 days, a bar per day, models
+    and the most used steps; plan limits when the provider reports them.
+  - **Activity**: every step Will took, newest first across chats, live; a
+    click opens its chat, a failed step shows what went wrong; a Problems
+    filter.
+  - **Phone chat**: Telegram (quick QR through Nous Research's setup service,
+    or a BotFather key), WhatsApp (QR, your own number or one just for Will),
+    Signal, Discord and Slack (a short form); switches and Forget.
+  - **Settings**: AI providers (Sign in with ChatGPT, Claude Pro or Max only
+    through Claude Code, API keys checked before saving, local models), the
+    model for new chats, how long Will thinks, how careful Will is
+    (`~/.config/wisp/autonomy.json`), and apps and services through MCP.
 
 ## Files
 
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `UsagePage`, `ActivityPage`, `PhonePage` and `SettingsPage` (Phase 4.04), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04), `motion.ts` (shared transitions) |
 | `src/harness.css` | Shared look of the harness pages (4.03) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |
 | `src-tauri/src/projects.rs` | Projects (4.02): the list in `~/.config/wisp/projects.json`, their folders, and what Will is told in a project's chats |
 | `src-tauri/src/crons.rs`, `skills.rs`, `plugins.rs`, `hermes.rs` | Crons, Skills and Plugins (4.03); `hermes.rs` runs Hermes's command line |
+| `src-tauri/src/backend.rs`, `usage.rs`, `activity.rs`, `phone.rs`, `settings.rs` | Usage, Activity, Phone chat and Settings (4.04); `backend.rs` starts and stops `hermes serve` |
+| `src-tauri/src/live_tests.rs` | 4.04 tests against a real Hermes: `WISP_LIVE_HERMES=1 HERMES_HOME=… WISP_HERMES_BIN=… cargo test --lib live_hermes -- --ignored` |
 | `src-tauri/src/harness_tests.rs`, `src-tauri/test-fixtures/` | Tests for 4.03 against stand-ins for Hermes's API server and command line (`cargo test`) |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
 | `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
@@ -152,8 +171,10 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
 
 ## Open ends
 
-- Activity, Usage, Settings, Phone chat, Memory and Self-building are still
-  held places: phases 4.04 to 4.06 fill them in.
+- Memory and Self-building are still held places: phases 4.05 and 4.06 fill
+  them in.
+- Telegram's quick QR, Sign in with ChatGPT and WhatsApp's QR could not reach
+  their servers from the cloud test; they wait for the VM test.
 - Phase 4.03 was tested against stand-ins that print what Hermes prints (read
   from its source, 5 Dec 2026), not yet against a real Hermes.
 - Hermes has no event stream for cron runs: the Crons page refreshes every 20

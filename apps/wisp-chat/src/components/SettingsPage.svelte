@@ -6,7 +6,7 @@
   // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT, a local model, and
   // Claude Pro or Max only through the official Claude Code program.
   import { onDestroy, onMount, tick } from "svelte";
-  import { slide } from "svelte/transition";
+  import { wispSlide } from "../lib/motion";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { asEngineError } from "../lib/engine";
   import {
@@ -37,7 +37,7 @@
     type McpServer,
     type Providers,
   } from "../lib/harness";
-  import { EFFORTS, modelOptions, shortName, type ModelOptions } from "../lib/models";
+  import { EFFORTS, modelOptions, prettyModel, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
   import Switch from "./Switch.svelte";
 
@@ -364,7 +364,7 @@
         {/if}
       </div>
       {#if signIn}
-        <div class="hp-card code-card" transition:slide={{ duration: 160 }}>
+        <div class="hp-card code-card" transition:wispSlide>
           <span class="hp-sub">On OpenAI’s page, type this code:</span>
           <span class="code">{signIn.code}</span>
           <div class="hp-actions">
@@ -384,7 +384,7 @@
         {/if}
       </div>
       {#if claudeOpen && !providers?.claude_code.signed_in}
-        <div class="hp-note" transition:slide={{ duration: 160 }}>
+        <div class="hp-note" transition:wispSlide>
           Install Claude Code, then run <code>claude setup-token</code> in a terminal and sign in there. Wisp never asks for your Claude password. Anthropic counts this as extra usage on your plan.
           <div class="hp-actions start" style="margin-top: 8px">
             <button class="hp-btn small" onclick={() => openUrl("https://docs.claude.com/en/docs/claude-code")}>Get Claude Code</button>
@@ -412,7 +412,7 @@
         {#if openKey === k.id}
           <form
             class="hp-card"
-            transition:slide={{ duration: 160 }}
+            transition:wispSlide
             onsubmit={(e) => {
               e.preventDefault();
               saveTheKey(k.id);
@@ -444,7 +444,7 @@
       {#if localOpen}
         <form
           class="hp-card"
-          transition:slide={{ duration: 160 }}
+          transition:wispSlide
           onsubmit={(e) => {
             e.preventDefault();
             addLocal();
@@ -578,19 +578,19 @@
         <span class="hp-label">Model for new chats</span>
         <select class="hp-input" value={modelValue} disabled={savingModel || !options?.providers.length} onchange={(e) => pickModel((e.target as HTMLSelectElement).value)}>
           {#if current && !options?.providers.some((p) => p.slug === current!.provider && p.models.some((m) => m.id === current!.model))}
-            <option value={modelValue}>{current.model ? shortName(current.model) : "Not chosen yet"}</option>
+            <option value={modelValue}>{current.model ? prettyModel(current.model) : "Not chosen yet"}</option>
           {/if}
           {#each options?.providers ?? [] as p (p.slug)}
             <optgroup label={p.name}>
               {#each p.models as m (m.id)}
-                <option value={`${p.slug}\u0000${m.id}`}>{shortName(m.id)}</option>
+                <option value={`${p.slug}\u0000${m.id}`}>{prettyModel(m.id)}</option>
               {/each}
             </optgroup>
           {/each}
         </select>
       </label>
       {#if expensive}
-        <div class="hp-note warn" transition:slide={{ duration: 160 }}>
+        <div class="hp-note warn" transition:wispSlide>
           {expensive.message}
           <div class="hp-actions" style="margin-top: 8px">
             <button class="hp-btn small" onclick={() => (expensive = null)}>Keep the old one</button>

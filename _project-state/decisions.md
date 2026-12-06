@@ -576,3 +576,43 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Context:** A polish pass on the Wisp app (thread "Polish the Wisp chat app's UI and UX", PR 25). Before, the new-chat screen said "What can I do for you?" above the recent chats.
 - **Decision:** The screen greets by time of day ("Good morning / afternoon / evening. What can I do for you?") and offers three starter prompts as pills: "Tidy up my Downloads folder", "Why is my computer slow?", "Every morning at 8, tell me the weather". A tap only fills the message box; nothing is sent until the user sends it. Recent chats stay below. A chat started in a project keeps its own heading and has no starters.
 - **Alternatives considered:** Greeting only; keep it as it was.
+
+### D-4.04-1 · 2026-12-06 · Settings is built in Phase 4.04 with the other three pages
+- **Status:** Accepted (user picked "All four in one PR")
+- **Context:** Phase 4.04 (settings, usage, activity and phone chat). Settings (providers, keys, MCPs, how careful Will is) is the biggest page. Claude recommended Activity, Usage and Phone chat first and Settings as a second PR.
+- **Decision:** All four pages (Usage, Activity, Phone chat and Settings) come in one PR.
+- **Alternatives considered:** Three now and Settings right after; Settings in a later phase.
+- **Consequences:** After this phase a provider can be picked inside the Wisp app; `hermes model` in a terminal is no longer needed.
+
+### D-4.04-2 · 2026-12-06 · Which phone apps Phone chat offers
+- **Status:** Accepted (user picked "Telegram and WhatsApp, rest by form")
+- **Context:** Phone chat lets you talk to Will from a phone app through Hermes Agent's gateway, which supports about 20 apps.
+- **Decision:** Telegram and WhatsApp get a guided setup with a QR code. Signal, Discord and Slack get a short form where you paste a key, each field in plain words with where to find it. Each app has an on/off switch, a state (on, connecting, problem, off, not set up) and Forget.
+- **Alternatives considered:** Every app Hermes supports, each with a form; Telegram only for now.
+- **Consequences:** More apps can be added to the list in `phone.rs` later.
+
+### D-4.04-3 · 2026-12-06 · How Will's Telegram bot is made
+- **Status:** Accepted (user picked "Offer both, QR first")
+- **Context:** Telegram needs a bot for Will. Hermes has a quick setup through Nous Research's setup service, which makes the bot from a QR scan; the bot's key passes once through that server.
+- **Decision:** The Telegram page shows the quick QR first. Under it, "Or make the bot yourself" opens the BotFather way: make a bot in Telegram's @BotFather and paste its key, plus who may talk to Will.
+- **Alternatives considered:** Quick QR only; BotFather only.
+- **Consequences:** The fully private path stays available. The quick QR can't be tested in the cloud (no access to the setup service); it waits for the VM test.
+
+### D-4.04-4 · 2026-12-06 · What the Activity page shows
+- **Status:** Accepted (user picked "Feed of every step")
+- **Context:** The Activity part answers "what did Will just do?" in the narrow right panel (D-4.01-1).
+- **Decision:** A feed of every step Will took, newest first across all chats, grouped by day: each command, file, web visit and question, with its chat's name. It refreshes by itself (every 3 seconds while a step runs, else every 10). Clicking a step opens its chat; a failed step opens to show what went wrong. A filter shows only problems.
+- **Alternatives considered:** A list of runs; runs that open into their steps.
+- **Consequences:** The feed reads the 30 newest chats that used tools, at most 200 steps.
+
+### D-4.04-5 · 2026-12-06 · How the app reaches Hermes for Phase 4.04
+- **Status:** Accepted (Claude, technical)
+- **Context:** Usage numbers, the phone-app setups, provider keys and sign-ins, the default model and MCP servers are not in Hermes's API server (port 8642). They are in `hermes serve`, the local backend Hermes's own desktop app uses.
+- **Decision:** The Wisp app starts `hermes serve --host 127.0.0.1 --port 0` itself the first time one of these pages needs it, with a random token that only the app knows (`X-Hermes-Session-Token`), and stops it after 10 minutes without use or when the app closes (`apps/wisp-chat/src-tauri/src/backend.rs`). Activity still reads the API server's chats. How careful Will is stays Wisp's own file, `~/.config/wisp/autonomy.json` (D-2.05-3). When a change needs the gateway to restart, Hermes restarts it (exit code 75, `Restart=on-failure` in `wisp-engine.service`), and the app asks systemd to restart `wisp-engine.service` if it doesn't.
+- **Alternatives considered:** Running `hermes serve` all the time as a second service (about 300 MB of memory for pages that are rarely open); calling Hermes's command line for each action (slow, and the QR setups need a running process).
+- **Consequences:** Opening one of these pages the first time takes a few seconds. Only one `hermes serve` can run per computer.
+
+### D-4.04-6 · 2026-12-06 · What the Settings page holds
+- **Status:** Accepted (Claude, layout; within D-2.01-1, D-2.01-4 and D-4.01-1)
+- **Decision:** The main page: "Will's brain" (AI providers, the model for new chats, how long Will thinks: Auto, Low, Medium, High, Max), "How careful Will is" (Careful, Balanced (default), Free as three cards, with the always-ask note), and "What Will can use" (apps and services through MCP). AI providers opens a sub-page: Sign in with ChatGPT (a code to type on OpenAI's page), Claude Pro or Max only through the official Claude Code program (`claude setup-token`, Wisp never asks for a Claude password), API keys for Claude, OpenAI, Gemini and OpenRouter (checked with the provider before saving; a key the provider refuses is not saved), and local models by address (Ollama, LM Studio). Apps and services lists MCP servers with switches, Sign in where one needs it and Remove, and adds them from Hermes's catalog or by address. An expensive model asks once before it becomes the default.
+- **Consequences:** The keys are written to Hermes's own `~/.hermes/.env` by Hermes; the app shows only their first and last characters.

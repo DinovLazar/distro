@@ -7,7 +7,7 @@
   // service (Nous Research) makes the bot, and a bot you make yourself
   // with BotFather (D-4.04-3).
   import { onDestroy, onMount } from "svelte";
-  import { slide } from "svelte/transition";
+  import { wispSlide } from "../lib/motion";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { asEngineError } from "../lib/engine";
   import {
@@ -265,7 +265,7 @@
 {#snippet form(app: PhoneApp)}
   <form
     class="hp-card"
-    transition:slide={{ duration: 160 }}
+    transition:wispSlide
     onsubmit={(e) => {
       e.preventDefault();
       save(app);
@@ -313,7 +313,7 @@
 
     {#if app.id === "telegram"}
       {#if quick}
-        <div class="hp-card qr-card" transition:slide={{ duration: 160 }}>
+        <div class="hp-card qr-card" transition:wispSlide>
           {#if quick.qr_svg}<div class="qr" aria-label="QR code">{@html quick.qr_svg}</div>{/if}
           <p class="steps">Scan this with your phone’s camera, or open it here, then press <b>Start</b> in Telegram. Telegram asks you to confirm the new bot.</p>
           <div class="hp-actions">
@@ -341,7 +341,7 @@
       {/if}
     {:else if app.id === "whatsapp"}
       {#if wa}
-        <div class="hp-card qr-card" transition:slide={{ duration: 160 }}>
+        <div class="hp-card qr-card" transition:wispSlide>
           {#if wa.qr_svg}
             <div class="qr" aria-label="QR code">{@html wa.qr_svg}</div>
             <p class="steps">On your phone: WhatsApp › <b>Settings</b> › <b>Linked devices</b> › <b>Link a device</b>, then scan this.</p>

@@ -7,7 +7,7 @@
   import { onMount } from "svelte";
   import { asEngineError } from "../lib/engine";
   import { compact, dollars, fillDays, getUsage, planLimits, type Plan, type Usage } from "../lib/harness";
-  import { shortName } from "../lib/models";
+  import { prettyModel } from "../lib/models";
   import { toolLabel } from "../lib/tools";
 
   const RANGES = [7, 30, 90];
@@ -157,7 +157,7 @@
           {#each usage.models as m (m.model)}
             <div class="model">
               <div class="model-top">
-                <span class="hp-name model-name" title={m.model}>{shortName(m.model)}</span>
+                <span class="hp-name model-name" title={m.model}>{prettyModel(m.model)}</span>
                 <span class="hp-sub num">{compact(m.tokens)}{m.cost > 0 ? ` · ${dollars(m.cost)}` : ""}</span>
               </div>
               <div class="track thin"><div class="fill" style="width: {(100 * m.tokens) / Math.max(1, usage.models[0].tokens)}%"></div></div>

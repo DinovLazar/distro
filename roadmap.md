@@ -46,7 +46,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 4.01 | Side panels | Built 2026-12-05 (D-4.01-1 to 4), waiting for the VM test: left panel New chat, Projects (built in 4.02), Chats; right panel the harness parts in three groups (Work, Will, Setup), each opening as a page inside the panel |
 | 4.02 | Old chats and projects | Built 2026-12-05 (D-4.02-1 to 5), waiting for the VM test: rename, pin, move and delete chats from their menu; a project is a folder with its chats (`~/Projects/<name>` for now), its own New chat and notes Will reads in every chat |
 | 4.03 | Crons, plugins and skills | Skills added by D-4.01-2. Built 2026-12-05 (D-4.03-1 to 6), waiting for the VM test |
-| 4.04 | Settings, usage, activity and phone chat | API keys or subscription, MCPs, and more; Usage, Activity and Phone chat added by D-4.01-2 |
+| 4.04 | Settings, usage, activity and phone chat | API keys or subscription, MCPs, and more; Usage, Activity and Phone chat added by D-4.01-2. Built 2026-12-06 (D-4.04-1 to 6), waiting for the VM test |
 | 4.05 | Memory (off by default) | |
 | 4.06 | Self-building (off by default) | |
 | 4.07 | Skill recording | Screen-record a job, send it to the agent, keep the learned skill in the agent folder |
