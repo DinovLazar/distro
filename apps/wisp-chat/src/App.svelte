@@ -26,6 +26,7 @@
   import Icon from "./components/Icon.svelte";
   import ProjectList from "./components/ProjectList.svelte";
   import ProjectPage from "./components/ProjectPage.svelte";
+  import TaughtSkill from "./components/TaughtSkill.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
@@ -55,6 +56,7 @@
   import { recordingTaught, type Lesson } from "./lib/harness";
   import { growForPanels, PANEL, shrinkAfterPanels } from "./lib/extend";
   import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
+  import { bindSkillUndo, prepareSkillUndo } from "./lib/taught";
   import { loadChoice, type ModelChoice } from "./lib/models";
   import { listProjects, moveChat, projectOf, shortPath, type Project } from "./lib/projects";
   import { toolLabel } from "./lib/tools";
@@ -453,14 +455,17 @@
 
   // Skill recording (Phase 4.07): a checked recording goes to Will as a new
   // chat with its pictures attached, so the user sees exactly what he got.
-  // He saves the skill at once (D-4.07-2).
+  // He saves the skill at once (D-4.07-2); the skill as it was is kept
+  // first, so the chat can offer Undo (D-4.07-5, TaughtSkill).
   async function teach(lesson: Lesson, recording: string): Promise<string | null> {
     newChat();
     title = lesson.title;
     await addPaths(lesson.images);
+    const undo = await prepareSkillUndo(lesson.skill).catch(() => null);
     await send(lesson.text);
     const id = chatId;
     if (!id) return null;
+    if (undo) await bindSkillUndo(undo, id).catch(() => {});
     renameChat(id, lesson.title).catch(() => {});
     await recordingTaught(recording, id, lesson.skill).catch(() => {});
     stamp++;
@@ -669,6 +674,7 @@
             <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} />
           {/if}
         {/each}
+        <TaughtSkill chat={chatId} {stamp} busy={!!current} />
       {/if}
     </div>
   </main>

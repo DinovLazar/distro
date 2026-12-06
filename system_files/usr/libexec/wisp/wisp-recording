@@ -17,7 +17,13 @@ speech-to-text, both in Hermes's own Python, which the app runs it with:
                                    given, scaled down, each click marked with
                                    a ring; prints their paths
 
-Each command prints one JSON line. Nothing here talks to the network.
+Each command prints one JSON line. Speech is written down on this PC. The
+speech model downloads once, the first time.
+
+Only screenshots inside the recording's own folder are used (CHB-28).
+Newer recordings keep the recorded screen on each step (`monitor`), with a
+click's x/y counted from its top-left corner; older ones have one `screen`
+for the whole recording, the whole desktop (GAP2-04, GAP2-05).
 """
 
 from __future__ import annotations
@@ -54,6 +60,33 @@ def shot_steps(rec: dict) -> list[dict]:
     return [s for s in rec.get("steps", []) if s.get("shot")]
 
 
+def shot_file(folder: Path, step: dict) -> Path | None:
+    """The step's screenshot, only if it is inside the recording's folder.
+
+    A recording.json that names an absolute path, "../" or a link out of the
+    folder gets no picture, so nothing else on the PC can end up in what
+    goes to Will (CHB-28).
+    """
+    shot = step.get("shot")
+    if not isinstance(shot, str) or not shot:
+        return None
+    try:
+        root = folder.resolve()
+        src = (folder / shot).resolve()
+    except (OSError, RuntimeError):
+        return None
+    if root not in src.parents or not src.is_file():
+        return None
+    return src
+
+
+def on_screen(fx: float, fy: float) -> bool:
+    """A click's place, as shares of its screen, is on that screen (with a
+    hair of slack at the edges). One elsewhere gets no ring rather than one
+    in the wrong place (GAP2-05)."""
+    return -0.01 <= fx <= 1.01 and -0.01 <= fy <= 1.01
+
+
 # ---------------------------------------------------------------------------
 # Pictures
 
@@ -65,9 +98,11 @@ def thumbs(folder: Path) -> dict:
     out.mkdir(exist_ok=True)
     made = 0
     for step in shot_steps(load(folder)):
-        src = folder / step["shot"]
+        src = shot_file(folder, step)
+        if src is None:
+            continue
         dst = out / (Path(step["shot"]).stem + ".jpg")
-        if dst.exists() or not src.exists():
+        if dst.exists():
             continue
         with Image.open(src) as im:
             im = im.convert("RGB")
@@ -95,23 +130,31 @@ def teach(folder: Path, numbers: list[int]) -> dict:
     out = folder / "teach"
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir()
-    screen_w = (rec.get("screen") or {}).get("width") or 0
     images = []
     for step in shot_steps(rec):
         if step["n"] not in wanted:
             continue
-        src = folder / step["shot"]
-        if not src.exists():
+        src = shot_file(folder, step)
+        if src is None:
             continue
         with Image.open(src) as im:
             im = im.convert("RGB")
+            # The screen this screenshot shows: the step's own, or for older
+            # recordings the one kept for the whole recording.
+            m = step.get("monitor") or rec.get("screen")
+            m = m if isinstance(m, dict) else {}
+            m_w, m_h = float(m.get("width") or 0), float(m.get("height") or 0)
+            if m_w <= 0 or m_h <= 0:
+                m_w, m_h = im.width, im.height  # size unknown: clicks in the picture's own pixels
             # Screenshots are in real pixels; clicks in screen points.
-            scale_pts = im.width / screen_w if screen_w else 1.0
+            scale_pts = im.width / m_w
             ratio = min(1.0, TEACH_WIDTH / im.width)
             if ratio < 1.0:
                 im = im.resize((round(im.width * ratio), round(im.height * ratio)), Image.LANCZOS)
-            if step.get("kind") == "click" and "x" in step:
-                mark_click(im, step["x"], step["y"], scale_pts * ratio)
+            x, y = step.get("x"), step.get("y")
+            if (step.get("kind") == "click" and isinstance(x, (int, float)) and isinstance(y, (int, float))
+                    and on_screen(x / m_w, y / m_h)):
+                mark_click(im, x, y, scale_pts * ratio)
             dst = out / f"step-{step['n']:03d}.jpg"
             im.save(dst, "JPEG", quality=80)
             images.append({"n": step["n"], "path": str(dst)})
@@ -168,7 +211,10 @@ def loud_enough(frames: bytes, sampwidth: int) -> bool:
         samples.byteswap()
     if not samples:
         return False
-    rms = math.sqrt(sum(s * s for s in samples) / len(samples))
+    # Every 8th sample tells talk from silence just as well, in an eighth of
+    # the time (BLD-39).
+    some = samples[::8]
+    rms = math.sqrt(sum(s * s for s in some) / len(some))
     return rms >= QUIET_RMS
 
 

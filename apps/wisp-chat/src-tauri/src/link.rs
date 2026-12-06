@@ -64,12 +64,14 @@ pub async fn shell_focus_chat(session: String) -> bool {
 }
 
 /// The switch button (Phase 3.03): ask the shell to grow this window by
-/// `side` px on both sides for extended-view's panels (`on`), or to give
-/// that room back. False without the extension, or before the window is on
+/// `side` CSS px on both sides for extended-view's panels (`on`), or to give
+/// that room back. `width` is the window's own width in CSS px (0 if
+/// unknown), so the shell can turn CSS px into screen px at any display
+/// scale (GAP2-07). False without the extension, or before the window is on
 /// screen; the app then resizes the window itself.
 #[tauri::command]
-pub async fn shell_extend(on: bool, side: i32) -> bool {
-    call("Extend", &(std::process::id(), on, side)).await.unwrap_or(false)
+pub async fn shell_extend(on: bool, side: i32, width: i32) -> bool {
+    call("Extend", &(std::process::id(), on, side, width)).await.unwrap_or(false)
 }
 
 /// The state of every chat with a dot: [{session, state}], as JSON.

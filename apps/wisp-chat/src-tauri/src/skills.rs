@@ -27,12 +27,12 @@ pub struct Skill {
     enabled: bool,
 }
 
-fn skills_dir() -> PathBuf {
+pub(crate) fn skills_dir() -> PathBuf {
     hermes_home().join("skills")
 }
 
 /// `name:` and `description:` from a SKILL.md's front matter.
-fn front_matter(text: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     let mut lines = text.lines();
     if lines.next().map(str::trim) != Some("---") {
         return (None, None);
@@ -58,7 +58,7 @@ fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     (value("name"), value("description"))
 }
 
-fn find_skill_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+pub(crate) fn find_skill_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     if depth > 5 {
         return;
     }

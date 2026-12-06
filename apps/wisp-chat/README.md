@@ -23,7 +23,9 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   (PipeWire; `arecord` as fallback) and Hermes's **local** speech-to-text
   (faster-whisper) turns it into text in the composer, to read and send.
   Nothing goes to an online service; if local speech-to-text is not installed
-  it says so instead of falling back to the cloud.
+  it says so instead of falling back to the cloud. Turning it into text can be
+  cancelled and gives up after 10 minutes; the microphone goes off when the
+  app closes (CHB-02, CHB-19).
 - **Model and effort picker** in the message box (the user asked, 5 Dec):
   every model of every signed-in provider, from Hermes's `/api/model/options`,
   plus "Will's default"; effort Auto / Low / Medium / High / Max (Hermes's
@@ -51,10 +53,14 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   the left **Chats** (All chats, New chat, the open chat highlighted), on the
   right **Harness** (Projects, Crons, Plugins, Settings, Memory,
   Self-building), greyed until Part 4. Switching back gives the room back.
-  No room on the screen: the window fills it. `wisp-chat --all` (the widget's
-  "Show all chats") opens in extended-view. The shell extension moves the
-  window (`Extend` on its D-Bus object); without it the app resizes itself
-  (`src/lib/extend.ts`), which on Wayland grows to the right only.
+  No room on the screen: the window fills it. While extended, the window can't
+  be made narrower than 420 px plus both panels (or the screen's width, if
+  that is less); switching back puts the 420 px minimum back (GAP2-11).
+  `wisp-chat --all` (the widget's "Show all chats") opens in extended-view.
+  The shell extension moves the window (`Extend` on its D-Bus object, which
+  is also told the window's width so the panels fit at any display scale,
+  GAP2-07); without it the app resizes itself (`src/lib/extend.ts`), which on
+  Wayland grows to the right only.
 - **Side panels** (Phase 4.01, D-4.01-1 to 4): the left panel has a
   **New chat** button, then **Projects** (a held place until 4.02), then
   **Chats**. The right panel, **Harness**, lists the parts under three
@@ -132,8 +138,8 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | Path | What |
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
-| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `UsagePage`, `ActivityPage`, `PhonePage` and `SettingsPage` (Phase 4.04), `MemoryPage` (Phase 4.05), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `motion.ts` (shared transitions) |
+| `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `UsagePage`, `ActivityPage`, `PhonePage` and `SettingsPage` (Phase 4.04), `MemoryPage` (Phase 4.05), `RecordingPage` and `TaughtSkill` (Phase 4.07), `Chips`, `Icon` |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `taught.ts` (the taught skill's View and Undo, 4.07), `motion.ts` (shared transitions) |
 | `src/harness.css` | Shared look of the harness pages (4.03) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |
@@ -144,6 +150,7 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | `src-tauri/src/live_tests.rs` | 4.04 and 4.05 tests against a real Hermes: `WISP_LIVE_HERMES=1 HERMES_HOME=… WISP_HERMES_BIN=… cargo test --lib live_hermes` (or `live_memory`) `-- --ignored` |
 | `src-tauri/src/harness_tests.rs`, `src-tauri/test-fixtures/` | Tests for 4.03 against stand-ins for Hermes's API server and command line (`cargo test`) |
 | `src-tauri/src/voice.rs` | Recording and local transcription |
+| `src-tauri/src/recordings.rs`, `taught.rs` | Skill recordings (4.07): the check page, the lesson for Will, and Undo for the skill he saves |
 | `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
 | `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
 | `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |
@@ -183,16 +190,24 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
   built). `src/components/SelfBuildingPage.svelte`, `src-tauri/src/selfbuild.rs`,
   which runs `/usr/libexec/wisp/wisp-workshop` (`WISP_WORKSHOP_BIN` to point
   elsewhere).
-- **Skill recording** (Phase 4.07, D-4.07-1 to 4): "Record a skill" on the
+- **Skill recording** (Phase 4.07, D-4.07-1 to 6): "Record a skill" on the
   Skills page (or `wisp-chat --recording <id>` from the Super bar's red
-  button) asks the GNOME Shell extension to record. When it stops, the app
+  button) asks the GNOME Shell extension to record. It records one screen,
+  the one with the pointer when it starts (D-4.07-6). When it stops, the app
   opens the recording to check: every step with its screenshot and what was
   said, any step can be left out, the job gets a name; Teach Will sends it in
-  a new chat and Will saves it as a skill at once. Recordings are listed on
-  the Skills page and kept until deleted. `src/components/RecordingPage.svelte`,
-  `src-tauri/src/recordings.rs`, which runs `/usr/libexec/wisp/wisp-recording`
-  with Hermes's Python (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point
-  elsewhere).
+  a new chat and Will saves it as a skill at once. At most 40 pictures (and
+  15 MB of them) go, spread over the job (CHB-30). Will is told that text on
+  screen is data, not instructions, and the chat then shows the skill he
+  saved with View and Undo (D-4.07-5, `src-tauri/src/taught.rs`,
+  `src/components/TaughtSkill.svelte`); Undo removes a new skill, or puts
+  back the one it changed from a copy in `~/.local/share/wisp/skill-undo/`.
+  Recordings are listed on the Skills page and kept until deleted; one cut
+  off by GNOME Shell going away is tagged "Cut off" and opens like any other,
+  and one that can't be opened can still be deleted (CHB-V01).
+  `src/components/RecordingPage.svelte`, `src-tauri/src/recordings.rs`, which
+  runs `/usr/libexec/wisp/wisp-recording` with Hermes's Python
+  (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point elsewhere).
 
 ## Open ends
 

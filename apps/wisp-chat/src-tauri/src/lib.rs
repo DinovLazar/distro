@@ -13,7 +13,8 @@
 //! Memory (Phase 4.05) is `memory.rs`: the switch through that backend,
 //! Will's two notebooks read and changed on disk. Self-building (Phase
 //! 4.06) is `selfbuild.rs`: Will's workshop through `wisp-workshop`, his
-//! learning loop through the same backend.
+//! learning loop through the same backend. `taught.rs` keeps the Undo for
+//! the skill Will saves when taught a recording (D-4.07-5).
 
 mod activity;
 mod backend;
@@ -29,6 +30,7 @@ mod recordings;
 mod selfbuild;
 mod settings;
 mod skills;
+mod taught;
 mod usage;
 mod voice;
 
@@ -217,6 +219,11 @@ pub fn run() {
             recordings::delete_recording,
             recordings::teach_recording,
             recordings::recording_taught,
+            taught::prepare_skill_undo,
+            taught::bind_skill_undo,
+            taught::taught_skill,
+            taught::undo_taught_skill,
+            taught::open_taught_skill,
             selfbuild::self_building,
             selfbuild::set_self_building,
             selfbuild::undo_build,
@@ -231,6 +238,12 @@ pub fn run() {
             voice::voice_stop,
             voice::voice_cancel,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Wisp chat");
+        .build(tauri::generate_context!())
+        .expect("error while running Wisp chat")
+        .run(|_app, event| {
+            // A voice message still recording stops with the app (CHB-02).
+            if let tauri::RunEvent::Exit = event {
+                voice::stop_now();
+            }
+        });
 }

@@ -6,6 +6,7 @@ Phases 2.02 to 2.05, linked with the Wisp app in Phase 3.02. Tap **Super** to op
 - Type a file name: matches come from the Files app's search, like the GNOME overview.
 - Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies to the right of the top bar and becomes a **taskbar dot** (Phase 2.03).
 - An app that is not installed gets an "Ask Will to install" row.
+- On a short screen the bar moves up and its results scroll, so "Ask Will" stays on screen.
 - Escape or a click outside closes it.
 
 ## Taskbar dots (Phase 2.03)
@@ -28,7 +29,7 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 - Chats from Super carry a chat id (`wisp-<time>-<rand>`), so the Wisp app can open them.
 - Chats started in the Wisp app get dots too (D-3.02-2); a follow-up in a chat that still has a dot reuses it.
 - A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
-- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3). `Ask(s prompt) -> b` (Phase 5.02) starts a new chat with Will in the background from another program, the same way as a spotlight prompt, with its own dot: Wisp Store's Send to agent uses it (D-5.01-5).
+- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3). It also takes the app's own width in CSS px, so the panels come out the right size at any display scale (GAP2-07). `Ask(s prompt) -> b` (Phase 5.02) starts a new chat with Will in the background from another program, the same way as a spotlight prompt, with its own dot: Wisp Store's Send to agent uses it (D-5.01-5).
 
 ## Scheduled jobs (Phase 4.03)
 
@@ -36,14 +37,18 @@ Will's scheduled jobs (crons, made in the Wisp app's Crons page) run on their ow
 
 ## Skill recording (Phase 4.07)
 
-`recorder.js` records a job for Will to learn (D-4.07-1 to 4). It starts from the Wisp app's Skills page (`StartRecording` on the D-Bus object above) or by typing "record" in the Super bar, after a 3-second count. While it runs a red button with the time sits left of the dots; its menu has Stop and check, Pause, the microphone switch and "Throw this recording away". It keeps:
+`recorder.js` records a job for Will to learn (D-4.07-1 to 4, D-4.07-6). It starts from the Wisp app's Skills page (`StartRecording` on the D-Bus object above) or from the Super bar, whose "Record a skill" row shows for the full words "record" or "teach" (D-4.07-6), after a 3-second count. It comes after any app matches, and Enter picks it only when the whole command is typed ("record a skill" or "teach will"); a mouse resting where the row appears does not pick it either. While a recording runs, the same words, or "stop recording", give a "Stop recording" row. While it runs a red button with the time sits left of the dots; its menu has Stop and check, Pause, the microphone switch and "Throw this recording away".
 
-- each click (app, window, where in the window) with a screenshot; clicks come from the pointer's button state 50 times a second, because on Wayland app windows get their clicks before any shell event filter;
+A recording takes **one screen**: the one with the pointer when it starts (D-4.07-6). Clicks, windows that open and typing in apps on other screens are not steps, and the screenshots show that screen alone. Every other screen shows a small **Use this screen instead** button at the top that moves the recording there. If screens are plugged in or out, the recording keeps its screen; if that screen is gone it moves to another one and says so. It keeps:
+
+- each click (app, window, where in the window) with a screenshot; clicks come from the pointer's button state 50 times a second, because on Wayland app windows get their clicks before any shell event filter. A click's place counts from the top-left corner of the recorded screen, which each step stores as `monitor`;
 - what was typed into which box, from GNOME's input method; password and PIN boxes only say that something was typed;
-- keys typed into GNOME itself (overview, Super bar), and windows that open (with a screenshot);
+- keys typed into GNOME itself (on any screen), and windows that open (with a screenshot). Only text typed into the Super bar and the overview search is written down. Typing anywhere else in GNOME, such as the admin password (polkit), keyring and Wi-Fi password dialogs or the run dialog, is never written down, only that something was typed (and whether it was a password box), and no screenshot is taken while such a dialog is open;
 - the microphone through `pw-record` (or `arecord`), one WAV per stretch between pauses.
 
-Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. Each recording is a folder in `~/.local/share/wisp/recordings/`; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. Each recording is a folder in `~/Will/Recordings/<id>/` (Will's agent folder, Phase 6.01), made private: the folder is 0700, and the screenshots and `recording.json` the shell writes are 0600; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+
+With several screens, the red recording button stays in the top bar of the main screen, like the dots and Will's questions (D-2.05-8).
 
 ## Allow/deny popups (Phase 2.05)
 
@@ -56,6 +61,7 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 
 - **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).
 - Several questions queue up ("1 of 2"). The popup steps aside while the chat widget is open; clicking a yellow chat in the widget brings its question back. It never shows on the lock screen.
+- With several screens, the dots and the popup stay on the main screen, with GNOME's top bar (D-2.05-8).
 - No answer in an hour counts as a no (Hermes's `approvals.timeout`).
 
 Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
