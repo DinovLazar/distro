@@ -48,6 +48,14 @@ jobs:
         run: |
           just check
 
+      # Will's safety rules, self-building and the engine helpers (BLD-21).
+      # The runner has python3 and git; a test that needs something else
+      # skips itself and says why.
+      - name: Run the Python tests
+        shell: bash
+        run: |
+          python3 -m unittest discover -s tests
+
       - name: Image Name
         id: image-name
         run: |

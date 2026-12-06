@@ -23,6 +23,15 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 
 **Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). Clicking a chat opens it in the Wisp app, live if Will is still on it; a green dot then turns gray. **Show all chats** opens the Wisp app in extended-view, whose left panel lists every chat (D-2.04-1, D-3.03-1). Without the Wisp app installed, a click shows the answer as a notification.
 
+### Safety rules row (D-4.03-7)
+
+After Will's engine starts, `wisp-engine-check` writes `/run/user/<uid>/wisp/engine-status.json`. The extension reads it at start and again whenever it changes (a file monitor; if one can't be made, every 60 seconds). It uses one field: **`safety`**. When it is `"off"` (the `wisp-autonomy` plugin is not running, or approvals are not manual, so Will would act without asking), the widget shows a calm row at the top of the list:
+
+> **Will's safety rules are off**
+> Open Wisp to turn them back on
+
+Clicking it opens the Wisp app, which shows the fix. A missing or unreadable file, or any other value, counts as not off. The dots do not change (D-2.03-1): the row is only in the widget, so it shows while there is a chat to open the widget from; the Wisp app shows the same warning on its own.
+
 ## Linked chats (Phase 3.02)
 
 - Chats from Super carry a chat id (`wisp-<time>-<rand>`), so the Wisp app can open them.
@@ -56,9 +65,12 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 
 - **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).
 - Several questions queue up ("1 of 2"). The popup steps aside while the chat widget is open; clicking a yellow chat in the widget brings its question back. It never shows on the lock screen.
+- **Arming delay (D-2.05-6).** Each time the popup opens, or shows a different question, its buttons look muted and ignore clicks for **700 ms**, then arm. A double-click on one question, or a click meant for the app underneath, can't answer a question that has just appeared. Escape still denies at once. The buttons, their order and labels are unchanged (D-2.05-1, D-2.05-2).
+- A long detail (a long command, or every file of a change to Wisp) scrolls inside the card past about 40% of the screen, so the buttons stay on screen.
+- **Approval key (D-2.05-5).** Every answer also sends the header `X-Wisp-Approval` with the key from `/run/user/<uid>/wisp/approval.key` (made new by `wisp-engine-setup` at every engine start; only your user can read it, and Will's own tools must ask before they touch it). The file is read for each answer, so the new key after a restart just works. If it can't be read, the answer goes without the header, the engine refuses it (the safe way round), and the shell log says so once; the key itself is never logged. A refusal (HTTP 403) shows "Wisp couldn’t confirm this answer. Try again."
 - No answer in an hour counts as a no (Hermes's `approvals.timeout`).
 
-Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
+Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). On Balanced, Will's own folder `~/Will` (except his rules and memory) and `~/Projects` are free (D-2.05-7), but running a script, an unknown program or code asks unless everything it touches is provably inside a free folder (D-2.05-4). See its README.
 
 ## Will's eyes and hands (Phase 2.06)
 

@@ -352,19 +352,33 @@ pub async fn answer_approval(
         (Some(id), None) => json!({"request_id": id, "choice": choice}),
         _ => json!({"choice": choice}),
     };
-    let res = client()
+    let mut req = client()
         .post(format!("{}/v1/runs/{run_id}/approval", cfg.base))
         .bearer_auth(&cfg.key)
         .timeout(Duration::from_secs(30))
-        .json(&body)
-        .send()
-        .await
-        .map_err(offline)?;
+        .json(&body);
+    if let Some(key) = approval_key() {
+        req = req.header("X-Wisp-Approval", key);
+    }
+    let res = req.send().await.map_err(offline)?;
     match res.status().as_u16() {
         200..=299 => Ok(true),
         404 | 409 => Ok(false),
+        // The engine wants the approval key and didn't get the right one.
+        403 => Err(EngineError::Failed("Wisp couldn’t confirm this answer. Try again.".into())),
         s => Err(EngineError::Failed(format!("Will's engine answered {s}."))),
     }
+}
+
+/// The key that answers Will's questions, apart from the one that starts
+/// his runs: `wisp-engine-setup` writes it to this login's runtime folder,
+/// which Will can't read without asking you (D-2.05-5, SEC-05). Read on
+/// every answer, since it changes with each login.
+fn approval_key() -> Option<String> {
+    let uid = unsafe { libc::getuid() };
+    let key = std::fs::read_to_string(format!("/run/user/{uid}/wisp/approval.key")).ok()?;
+    let key = key.trim();
+    (!key.is_empty()).then(|| key.to_string())
 }
 
 /// Stop Will mid-answer.

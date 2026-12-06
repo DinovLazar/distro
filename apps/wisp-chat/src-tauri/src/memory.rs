@@ -21,12 +21,14 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::backend;
 use crate::engine::EngineError;
+use crate::hermes;
 
 /// Hermes's `ENTRY_DELIMITER`.
 const DELIMITER: &str = "\n§\n";
@@ -287,14 +289,40 @@ pub async fn memory() -> Result<Memory, EngineError> {
 
 /// Memory on or off: both of Hermes's notebooks together. What is already
 /// written stays; with memory off Will neither reads nor writes it.
+///
+/// Off must work even when Hermes's settings backend can't start (CHB-08):
+/// then it goes through Hermes's own command line, and the engine restarts
+/// so it counts.
 #[tauri::command]
 pub async fn set_memory(on: bool) -> Result<(), EngineError> {
-    backend::send(
+    let sent = backend::send(
         reqwest::Method::PUT,
         "/api/config",
         json!({"config": {"memory": {"memory_enabled": on, "user_profile_enabled": on}}}),
     )
-    .await?;
+    .await;
+    match sent {
+        Ok(_) => Ok(()),
+        Err(e) if on => Err(e),
+        Err(e) => {
+            eprintln!("wisp: memory off: Will's settings didn't answer ({e:?}); using Hermes's command line");
+            memory_off_by_command_line().await
+        }
+    }
+}
+
+/// Memory off through `hermes config set`, then an engine restart. Off counts
+/// once both notebooks are off; the restart only logs a failure.
+async fn memory_off_by_command_line() -> Result<(), EngineError> {
+    for key in ["memory.memory_enabled", "memory.user_profile_enabled"] {
+        let out = hermes::run(&["config", "set", key, "false"], Duration::from_secs(60)).await?;
+        if !out.ok {
+            return Err(EngineError::Failed(hermes::gist(&out.text)));
+        }
+    }
+    if let Err(e) = backend::restart_engine().await {
+        eprintln!("wisp: couldn't restart Will's engine: {e:?}");
+    }
     Ok(())
 }
 

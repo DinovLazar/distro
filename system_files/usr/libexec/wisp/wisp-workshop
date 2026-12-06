@@ -29,40 +29,68 @@ What goes where (the workshop folder is ~/.local/share/wisp/workshop):
 
 Anything else in the folder (notes, sources) is kept but not linked.
 
+What Will can't build (BLD-07, BLD-09): links to files outside the
+workshop, anything named like a part of Wisp or of the system (a command,
+app, background job or log-in item that already exists there, or a
+wisp-... name), and settings that switch parts of Wisp on or off.
+
+Asking first (BLD-10, SEC-11): `draft` is what the yes is asked about. It
+lists what the draft adds, changes, removes or renames and records the
+draft's git tree; `apply` commits only that same tree, once. A draft that
+changed after the yes, or an apply with no `draft` before it, is refused.
+The wisp-autonomy plugin runs `draft` when it asks about wisp_build_apply.
+
 Commands (all print JSON with --json):
   status             is it on, and every change, newest first
-  apply TITLE [WHY]  commit what Will drafted and link it (self-building on)
+  draft              what applying would change: {"tree", "changes":
+                     [{"path", "change": added|changed|removed|renamed,
+                     "from"}]}, recorded for the next apply (self-building on)
+  apply TITLE [WHY]  commit the draft asked about and link it (self-building on)
   undo ID            take one change back (a new commit that reverses it)
   on | off           switch self-building on or off (off keeps what was built)
   sync               make the links match the workshop again
+Every command but status waits its turn (up to 30 seconds) behind one that
+is still running.
 """
 
 from __future__ import annotations
 
 import configparser
+import fcntl
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tempfile
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 HOME = Path(os.path.expanduser("~"))
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
-STATE_HOME = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local/state")
 HERMES_HOME = Path(os.environ.get("HERMES_HOME") or HOME / ".hermes")
 
-WORKSHOP = Path(os.environ.get("WISP_WORKSHOP") or DATA / "wisp/workshop")
+# Wisp's own places are fixed, the same ones wisp-autonomy protects
+# (policy.py): no environment variable can move them (BLD-V03).
+WORKSHOP = HOME / ".local/share/wisp/workshop"
 # What is live: a copy of the last approved state of the workshop. Links
 # point in here, so Will's unapproved drafts in the workshop never reach the
 # computer.
-LIVE = WORKSHOP.with_name(WORKSHOP.name + "-live")
-SWITCH = CONFIG / "wisp/self-building.json"
-STATE = STATE_HOME / "wisp/workshop.json"
-SYSTEM_EXTENSIONS = Path(os.environ.get("WISP_SYSTEM_EXTENSIONS") or "/usr/share/gnome-shell/extensions")
+LIVE = HOME / ".local/share/wisp/workshop-live"
+SWITCH = HOME / ".config/wisp/self-building.json"
+STATE = HOME / ".local/state/wisp/workshop.json"
+# The draft the user was asked about (`draft`), used once by `apply`.
+ASKED = HOME / ".local/state/wisp/asked-tree.json"
+LOCK = HOME / ".local/state/wisp/workshop.lock"
+LOCK_WAIT = 30.0  # seconds
+# draft runs inside the approval question, which the engine gives 30 s in all;
+# the autonomy plugin waits 25 s for it (BLD-10).
+DRAFT_LOCK_WAIT = 15.0
+SYSTEM_EXTENSIONS = Path("/usr/share/gnome-shell/extensions")
 
 # Where each kind of build is linked to.
 TARGETS = {
@@ -86,6 +114,44 @@ KIND_NAMES = {
 SETTING_LINE = re.compile(r"^\s*([A-Za-z0-9.\-]+(?::/[^\s]*)?)\s+([A-Za-z0-9\-]+)\s*=\s*(.+?)\s*$")
 TRAILER = "Wisp-Why:"
 
+# Names a build can't take (BLD-09): it would hide one of Wisp's own parts
+# or the system's. PATH is read too for commands, except ~/.local/bin, where
+# Will's own commands are.
+SYSTEM_PLACES = {
+    "services": ("/usr/lib/systemd/user", "/etc/systemd/user"),
+    "apps": ("/usr/share/applications", "/usr/local/share/applications",
+             "/var/lib/flatpak/exports/share/applications",
+             str(HOME / ".local/share/flatpak/exports/share/applications")),
+    "bin": ("/usr/bin", "/usr/sbin", "/usr/local/bin", "/usr/local/sbin", "/bin", "/sbin", "/usr/libexec/wisp"),
+    "autostart": ("/etc/xdg/autostart",),
+    "will-tools": ("/usr/share/wisp/hermes-plugins",),
+}
+WISP_NAMES = {
+    "services": ("wisp-",),
+    "apps": ("io.github.dinovlazar.",),
+    "autostart": ("wisp-", "io.github.dinovlazar."),
+    "will-tools": ("wisp-",),
+    "extensions": ("wisp-",),
+}
+# Settings that switch parts of Wisp on or off. Wisp's extensions have no
+# settings schema of their own yet; any that come would be named like these.
+BLOCKED_SETTINGS = {"org.gnome.shell enabled-extensions", "org.gnome.shell disabled-extensions",
+                    "org.gnome.shell disable-user-extensions"}
+WISP_SCHEMA = re.compile(r"^(io\.github\.dinovlazar|org\.gnome\.shell\.extensions\.wisp)([.-]|$)")
+
+# Git runs with none of the user's or the workshop's own hooks, monitors or
+# settings (BLD-07, SEC-11): the workshop is Will's to write, .git included.
+GIT_SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
+            "-c", "gc.auto=0", "-c", "maintenance.auto=false",
+            "-c", "user.name=Will", "-c", "user.email=will@wisp.local", "-c", "commit.gpgsign=false"]
+# Settings in the workshop's .git/config that could run a program or move
+# the repository: their presence stops every command.
+RISKY_GIT_SECTIONS = ("filter", "include", "includeif", "pager")
+RISKY_GIT_KEYS = {"fsmonitor", "hookspath", "sshcommand", "pager", "editor", "askpass", "worktree",
+                  "worktreeconfig", "gitproxy", "external", "textconv", "alternaterefscommand"}
+GIT_CHANGED = "The workshop’s git settings were changed. Ask the user."
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
 
 class WorkshopError(Exception):
     pass
@@ -95,21 +161,74 @@ class WorkshopError(Exception):
 # Small helpers
 
 
-def run(args: list[str], check: bool = True, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def run(args: list[str], check: bool = True, cwd: Path | None = None, env: dict | None = None,
+        text: bool = True) -> subprocess.CompletedProcess:
     try:
-        p = subprocess.run(args, cwd=cwd, capture_output=True, text=True)
+        p = subprocess.run(args, cwd=cwd, capture_output=True, text=text, env=env)
     except FileNotFoundError:
         if check:
             raise WorkshopError(f"{args[0]} is missing on this computer.")
-        return subprocess.CompletedProcess(args, 127, "", "")
+        return subprocess.CompletedProcess(args, 127, "" if text else b"", "" if text else b"")
     if check and p.returncode != 0:
-        raise WorkshopError((p.stderr or p.stdout or f"{args[0]} failed").strip())
+        err = p.stderr or p.stdout or f"{args[0]} failed"
+        raise WorkshopError((err.decode("utf-8", "replace") if isinstance(err, bytes) else err).strip())
     return p
 
 
-def git(*args: str, check: bool = True) -> subprocess.CompletedProcess:
-    return run(["git", "-c", "user.name=Will", "-c", "user.email=will@wisp.local",
-                "-c", "commit.gpgsign=false", *args], check=check, cwd=WORKSHOP)
+def git_env(extra: dict | None = None) -> dict:
+    """The environment git runs with: none of the caller's GIT_* settings, no
+    global or system config, never a prompt, and always this workshop."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0",
+               GIT_DIR=str(WORKSHOP / ".git"), GIT_WORK_TREE=str(WORKSHOP))
+    env.update(extra or {})
+    return env
+
+
+_checked_config: tuple | None = None
+
+
+def check_git_config() -> None:
+    """Refuses a workshop whose .git was changed to run programs (hooks are
+    off anyway) or to point elsewhere. Checked again whenever the file changes."""
+    global _checked_config
+    dot = WORKSHOP / ".git"
+    try:
+        st = os.lstat(dot)
+    except FileNotFoundError:
+        return  # no repository yet: ensure_workshop makes a fresh one
+    if not stat.S_ISDIR(st.st_mode) or any(os.path.lexists(dot / n) for n in ("commondir", "config.worktree")):
+        raise WorkshopError(GIT_CHANGED)
+    config = dot / "config"
+    try:
+        cst = os.lstat(config)
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(cst.st_mode):
+        raise WorkshopError(GIT_CHANGED)
+    signature = (cst.st_ino, cst.st_size, cst.st_mtime_ns)
+    if signature == _checked_config:
+        return
+    env = {k: v for k, v in git_env().items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    p = run(["git", "config", "--file", str(config), "--no-includes", "--list", "--name-only", "-z"],
+            check=False, env=env)
+    if p.returncode != 0:
+        raise WorkshopError(GIT_CHANGED)
+    for name in filter(None, p.stdout.split("\0")):
+        name = name.strip().lower()
+        section, _, rest = name.partition(".")
+        driver = section in ("diff", "merge") and "." in rest  # [diff "x"], [merge "x"]
+        if section in RISKY_GIT_SECTIONS or driver or name.rsplit(".", 1)[-1] in RISKY_GIT_KEYS:
+            raise WorkshopError(GIT_CHANGED)
+    _checked_config = signature
+
+
+def git(*args: str, check: bool = True, env: dict | None = None, binary: bool = False) -> subprocess.CompletedProcess:
+    check_git_config()
+    full = git_env(env)
+    if args[:1] == ("init",):  # a fresh .git right here, with no core.worktree in it
+        full = {k: v for k, v in full.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+    return run(["git", *GIT_SAFE, *args], check=check, cwd=WORKSHOP, env=full, text=not binary)
 
 
 def is_on() -> bool:
@@ -152,7 +271,7 @@ will-tools/ (Hermes plugins for Will) and settings.ini (desktop settings,
 
 def ensure_workshop() -> None:
     WORKSHOP.mkdir(parents=True, exist_ok=True)
-    if not (WORKSHOP / ".git").exists():
+    if not os.path.lexists(WORKSHOP / ".git"):
         git("init", "-q", "-b", "main")
         (WORKSHOP / "README.md").write_text(README)
         git("add", "README.md")
@@ -163,7 +282,7 @@ def ensure_workshop() -> None:
 # What the workshop asks for
 
 
-def read_settings(text: str) -> dict[str, str]:
+def read_settings(text: str, draft: bool = False) -> dict[str, str]:
     out: dict[str, str] = {}
     for line in text.splitlines():
         if not line.strip() or line.lstrip().startswith(("#", ";")):
@@ -171,44 +290,111 @@ def read_settings(text: str) -> dict[str, str]:
         m = SETTING_LINE.match(line)
         if not m:
             raise WorkshopError(f"settings.ini: can't read “{line.strip()}”. Write “schema key = value”.")
-        out[f"{m.group(1)} {m.group(2)}"] = m.group(3)
+        schema, key = m.group(1), m.group(2)
+        if draft and (f"{schema.split(':', 1)[0]} {key}" in BLOCKED_SETTINGS
+                      or WISP_SCHEMA.match(schema.split(":", 1)[0])):
+            raise WorkshopError(f"Will can’t change this setting: it switches parts of Wisp on or off "
+                                f"(settings.ini: {schema} {key}).")
+        out[f"{schema} {key}"] = m.group(3)
     return out
 
 
-def wanted(root: Path) -> tuple[list[dict], dict[str, str]]:
-    """The links and settings a copy of the workshop asks for, checked."""
+def _inside(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def _kind(path: Path, root: str) -> str | None:
+    """'dir', 'file' or None, without following a link out of ``root``."""
+    try:
+        st = os.lstat(path)
+        if stat.S_ISLNK(st.st_mode):
+            real = os.path.realpath(path)
+            if not _inside(real, root):
+                return None
+            st = os.lstat(real)
+    except OSError:
+        return None
+    if stat.S_ISDIR(st.st_mode):
+        return "dir"
+    return "file" if stat.S_ISREG(st.st_mode) else None
+
+
+def check_links(root: Path) -> None:
+    """Refuses a draft with a link that leads out of the workshop (BLD-07).
+
+    A link is copied into the live copy as it is: one with a full path, or
+    one that climbs out, would still point at the draft (or anywhere) after
+    the user approved, so what runs could change without asking again.
+    """
+    real_root = os.path.realpath(root)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        if Path(dirpath) == root:
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+        for name in dirnames + filenames:
+            path = Path(dirpath) / name
+            if not path.is_symlink():
+                continue
+            if os.path.isabs(os.readlink(path)) or not _inside(os.path.realpath(path), real_root):
+                raise WorkshopError(f"A draft links to a file outside the workshop: {path.relative_to(root)}.")
+
+
+def shadows(kind: str, name: str) -> bool:
+    """True when ``name`` is already one of Wisp's or the system's (BLD-09)."""
+    if name.startswith(WISP_NAMES.get(kind, ())):
+        return True
+    if kind == "extensions":
+        return name.endswith("@dinovlazar.github.io") or os.path.lexists(SYSTEM_EXTENSIONS / name)
+    places = list(SYSTEM_PLACES.get(kind, ()))
+    if kind == "bin":
+        mine = os.path.realpath(TARGETS["bin"])
+        places += [d for d in os.environ.get("PATH", "").split(os.pathsep)
+                   if os.path.isabs(d) and os.path.realpath(d) != mine]
+    return any(os.path.lexists(os.path.join(place, name)) for place in places)
+
+
+def wanted(root: Path, draft: bool = False) -> tuple[list[dict], dict[str, str]]:
+    """The links and settings a copy of the workshop asks for, checked.
+
+    ``draft``: the workshop itself, about to be asked about or applied. Its
+    links, names and settings are checked. The live copy was approved
+    already, so a command the system gains later doesn't block every undo;
+    a link out of it is simply not linked.
+    """
+    if draft:
+        check_links(root)
+    real_root = os.path.realpath(root)
     links: list[dict] = []
     for kind, target in TARGETS.items():
         folder = root / kind
-        if not folder.is_dir():
+        if _kind(folder, real_root) != "dir":
             continue
         for item in sorted(folder.iterdir()):
             if item.name.startswith("."):
                 continue
             if kind in ("extensions", "will-tools"):
-                if not item.is_dir():
+                if _kind(item, real_root) != "dir":
                     continue
                 marker = "metadata.json" if kind == "extensions" else "plugin.yaml"
-                if not (item / marker).is_file():
+                if _kind(item / marker, real_root) != "file":
                     raise WorkshopError(f"{kind}/{item.name} has no {marker}.")
                 if kind == "extensions":
                     try:
                         uuid = json.loads((item / "metadata.json").read_text()).get("uuid")
-                    except ValueError:
+                    except (ValueError, AttributeError):
                         raise WorkshopError(f"extensions/{item.name}/metadata.json is not valid JSON.")
                     if uuid != item.name:
                         raise WorkshopError(f"extensions/{item.name}: the folder must be named after its uuid ({uuid}).")
-                    if (SYSTEM_EXTENSIONS / item.name).exists():
-                        raise WorkshopError(f"{item.name} is part of Wisp itself; Will can't replace it.")
-            elif not item.is_file():
+            elif _kind(item, real_root) != "file":
                 continue
             if kind in ("apps", "autostart") and item.suffix != ".desktop":
                 continue
             if kind == "services" and item.suffix not in (".service", ".timer", ".path", ".socket"):
                 continue
+            if draft and shadows(kind, item.name):
+                raise WorkshopError(f"{item.name} is part of Wisp or your system. Build alongside it with another name.")
             links.append({"kind": kind, "src": str(item), "dst": str(target / item.name)})
     settings_file = root / "settings.ini"
-    settings = read_settings(settings_file.read_text()) if settings_file.is_file() else {}
+    settings = read_settings(settings_file.read_text(), draft) if _kind(settings_file, real_root) == "file" else {}
     return links, settings
 
 
@@ -274,7 +460,7 @@ def link(item: dict, notes: list[str]) -> None:
     if dst.exists() or dst.is_symlink():
         raise WorkshopError(f"{dst} is already there and isn't Will's; he won't replace it.")
     dst.parent.mkdir(parents=True, exist_ok=True)
-    if kind == "bin":
+    if kind == "bin" and _inside(os.path.realpath(src), os.path.realpath(LIVE)):
         src.chmod(src.stat().st_mode | 0o111)
     dst.symlink_to(src)
     if kind == "extensions":
@@ -406,7 +592,7 @@ def publish() -> None:
     for d in (fresh, old):
         shutil.rmtree(d, ignore_errors=True)
     fresh.mkdir(parents=True)
-    p = subprocess.run(["git", "archive", "--format=tar", "HEAD"], cwd=WORKSHOP, capture_output=True)
+    p = git("archive", "--format=tar", "HEAD", check=False, binary=True)
     if p.returncode != 0:
         raise WorkshopError("Couldn't read the workshop.")
     subprocess.run(["tar", "-x", "-C", str(fresh)], input=p.stdout, check=True)
@@ -416,6 +602,67 @@ def publish() -> None:
     shutil.rmtree(old, ignore_errors=True)
 
 
+CHANGE_WORDS = {"A": "added", "C": "added", "M": "changed", "T": "changed", "D": "removed", "R": "renamed"}
+
+
+def draft() -> dict:
+    """What applying the draft would change, for the question to the user.
+
+    Uses a copy of git's index, so nothing is staged; records the draft's
+    tree in ASKED for the next apply (BLD-10).
+    """
+    try:
+        ASKED.unlink()  # a draft that fails its checks leaves nothing to apply
+    except OSError:
+        pass
+    if not is_on():
+        raise WorkshopError("Self-building is off.")
+    ensure_workshop()
+    wanted(WORKSHOP, draft=True)
+    has_head = git("rev-parse", "--verify", "-q", "HEAD", check=False).returncode == 0
+    with tempfile.TemporaryDirectory(prefix="wisp-draft-") as tmp:
+        index = Path(tmp) / "index"
+        real_index = WORKSHOP / ".git/index"
+        if _kind(real_index, os.path.realpath(WORKSHOP / ".git")) == "file":
+            shutil.copyfile(real_index, index)
+        env = {"GIT_INDEX_FILE": str(index)}
+        git("add", "-A", env=env)
+        tree = git("write-tree", env=env).stdout.strip()
+        out = git("diff", "--cached", "--name-status", "-M", "-z", "HEAD" if has_head else EMPTY_TREE,
+                  env=env).stdout
+    changes: list[dict] = []
+    fields = out.split("\0")
+    i = 0
+    while i < len(fields) and fields[i]:
+        code = fields[i][:1]
+        if code in ("R", "C") and i + 2 < len(fields):
+            entry = {"path": fields[i + 2], "change": CHANGE_WORDS[code]}
+            if code == "R":
+                entry["from"] = fields[i + 1]
+            changes.append(entry)
+            i += 3
+        else:
+            changes.append({"path": fields[i + 1] if i + 1 < len(fields) else "",
+                            "change": CHANGE_WORDS.get(code, "changed")})
+            i += 2
+    write_json(ASKED, {"tree": tree, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")})
+    return {"tree": tree, "changes": changes}
+
+
+def take_asked() -> str | None:
+    """The tree the user was asked about, once: reading it deletes it."""
+    try:
+        data = json.loads(ASKED.read_text())
+    except (OSError, ValueError):
+        data = None
+    try:
+        ASKED.unlink()
+    except OSError:
+        pass
+    tree = data.get("tree") if isinstance(data, dict) else None
+    return tree if isinstance(tree, str) and re.fullmatch(r"[0-9a-f]{40,64}", tree) else None
+
+
 def apply(title: str, why: str) -> dict:
     if not is_on():
         raise WorkshopError("Self-building is off. It can be switched on in the Wisp app, under Self-building.")
@@ -423,11 +670,21 @@ def apply(title: str, why: str) -> dict:
     if not title:
         raise WorkshopError("A change needs a short title.")
     ensure_workshop()
-    wanted(WORKSHOP)  # check the draft before committing anything
+    asked = take_asked()
+    wanted(WORKSHOP, draft=True)  # check the draft before committing anything
     git("add", "-A")
+    tree = git("write-tree").stdout.strip()
+    if asked is None:
+        git("reset", "-q")  # unstage only: the draft stays
+        raise WorkshopError("Ask the user first with wisp_build_apply.")
+    if asked != tree:
+        git("reset", "-q")
+        raise WorkshopError("The draft changed after you said yes. Ask again.")
     if git("diff", "--cached", "--quiet", check=False).returncode == 0:
         raise WorkshopError("Nothing new in the workshop to apply.")
-    git("commit", "-q", "-m", title, "-m", f"{TRAILER} {' '.join(why.split())}")
+    # Exactly the tree the user said yes to, whatever the index holds by now.
+    commit = git("commit-tree", tree, "-p", "HEAD", "-m", title, "-m", f"{TRAILER} {' '.join(why.split())}").stdout.strip()
+    git("update-ref", "HEAD", commit)
     try:
         publish()
         notes = sync()
@@ -484,13 +741,43 @@ def switch(on: bool) -> dict:
     return {"on": on, "notes": []}
 
 
+def take_lock(wait: float | None = None) -> int:
+    """One command at a time (BLD-10): a second waits up to ``wait`` seconds
+    (LOCK_WAIT when not given)."""
+    LOCK.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(LOCK, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    deadline = time.monotonic() + (LOCK_WAIT if wait is None else wait)
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if time.monotonic() >= deadline:
+                os.close(fd)
+                raise WorkshopError("Another change is still running. Try again in a moment.")
+            time.sleep(0.1)
+
+
 def main(argv: list[str]) -> int:
     as_json = "--json" in argv
     args = [a for a in argv if a != "--json"]
     cmd = args[0] if args else "status"
+    lock = None
     try:
+        if cmd == "draft":
+            # An older question's tree never outlives a new question, even
+            # one that times out waiting for the lock (BLD-10).
+            try:
+                ASKED.unlink()
+            except OSError:
+                pass
+            lock = take_lock(DRAFT_LOCK_WAIT)
+        elif cmd in ("apply", "undo", "on", "off", "sync"):  # all but status
+            lock = take_lock()
         if cmd == "status":
             result = status()
+        elif cmd == "draft" and len(args) == 1:
+            result = draft()
         elif cmd == "apply" and len(args) >= 2:
             result = apply(args[1], args[2] if len(args) > 2 else "")
         elif cmd == "undo" and len(args) == 2:
@@ -508,6 +795,9 @@ def main(argv: list[str]) -> int:
         else:
             print(f"wisp-workshop: {e}", file=sys.stderr)
         return 1
+    finally:
+        if lock is not None:
+            os.close(lock)
     print(json.dumps(result, indent=None if as_json else 2))
     return 0
 

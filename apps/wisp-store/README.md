@@ -90,7 +90,8 @@ Fedora needs `webkit2gtk4.1-devel gtk3-devel libsoup3-devel librsvg2-devel`
 (the Containerfile stage installs them).
 
 For testing, these environment variables point the store elsewhere:
-`WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO` (extensions.gnome.org),
+`WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO` (extensions.gnome.org; debug
+builds only, `cargo test` and `tauri dev`),
 `WISP_STORE_SKILLS_INDEX`, `WISP_STORE_APPSTREAM_DIR`, and
 `WISP_STORE_ON_WISP=1` (act as on Wisp where `/usr/share/wisp` is missing),
 `WISP_STORE_ICON_THEME` and `WISP_STORE_ICON_DIR` (which icon theme to use).

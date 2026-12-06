@@ -28,7 +28,7 @@ import {ApprovalPopups} from './approvals.js';
 import {CronWatch} from './crons.js';
 import {DesktopControl} from './desktop.js';
 import {Chat, ChatState, Dots} from './dots.js';
-import {Engine} from './engine.js';
+import {Engine, runtimePath} from './engine.js';
 import {ChatLink} from './link.js';
 import {Recorder} from './recorder.js';
 import {Searcher} from './search.js';
@@ -40,6 +40,17 @@ const FLY_MS = 480;
 // The bar opens a little slower than it closes, like GNOME's menus.
 const OPEN_MS = 180;
 const CLOSE_MS = 120;
+// Will's safety rules (D-4.03-7): read again on every change to the status
+// file, or this often when the file can't be watched.
+const SAFETY_POLL_S = 60;
+const SAFETY_EVENTS = [
+    Gio.FileMonitorEvent.CHANGED,
+    Gio.FileMonitorEvent.CHANGES_DONE_HINT, // the end of a write in place
+    Gio.FileMonitorEvent.CREATED, // also a new file renamed into place
+    Gio.FileMonitorEvent.DELETED,
+];
+
+Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
 // A new chat id, in the same form the Wisp app makes them (wisp-<time>-<rand>).
 function newSessionId() {
@@ -540,6 +551,9 @@ export default class WispSpotlightExtension extends Extension {
         this._dots = new Dots(this.dir);
         this._dots.onChatClicked = chat => this._showChat(chat);
         this._dots.onShowAll = () => this._openHarness();
+        // The widget's "safety rules are off" row opens the Wisp app,
+        // which shows how to turn them back on (D-4.03-7).
+        this._dots.widget.onSafety = () => this._openHarness();
         this._approvals = new ApprovalPopups(this._dots.button,
             this.dir.get_child('will-icon.svg'),
             (request, choice) => this._answerApproval(request, choice));
@@ -567,11 +581,13 @@ export default class WispSpotlightExtension extends Extension {
         this._superKey = new SuperKey(() => this._onSuper());
         // Will's eyes and hands on the desktop (Phase 2.06, D-2.06-3)
         this._desktop = new DesktopControl(this);
+        this._watchSafety();
     }
 
     disable() {
         this._desktop?.destroy();
         this._desktop = null;
+        this._unwatchSafety();
         this.recorder?.destroy();
         this.recorder = null;
         this._crons?.destroy();
@@ -656,6 +672,14 @@ export default class WispSpotlightExtension extends Extension {
         this._dots.reveal(chat);
         this._startChat(chat).catch(logError);
         return true;
+    }
+
+    // desktop.js asks this before each of Will's clicks and keys: while one
+    // of his questions waits for an answer (in the popup or the Wisp app), he
+    // may not use the mouse or keyboard, so he can't click Allow on his own
+    // question (D-2.05-5).
+    questionWaiting() {
+        return (this._approvals?.pending() ?? 0) > 0;
     }
 
     // The Stop button on "Will is using your computer" (desktop.js): end
@@ -809,6 +833,73 @@ export default class WispSpotlightExtension extends Extension {
     _openHarness() {
         if (!this._link.openList())
             Main.notify('All chats', 'The Wisp app is not installed.');
+    }
+
+    // --- Will's safety rules (D-4.03-7, SEC-24) ---------------------------
+
+    // wisp-engine-check writes engine-status.json after the engine starts.
+    // "safety": "off" means the wisp-autonomy plugin is not running or
+    // approvals are not manual, so Will would act without asking. The
+    // widget then shows a row that opens the Wisp app. A missing or
+    // unreadable file means not off; the dots do not change.
+    _watchSafety() {
+        this._safetyCancellable = new Gio.Cancellable();
+        this._safetySerial = 0;
+        try {
+            this._safetyFile = Gio.File.new_for_path(runtimePath('engine-status.json'));
+        } catch (e) {
+            console.warn(`Wisp: can't find the engine status file: ${e.message}`);
+            return;
+        }
+        try {
+            this._safetyMonitor = this._safetyFile.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            this._safetyMonitorId = this._safetyMonitor.connect('changed', (_m, _f, _o, event) => {
+                if (SAFETY_EVENTS.includes(event))
+                    this._readSafety().catch(logError);
+            });
+        } catch (e) {
+            console.warn(`Wisp: can't watch the engine status, checking every minute: ${e.message}`);
+            this._safetyMonitor = null;
+            this._safetyPollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, SAFETY_POLL_S, () => {
+                this._readSafety().catch(logError);
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+        this._readSafety().catch(logError);
+    }
+
+    async _readSafety() {
+        // Reads can finish out of order: only the newest one counts.
+        const serial = ++this._safetySerial;
+        let off = false;
+        try {
+            const [bytes] = await this._safetyFile.load_contents_async(this._safetyCancellable);
+            off = JSON.parse(new TextDecoder().decode(bytes))?.safety === 'off';
+        } catch (e) {
+            if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                return;
+            // No file yet, or caught half-written: not off. The next
+            // change reads it again.
+        }
+        if (serial !== this._safetySerial || !this._dots)
+            return;
+        this._dots.widget.setSafetyOff(off);
+    }
+
+    _unwatchSafety() {
+        this._safetyCancellable?.cancel();
+        this._safetyCancellable = null;
+        if (this._safetyMonitor) {
+            this._safetyMonitor.disconnect(this._safetyMonitorId);
+            this._safetyMonitor.cancel();
+            this._safetyMonitor = null;
+        }
+        this._safetyMonitorId = 0;
+        if (this._safetyPollId) {
+            GLib.source_remove(this._safetyPollId);
+            this._safetyPollId = 0;
+        }
+        this._safetyFile = null;
     }
 
     // --- Scheduled jobs (Phase 4.03), called by crons.js -------------------

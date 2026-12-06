@@ -18,6 +18,9 @@
 //
 // The popup drops down by itself but does not take the keyboard: a stray
 // Enter typed into another app can never answer it (the user, 5 Dec).
+// Its buttons arm a moment after it opens or shows a different question
+// (D-2.05-6), so a double-click or a click meant for the app underneath
+// cannot answer a question nobody has read.
 
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
@@ -43,6 +46,12 @@ const GAP = 8; // px between the top bar and the popup
 const SHOW_MS = 200;
 const HIDE_MS = 150;
 const NEXT_MS = 180; // the next question slides in when one is answered
+// The buttons take no clicks for this long after the popup opens or shows a
+// different question (EXT-03, D-2.05-6). Escape still denies.
+const ARM_MS = 700;
+// A long detail scrolls inside the card past this share of the screen, so
+// the buttons stay on screen.
+const DETAIL_MAX_SHARE = 0.4;
 
 // The plugin ends its text with a tag line, "[wisp-ask]" or
 // "[wisp-always:delete]": Hermes's run API does not pass the rule key on.
@@ -130,6 +139,8 @@ export class ApprovalPopups {
         this._held = false; // true while the widget is open over the same spot
         this._tickId = 0;
         this._busy = false;
+        this._armId = 0;
+        this._armedUntil = 0; // monotonic µs; clicks before this are ignored
 
         this.actor = new St.BoxLayout({
             style_class: 'wisp-approval',
@@ -177,11 +188,25 @@ export class ApprovalPopups {
         this._title = new St.Label({style_class: 'wisp-approval-title'});
         this._title.clutter_text.line_wrap = true;
         body.add_child(this._title);
+        // The command or the files, in full: a long one (every file of a
+        // change to Wisp, or a long command) scrolls inside the card instead
+        // of pushing the buttons off the screen. Not ellipsized: the person
+        // saying yes must be able to read all of it, and a wrapped,
+        // ellipsized label would shrink to one line instead of scrolling.
         this._detail = new St.Label({style_class: 'wisp-approval-detail'});
         this._detail.clutter_text.line_wrap = true;
         this._detail.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        this._detail.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        body.add_child(this._detail);
+        this._detail.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        const detailBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
+        detailBox.add_child(this._detail);
+        this._detailScroll = new St.ScrollView({
+            style_class: 'wisp-approval-detail-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
+        });
+        this._detailScroll.set_child(detailBox);
+        body.add_child(this._detailScroll);
         this._note = new St.Label({style_class: 'wisp-approval-note'});
         this._note.clutter_text.line_wrap = true;
         body.add_child(this._note);
@@ -312,6 +337,11 @@ export class ApprovalPopups {
         const request = this._current;
         if (!request || this._busy)
             return;
+        // Not armed yet: this click cannot have been meant for this question
+        // (EXT-03). It also covers Enter on Allow in the 'keyboard' mode.
+        // Deny (Escape) always works at once.
+        if (choice !== 'deny' && GLib.get_monotonic_time() < this._armedUntil)
+            return;
         this._busy = true;
         this.actor.add_style_pseudo_class('insensitive');
         try {
@@ -321,14 +351,62 @@ export class ApprovalPopups {
         } finally {
             this._busy = false;
             this.actor.remove_style_pseudo_class('insensitive');
+            // The next question may have come in meanwhile: its own delay
+            // decides when the buttons arm.
+            this._arm();
         }
         this._drop(request);
+    }
+
+    get _buttons() {
+        return [this._deny, this._allow, this._always];
+    }
+
+    // The buttons look insensitive and take no clicks for ARM_MS (EXT-03,
+    // D-2.05-6). Called when the popup opens and when it shows a different
+    // question.
+    _disarm() {
+        if (this._destroyed)
+            return;
+        this._armedUntil = GLib.get_monotonic_time() + ARM_MS * 1000;
+        for (const b of this._buttons) {
+            // A press that started on the last question must not finish
+            // as a click on this one.
+            b.fake_release();
+            b.reactive = false;
+            b.add_style_pseudo_class('insensitive');
+        }
+        if (this._armId)
+            GLib.source_remove(this._armId);
+        this._armId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ARM_MS, () => {
+            this._armId = 0;
+            this._arm();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Once the delay is over, and no answer is still on its way.
+    _arm() {
+        // An answer that came back after destroy() must not touch the buttons.
+        if (this._armId || this._busy || this._destroyed)
+            return;
+        for (const b of this._buttons) {
+            b.reactive = true;
+            b.remove_style_pseudo_class('insensitive');
+        }
     }
 
     _render() {
         const r = this._current;
         if (!r)
             return;
+        // A different question: the buttons wait again before they take
+        // clicks. The same question re-rendered ("1 of 2" changing) keeps
+        // them armed. Requests are made once per event, so identity is enough.
+        if (r !== this._rendered) {
+            this._disarm();
+            this._detailScroll.vadjustment.value = 0;
+        }
         // Another question in the popup that is already showing: it slides
         // in from the right instead of the text just changing.
         if (r !== this._rendered && this.actor.visible && !this._closing) {
@@ -350,7 +428,7 @@ export class ApprovalPopups {
 
         this._title.text = r.title;
         this._detail.text = r.detail;
-        this._detail.visible = r.detail.length > 0;
+        this._detailScroll.visible = r.detail.length > 0;
         this._note.text = r.note;
         this._note.visible = r.note.length > 0;
         this._always.visible = r.canAlwaysAllow;
@@ -386,6 +464,7 @@ export class ApprovalPopups {
         const [ax, ay] = this._anchor.get_transformed_position();
         const [aw, ah] = this._anchor.get_transformed_size();
         const monitor = Main.layoutManager.primaryMonitor;
+        this._fitDetail(monitor);
         const [, natWidth] = this.actor.get_preferred_width(-1);
         const width = Math.max(natWidth, 360);
         // Centred under the dots like the widget, kept on screen.
@@ -394,12 +473,26 @@ export class ApprovalPopups {
         this.actor.set_position(Math.round(x), Math.round(ay + ah + GAP));
     }
 
+    // The detail scrolls past about 40% of the work area. The work area is
+    // in physical pixels and CSS in logical ones, as in GNOME's panel menus.
+    _fitDetail(monitor) {
+        if (!monitor)
+            return;
+        const area = Main.layoutManager.getWorkAreaForMonitor(monitor.index);
+        const {scaleFactor} = St.ThemeContext.get_for_stage(global.stage);
+        const max = Math.floor(area.height * DETAIL_MAX_SHARE / scaleFactor);
+        this._detailScroll.style = `max-height: ${max}px;`;
+    }
+
     _open(animate) {
         this._place();
         this._closing = false;
         this.actor.remove_all_transitions();
         this.actor.show();
         this._startTick();
+        // Shown again or for the first time: the buttons wait before they
+        // take clicks, as the popup may land under a moving pointer.
+        this._disarm();
         if (OPEN_MODE === 'keyboard')
             this._allow.grab_key_focus();
         if (animate) {
@@ -419,6 +512,11 @@ export class ApprovalPopups {
 
     _close(animate = false) {
         this._stopTick();
+        // A hidden popup needs no arming; _open() starts a new delay.
+        if (this._armId) {
+            GLib.source_remove(this._armId);
+            this._armId = 0;
+        }
         this.actor.remove_all_transitions();
         this._rendered = null;
         if (!animate) {
@@ -472,6 +570,10 @@ export class ApprovalPopups {
 
     destroy() {
         this._stopTick();
+        if (this._armId) {
+            GLib.source_remove(this._armId);
+            this._armId = 0;
+        }
         for (const r of this._queue) {
             if (r.expireId)
                 GLib.source_remove(r.expireId);
@@ -479,6 +581,7 @@ export class ApprovalPopups {
         this._queue = [];
         Main.sessionMode.disconnect(this._sessionId);
         this._closing = false; // a fade still running must not touch it
+        this._destroyed = true;
         this.actor.destroy();
     }
 }

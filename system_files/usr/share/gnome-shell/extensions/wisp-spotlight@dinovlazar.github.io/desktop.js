@@ -32,7 +32,9 @@
 // calling program, or one of the programs that started it, runs from Will's
 // engine (/usr/lib/wisp/hermes); anything else gets an AccessDenied error.
 // Text never goes into a password box: Type refuses while one has the
-// keyboard, and Will asks you to type it yourself.
+// keyboard, and Will asks you to type it yourself. While one of Will's
+// questions waits for your answer, his clicks and keys are refused, so he
+// can never answer his own question by clicking Allow (D-2.05-5).
 //
 // What is in the windows (buttons, text fields by name) is read by cua-driver
 // through accessibility, in Hermes's own computer_use tool; this object only
@@ -116,6 +118,8 @@ const SETTLE_MS = 120; // between whole text and a key in a text box
 const DRAG_STEPS = 12;
 // IBus purposes GNOME's input method reports (as in recorder.js)
 const SECRET_PURPOSES = new Set([8, 9]);
+const QUESTION_WAITING = 'One of your questions is waiting for the user’s answer. ' +
+    'Don’t use the mouse or keyboard until they have answered it.';
 
 // Key names Will may use in Key(): what people write -> Clutter's names
 const KEY_ALIASES = {
@@ -237,6 +241,11 @@ export class DesktopControl {
             if (acts && now() < this._pausedUntil) {
                 invocation.return_value(new GLib.Variant(signature, [JSON.stringify(
                     {ok: false, error: 'The user pressed Stop. Don’t use the mouse or keyboard again until they ask.'})]));
+                return;
+            }
+            if (acts && this._host.questionWaiting?.()) {
+                invocation.return_value(new GLib.Variant(signature,
+                    [signature === '(b)' ? false : JSON.stringify({ok: false, error: QUESTION_WAITING})]));
                 return;
             }
             if (acts)
