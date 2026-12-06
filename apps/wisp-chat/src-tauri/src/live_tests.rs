@@ -64,3 +64,25 @@ fn live_hermes() {
         show("chatgpt_sign_in", &settings::chatgpt_sign_in().await.map(|_| "started").map_err(|e| format!("{e:?}")));
     });
 }
+
+/// Phase 4.05 against a real Hermes Agent, the same way:
+/// `cargo test --lib live_memory -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn live_memory() {
+    use crate::memory;
+    if std::env::var("WISP_LIVE_HERMES").is_err() {
+        return;
+    }
+    tauri::async_runtime::block_on(async {
+        show("memory at start", &memory::memory().await.unwrap());
+        memory::set_memory(true).await.unwrap();
+        show("add you", &memory::add_memory("you".into(), "Name is Lazar. Likes short answers.".into()).await.unwrap());
+        show("add notes", &memory::add_memory("notes".into(), "Projects live in ~/Projects.".into()).await.unwrap());
+        show("change", &memory::change_memory("notes".into(), "Projects live in ~/Projects.".into(), "Projects live in ~/Projects; the distro repo is ~/Projects/distro.".into()).await.unwrap());
+        show("forget a line that is gone", &memory::forget_memory("notes".into(), "nope".into()).await.map_err(|e| format!("{e:?}")).err());
+        show("memory after", &memory::memory().await.unwrap());
+        memory::set_memory(false).await.unwrap();
+        show("memory off again", &memory::memory().await.unwrap().on_for_test());
+    });
+}

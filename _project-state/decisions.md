@@ -639,3 +639,31 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Status:** Accepted (Claude, layout; within D-2.01-1, D-2.01-4 and D-4.01-1)
 - **Decision:** The main page: "Will's brain" (AI providers, the model for new chats, how long Will thinks: Auto, Low, Medium, High, Max), "How careful Will is" (Careful, Balanced (default), Free as three cards, with the always-ask note), and "What Will can use" (apps and services through MCP). AI providers opens a sub-page: Sign in with ChatGPT (a code to type on OpenAI's page), Claude Pro or Max only through the official Claude Code program (`claude setup-token`, Wisp never asks for a Claude password), API keys for Claude, OpenAI, Gemini and OpenRouter (checked with the provider before saving; a key the provider refuses is not saved), and local models by address (Ollama, LM Studio). Apps and services lists MCP servers with switches, Sign in where one needs it and Remove, and adds them from Hermes's catalog or by address. An expensive model asks once before it becomes the default.
 - **Consequences:** The keys are written to Hermes's own `~/.hermes/.env` by Hermes; the app shows only their first and last characters.
+
+### D-4.05-1 · 2026-12-06 · How Will saves memories when memory is on
+- **Status:** Accepted (user picked "Saves on his own")
+- **Context:** Memory is off by default (D-0.00-6). Hermes Agent can save memories by itself or stage each one for a yes/no first (`memory.write_approval`).
+- **Decision:** With memory on, Will writes his notes himself while you chat, with no yes/no. The Memory page shows every line, and you can change or forget any of it, or add your own.
+- **Alternatives considered:** Will asks first, in the chat or on the Memory page, before each memory is kept.
+- **Consequences:** `write_approval` stays false. Memory itself is opt-in, so nothing is remembered until you turn it on.
+
+### D-4.05-2 · 2026-12-06 · Searching old chats is not part of the memory switch
+- **Status:** Accepted (user picked "Old chats always on")
+- **Context:** Hermes's `session_search` tool lets Will look back at past chats. It is separate from Hermes's memory notes and was already on.
+- **Decision:** Will can always search old chats, with memory on or off. The memory switch covers only the notebooks. The Memory page says so.
+- **Alternatives considered:** One switch for both (memory off means every chat starts fresh); a second switch for old chats.
+- **Consequences:** Nothing to change in Hermes for old chats.
+
+### D-4.05-3 · 2026-12-06 · Memory is Hermes's notes on this PC only
+- **Status:** Accepted (user picked "Notes on this PC only")
+- **Context:** Hermes has built-in memory (two small notebooks, `~/.hermes/memories/USER.md` about you and `MEMORY.md` Will's own notes) and six add-on memory services (Honcho, Mem0, Supermemory, Hindsight, OpenViking, Holographic), some online and needing a key.
+- **Decision:** The Memory page offers only the built-in notebooks, shown as "About you" and "Will's notes". No add-on services for now.
+- **Alternatives considered:** An Advanced list of the six services.
+- **Consequences:** Memory never leaves the PC (apart from being sent to the AI model with each chat, like the rest of the chat). Add-ons can come in a later pass.
+
+### D-4.05-4 · 2026-12-06 · How the Memory page and the default work
+- **Status:** Accepted (Claude, technical; within D-0.00-6 and D-4.05-1 to 3)
+- **Context:** Hermes's own default is memory on, so Will's engine in the image remembered from the first chat, against D-0.00-6.
+- **Decision:** `wisp-engine-setup` adds `memory: {memory_enabled: false, user_profile_enabled: false}` to `~/.hermes/config.yaml` when it has no `memory:` section yet (new and existing installs); a section that is there is the user's choice and is left alone. The page's one switch sets both flags through Hermes's settings backend (`PUT /api/config`, D-4.04-5); the running engine picks it up in the next new chat without a restart. The notebooks are read and changed on disk by `memory.rs`, under Hermes's own lock file (`<file>.lock`, flock) with an atomic replace, entries split on the `§` line like Hermes, and each notebook kept to Hermes's size (1,375 and 2,200 characters by default; a change that shrinks one always works). The page shows how full each notebook is, lets you change, forget or add a line, and "Forget everything" (chats stay). The Off tag in the harness list follows the switch.
+- **Alternatives considered:** A Hermes command for each change (Hermes has none for single entries); reading the config file directly (no YAML reader in the app).
+- **Consequences:** Changes reach Will in the next new chat, because Hermes reads the notebooks once at the start of each chat. Tested against a real Hermes Agent v0.23.6 (switch, add, change, forget, and that the engine's prompt has the notes only when on).

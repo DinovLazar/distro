@@ -8,6 +8,9 @@
 #  - Wisp's autonomy plugin (D-2.05-3), linked into ~/.hermes/plugins.
 #  - ~/.hermes/config.yaml, only if there is none yet: manual approvals, a one
 #    hour answer window and the autonomy plugin on (see its README).
+#  - Memory off (D-0.00-6; Hermes's own default is on). A config without a
+#    memory section gets one saying off; one that has it is the user's
+#    choice (the Wisp app's Memory page, Phase 4.05) and is left alone.
 set -eu
 
 HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
@@ -38,5 +41,15 @@ approvals:
   timeout: 3600     # no answer in an hour counts as a no
 plugins:
   enabled: [wisp-autonomy]
+YAML
+fi
+
+if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
+    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+
+# Will's memory is off until you turn it on (Wisp app > Memory).
+memory:
+  memory_enabled: false
+  user_profile_enabled: false
 YAML
 fi

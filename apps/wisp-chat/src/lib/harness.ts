@@ -369,3 +369,18 @@ export const LEVELS: { id: Level; name: string; about: string }[] = [
   { id: "balanced", name: "Balanced", about: "Works freely in its own folders; asks before installing, changing settings or touching your other files." },
   { id: "free", name: "Free", about: "Only asks before deleting, admin changes, money and passwords." },
 ];
+
+// --- Memory (Phase 4.05) -------------------------------------------------------
+
+/** "you" is USER.md (about you), "notes" is MEMORY.md (Will's own notes). */
+export type BookId = "you" | "notes";
+export type Notebook = { entries: string[]; used: number; limit: number };
+export type Memory = { on: boolean; about_you: Notebook; notes: Notebook };
+
+export const getMemory = () => invoke<Memory>("memory");
+export const setMemory = (on: boolean) => invoke<void>("set_memory", { on });
+export const addMemory = (book: BookId, text: string) => invoke<Notebook>("add_memory", { book, text });
+export const changeMemory = (book: BookId, old: string, text: string) =>
+  invoke<Notebook>("change_memory", { book, old, text });
+export const forgetMemory = (book: BookId, old: string) => invoke<Notebook>("forget_memory", { book, old });
+export const forgetAllMemory = () => invoke<void>("forget_all_memory");

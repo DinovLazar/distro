@@ -195,3 +195,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Gateway restart | Hermes exits the gateway with code 75 after a change; `wisp-engine.service` `Restart=on-failure`, `RestartSec=10`; fallback `systemctl --user restart --no-block wisp-engine.service` | D-4.04-5 |
 | New dependency | Rust crate `qrcode` 0.14 (`default-features = false`, `features = ["svg"]`) for the QR codes | D-4.04-2 |
 | Tested against | Real Hermes Agent v0.23.6 in the cloud (Python 3.14 venv, stand-in OpenAI model): usage, activity, phone forms, keys, model, effort, local model and MCP all pass (`live_tests.rs`). Telegram quick QR, ChatGPT sign-in and the WhatsApp QR could not reach their servers from the cloud. `cargo test` 19 pass, 2 ignored; svelte-check clean | — |
+
+## 2026-12-06 · Phase 4.05 memory
+
+| What | Value | Decision |
+|---|---|---|
+| Memory switch | Hermes config `memory.memory_enabled` + `memory.user_profile_enabled` together, through `hermes serve` `GET/PUT /api/config`; `write_approval` stays false; no `memory.provider` | D-4.05-1, D-4.05-3 |
+| Default | `wisp-engine-setup` appends `memory: {memory_enabled: false, user_profile_enabled: false}` to `~/.hermes/config.yaml` when it has no `memory:` section (Hermes's own default is true) | D-4.05-4 |
+| Notebooks | `~/.hermes/memories/USER.md` (About you, 1,375 chars) and `MEMORY.md` (Will's notes, 2,200 chars); entries joined by `\n§\n`; lock `<file>.lock` (flock, 0600); atomic temp-and-rename; Hermes reads them once at the start of each chat | D-4.05-4 |
+| Old chats | Hermes `session_search` untouched, always available | D-4.05-2 |
+| Tested against | Real Hermes Agent v0.23.6 (cloud, stand-in model): memory off by default, switch on/off, add, change, forget, Hermes's own `MemoryStore` reads the result, and the running gateway's prompt has the notes and the `memory` tool only when on, with no restart (`live_tests.rs` `live_memory`). `cargo test` 23 pass, 3 ignored; svelte-check clean | — |

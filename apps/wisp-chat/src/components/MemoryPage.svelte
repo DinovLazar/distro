@@ -1,0 +1,303 @@
+<script lang="ts">
+  // Memory (Phase 4.05): what Will remembers between chats. Off by default
+  // (D-0.00-6). One switch; with it on, Will writes its own notes as you
+  // chat (D-4.05-1). Everything it remembers is Hermes's two small
+  // notebooks on this PC (D-4.05-3), "About you" and "Will's notes", shown
+  // here line by line to read, change or forget, or to add to. Searching
+  // old chats is not memory and stays on (D-4.05-2). The work happens in
+  // src-tauri/src/memory.rs.
+  import { onMount, tick } from "svelte";
+  import { asEngineError } from "../lib/engine";
+  import {
+    addMemory,
+    changeMemory,
+    forgetAllMemory,
+    forgetMemory,
+    getMemory,
+    setMemory,
+    type BookId,
+    type Memory,
+    type Notebook,
+  } from "../lib/harness";
+  import Icon from "./Icon.svelte";
+  import Switch from "./Switch.svelte";
+
+  let { onState }: { onState?: (on: boolean) => void } = $props();
+
+  let memory = $state<Memory | null>(null);
+  let problem = $state("");
+  let switching = $state(false);
+  let saving = $state(false);
+
+  /** The line open for changing, and its text being edited. */
+  let editing = $state<{ book: BookId; old: string } | null>(null);
+  let draft = $state("");
+  /** The notebook with its "Tell Will something" box open. */
+  let adding = $state<BookId | null>(null);
+  let newText = $state("");
+  let confirmAll = $state(false);
+  let box = $state<HTMLTextAreaElement>();
+
+  const BOOKS: { id: BookId; title: string; about: string; empty: string; placeholder: string }[] = [
+    {
+      id: "you",
+      title: "About you",
+      about: "Who you are and how you like things.",
+      empty: "Nothing yet. Will adds things like your name or how you like answers.",
+      placeholder: "My name is Ana. Keep answers short.",
+    },
+    {
+      id: "notes",
+      title: "Will’s notes",
+      about: "Your computer, how it’s set up and what Will has learned.",
+      empty: "Nothing yet. Will adds things like where your projects live.",
+      placeholder: "My photos are in ~/Pictures/Camera.",
+    },
+  ];
+
+  async function load() {
+    try {
+      memory = await getMemory();
+      onState?.(memory.on);
+      problem = "";
+    } catch (e) {
+      problem = asEngineError(e).message;
+    }
+  }
+
+  onMount(load);
+
+  const book = (id: BookId): Notebook | undefined => (id === "you" ? memory?.about_you : memory?.notes);
+  const count = $derived((memory?.about_you.entries.length ?? 0) + (memory?.notes.entries.length ?? 0));
+
+  function put(id: BookId, nb: Notebook) {
+    if (!memory) return;
+    if (id === "you") memory.about_you = nb;
+    else memory.notes = nb;
+  }
+
+  async function flip(on: boolean) {
+    switching = true;
+    try {
+      await setMemory(on);
+      if (memory) memory.on = on;
+      onState?.(on);
+      problem = "";
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      switching = false;
+    }
+  }
+
+  async function open(id: BookId, line: string) {
+    if (editing?.book === id && editing.old === line) {
+      editing = null;
+      return;
+    }
+    adding = null;
+    editing = { book: id, old: line };
+    draft = line;
+    await tick();
+    box?.focus();
+  }
+
+  async function startAdd(id: BookId) {
+    editing = null;
+    adding = id;
+    newText = "";
+    await tick();
+    box?.focus();
+  }
+
+  /** Run a change; a line that changed meanwhile reloads the page. */
+  async function run(id: BookId, job: () => Promise<Notebook>) {
+    saving = true;
+    try {
+      put(id, await job());
+      editing = null;
+      adding = null;
+      problem = "";
+    } catch (e) {
+      problem = asEngineError(e).message;
+      if (problem.includes("changed in the meantime")) {
+        editing = null;
+        await load();
+      }
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function forgetAll() {
+    saving = true;
+    try {
+      await forgetAllMemory();
+      confirmAll = false;
+      await load();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      saving = false;
+    }
+  }
+
+  function keys(e: KeyboardEvent, save: () => void) {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      save();
+    }
+  }
+
+  const full = (nb: Notebook) => Math.min(100, Math.round((nb.used / Math.max(1, nb.limit)) * 100));
+</script>
+
+<div class="hp">
+  {#if memory === null && !problem}
+    <div class="hp-loading"><span class="hp-spin"></span>Reading what Will remembers…</div>
+  {:else}
+    <div class="hp-card master" class:on={memory?.on}>
+      <div class="top">
+        <span class="text">
+          <span class="hp-name">Memory</span>
+          <span class="hp-sub">{memory?.on ? "On. Will remembers between chats." : "Off. Every chat starts fresh."}</span>
+        </span>
+        {#if memory}
+          <Switch on={memory.on} busy={switching} label="Memory" onChange={flip} />
+        {/if}
+      </div>
+      <p class="explain">
+        {#if memory?.on}
+          Will keeps short notes about you and your computer as you chat, and reads them at the start of every new chat.
+        {:else}
+          Turn it on and Will keeps short notes about you and your computer, so you don’t have to say things twice.
+        {/if}
+        They stay on this PC.
+      </p>
+    </div>
+
+    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+
+    {#if memory}
+      {#if !memory.on && count > 0}
+        <p class="hp-note">Memory is off, so Will isn’t reading or adding to these notes. They stay until you forget them.</p>
+      {/if}
+
+      {#each BOOKS as b (b.id)}
+        {@const nb = book(b.id)}
+        {#if nb}
+          <h3 class="hp-section">
+            {b.title}
+            {#if nb.used > 0}<span class="hp-count" title="{nb.used} of {nb.limit} characters">{full(nb)}% full</span>{/if}
+          </h3>
+          {#if nb.used > 0}
+            <div class="meter" class:high={full(nb) >= 90} aria-hidden="true"><span style="width: {full(nb)}%"></span></div>
+          {/if}
+          <p class="hp-sub pad">{b.about}</p>
+          <div class="hp-list">
+            {#each nb.entries as line (line)}
+              {@const isOpen = editing?.book === b.id && editing.old === line}
+              {#if isOpen}
+                <div class="hp-row open edit">
+                  <textarea
+                    bind:this={box}
+                    bind:value={draft}
+                    class="hp-textarea"
+                    rows="3"
+                    aria-label="Change what Will remembers"
+                    onkeydown={(e) => keys(e, () => run(b.id, () => changeMemory(b.id, line, draft)))}
+                  ></textarea>
+                  <div class="hp-actions">
+                    <button class="hp-icon-btn forget" title="Forget this" aria-label="Forget this" disabled={saving}
+                      onclick={() => run(b.id, () => forgetMemory(b.id, line))}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                    <span class="grow"></span>
+                    <button class="hp-btn small" onclick={() => (editing = null)}>Cancel</button>
+                    <button class="hp-btn small blue" disabled={saving || !draft.trim() || draft.trim() === line}
+                      onclick={() => run(b.id, () => changeMemory(b.id, line, draft))}>Save</button>
+                  </div>
+                </div>
+              {:else}
+                <button class="hp-row click line" class:dim={!memory.on} onclick={() => open(b.id, line)}>
+                  <span class="hp-desc full">{line}</span>
+                </button>
+              {/if}
+            {/each}
+            {#if nb.entries.length === 0 && adding !== b.id}
+              <p class="hp-sub pad empty">{b.empty}</p>
+            {/if}
+          </div>
+
+          {#if adding === b.id}
+            <div class="hp-row open edit">
+              <textarea
+                bind:this={box}
+                bind:value={newText}
+                class="hp-textarea"
+                rows="3"
+                placeholder={b.placeholder}
+                aria-label="Something for Will to remember"
+                onkeydown={(e) => keys(e, () => run(b.id, () => addMemory(b.id, newText)))}
+              ></textarea>
+              <div class="hp-actions">
+                <button class="hp-btn small" onclick={() => (adding = null)}>Cancel</button>
+                <button class="hp-btn small blue" disabled={saving || !newText.trim()}
+                  onclick={() => run(b.id, () => addMemory(b.id, newText))}>Remember</button>
+              </div>
+            </div>
+          {:else}
+            <button class="hp-link" onclick={() => startAdd(b.id)}>
+              <Icon name="plus" size={13} /><span>Tell Will something</span>
+            </button>
+          {/if}
+        {/if}
+      {/each}
+
+      {#if memory.on}
+        <p class="hp-sub pad foot">Changes reach Will in your next new chat.</p>
+      {/if}
+      <p class="hp-sub pad foot">Will can look back at your old chats when you ask, with memory on or off.</p>
+
+      {#if count > 0}
+        {#if confirmAll}
+          <div class="hp-note">
+            Forget everything in both notebooks? Your chats stay.
+            <div class="hp-actions" style="margin-top: 8px">
+              <button class="hp-btn small" onclick={() => (confirmAll = false)}>Cancel</button>
+              <button class="hp-btn small red" disabled={saving} onclick={forgetAll}>Forget everything</button>
+            </div>
+          </div>
+        {:else}
+          <button class="hp-link danger" onclick={() => (confirmAll = true)}>
+            <Icon name="trash" size={13} /><span>Forget everything</span>
+          </button>
+        {/if}
+      {/if}
+    {/if}
+  {/if}
+</div>
+
+<style>
+  .master { gap: 8px; }
+  .master .top { display: flex; align-items: center; gap: 10px; }
+  .master .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .master .hp-name { font-size: 14px; }
+  .master.on { box-shadow: 0 0 0 1.5px var(--wisp-accent), 0 4px 14px rgba(79, 107, 255, 0.1); }
+  .explain { font-size: 12.5px; line-height: 1.5; color: var(--wisp-text-secondary); }
+  .meter { height: 4px; margin: 4px 8px 2px; border-radius: 2px; background: var(--wisp-surface-sunken); overflow: hidden; }
+  .meter span { display: block; height: 100%; border-radius: 2px; background: var(--wisp-accent); transition: width 0.2s ease; }
+  .meter.high span { background: #F5B83D; }
+  .pad { padding: 0 8px; }
+  .empty { padding: 4px 8px 2px; }
+  .line { padding: 7px 8px 7px 10px; }
+  .line .full { -webkit-line-clamp: 4; line-clamp: 4; font-size: 12.5px; color: var(--wisp-text); white-space: pre-line; }
+  .line.dim .full { opacity: 0.55; }
+  .edit { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
+  .edit .hp-textarea { background: var(--wisp-surface); box-shadow: 0 0 0 1px var(--wisp-border); }
+  .grow { flex: 1; }
+  .forget:hover { color: var(--danger); }
+  .foot { padding-top: 6px; font-size: 11.5px; }
+  .danger { color: var(--danger); margin-top: 4px; }
+  .danger:hover { background: rgba(194, 65, 45, 0.08); }
+</style>
