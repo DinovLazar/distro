@@ -712,3 +712,58 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The Wisp GNOME Shell extension records (`recorder.js`): clicks from the pointer's button state read 50 times a second (app windows on Wayland get their clicks before any shell event filter), typing from GNOME's input method (the box's text and whether it is a password box), keys typed into GNOME itself from a stage event filter, screenshots with `Shell.Screenshot`, the microphone with `pw-record` (or `arecord`) in one WAV per stretch between pauses. A red button with a timer sits left of the taskbar dots while it records: Stop and check, Pause, microphone on or off, Throw this recording away; it pauses by itself when the screen locks and stops after 30 minutes. Start from the Skills page ("Record a skill", the window steps aside after a 3-second countdown and comes back when it stops) or by typing "record" in the Super bar (the app then opens on the recording). Each recording is a folder in `~/.local/share/wisp/recordings/<id>/` (`recording.json`, `shots/`, `voice-N.wav`; the app's own notes in `wisp.json`, what was said in `said.json`). `/usr/libexec/wisp/wisp-recording`, run with Hermes's Python, makes the small pictures (Pillow), cuts the voice per step and writes it down with Hermes's local speech-to-text, and makes the pictures for Will (at most 1280 px wide, a red ring on each click). The app and extension talk over the same D-Bus object as linked chats (`StartRecording`, `RecordingState`, `StopRecording`; `wisp-chat --recording <id>`).
 - **Alternatives considered:** GNOME's own screencast (a video, D-4.07-1 picked steps); reading keys through Orca's keyboard monitor in Mutter (only Orca may use it).
 - **Consequences:** Recordings move into the agent folder once Q20 places it. The skills live where Hermes keeps them (`~/.hermes/skills`) until then too.
+
+### D-5.01-1 · 2026-12-06 · The app store's code lives in this repo until it goes on Flathub
+- **Status:** Accepted (user picked "Here now, own repo at release")
+- **Context:** Phase 5.01, Q22. The store is a standalone app for all distros (product spec, Part 4), so it could live in its own repo or next to the Wisp app.
+- **Decision:** The store is built in this repo under `apps/wisp-store/`, next to `apps/wisp-chat/`, and moves to its own public repo (keeping its history) when it is published on Flathub for other distros.
+- **Alternatives considered:** Its own repo from day one, pulled into the image at a pinned version like Hermes; in this repo for good.
+- **Consequences:** One place to work and one CI while it takes shape; it can share the Wisp app's design tokens and parts. The split has to happen before the Flathub release, and shared parts must be copied or packaged by then.
+
+### D-5.01-2 · 2026-12-06 · The app store is built with Tauri and Svelte
+- **Status:** Accepted (user picked "Tauri + Svelte, like Wisp")
+- **Context:** Q22. Options were the Wisp app's toolkit, GTK4 with libadwaita (native GNOME look), or building on Bazaar (a GTK4 Flatpak store written in C, the default store in Universal Blue's Bluefin, GPL-3.0).
+- **Decision:** Tauri 2 with Svelte 5 and TypeScript (plain Vite), the same stack as the Wisp app (D-3.01-1), in Wisp's app style (D-7.02-5, `design/design-language.md`).
+- **Alternatives considered:** GTK4 + libadwaita; a fork of Bazaar (fastest to a working store, but its GPL-3.0 would have decided the store's licence, and the licence is not chosen).
+- **Consequences:** Same look as every Wisp screen and one skill set. It does not look like a native GNOME app, and the window needs WebKitGTK at run time (already in the image for the Wisp app).
+
+### D-5.01-3 · 2026-12-06 · The app list comes from Flathub and each distro's own packages, open-source only
+- **Status:** Accepted (user picked "Flathub + each distro's packages")
+- **Context:** Q22. Claude recommended Flathub alone (the same source as Wisp's preinstalled apps and Will's installs, D-7.01-2); a hand-picked Wisp list was the other option.
+- **Decision:** The store lists open-source apps from Flathub and from the running distro's own package repositories (dnf on Fedora, apt on Debian and Ubuntu, and so on), merged into one list. Closed apps are hidden from both: on Flathub by its own free-licence mark, for distro packages by the AppStream licence of each app.
+- **Alternatives considered:** Flathub only (Claude's recommendation); a hand-picked Wisp list installed from Flathub.
+- **Consequences:** More apps than Flathub alone, and terminal programs that are not on Flathub. More work: two sources to search, merge and install from, and each distro family behaves a little differently. Only apps with AppStream data (a name, icon and description) can show as apps; plain libraries and tools without it are not listed.
+
+### D-5.01-4 · 2026-12-06 · Flathub first when an app is in both sources
+- **Status:** Accepted (user picked "Flathub first")
+- **Context:** D-5.01-3 means one app can be on Flathub and in the distro's packages. Wisp is image-based: a Fedora package there is layered onto the system image and needs a restart.
+- **Decision:** Download installs the Flathub version. The distro's package is used only when Flathub doesn't have the app. The app's page says which source it comes from.
+- **Alternatives considered:** Distro package first; ask each time.
+- **Consequences:** Apps install at once and sandboxed, the same way on every distro. A distro package on Wisp (an app only Fedora has) shows that it needs a restart before Download.
+
+### D-5.01-5 · 2026-12-06 · Send to agent on Wisp and on other distros
+- **Status:** Accepted (user picked "Copy the prompt")
+- **Context:** The product spec says Send to agent sends "install and download [app name]" to the agent in a new chat in the background. Other distros have no Will. Claude recommended sending it to Hermes Agent (the engine under Will) when it is installed.
+- **Decision:** On Wisp, Send to agent starts a new chat with Will in the background, the same way as a spotlight prompt, so it gets a taskbar dot. On other distros the button copies "install and download [app name]" to the clipboard and says so, to paste into any AI chat.
+- **Alternatives considered:** Send it to Hermes Agent if installed; show the button only on Wisp.
+- **Consequences:** The store has to tell whether it is running on Wisp (Wisp's D-Bus service is there). No extra setup on other distros, and the prompt works with any agent the user has.
+
+### D-5.01-6 · 2026-12-06 · How the store talks to its sources
+- **Status:** Accepted (Claude, technical; within D-5.01-1 to 5)
+- **Decision:** Flathub through its public web API (search, categories, app details, free-licence mark) and Flatpak itself for installing, removing and updating. Distro packages through each distro's AppStream data (names, icons, descriptions, licences) and PackageKit for installing (dnf5 backend on Fedora 44 and later, apt on Debian and Ubuntu, zypper and others elsewhere), the same layer GNOME Software and KDE Discover use. On image-based Fedora (Wisp, Silverblue, Bluefin) PackageKit can't install, so distro packages go through rpm-ostree's D-Bus API as layered packages. On Wisp, Send to agent uses the Wisp D-Bus link the Wisp app already uses (D-3.02-3). Apps are matched across sources by their AppStream id.
+- **Alternatives considered:** Running `dnf`, `apt` and `flatpak` commands directly (a different command per distro, with no progress or permission prompts).
+- **Consequences:** One code path per kind of source instead of per distro. How the store itself reaches other distros (Q31) affects this: a Flatpak build of the store needs permission to talk to Flatpak and PackageKit outside its sandbox.
+
+### D-5.01-7 · 2026-12-06 · The store has a Skills section
+- **Status:** Accepted (user asked for "a skills section"; sources by Claude, following D-4.03-3)
+- **Context:** While Phase 5.01 was being written up, the user asked for a Skills section and an Add-ons section in the store.
+- **Decision:** A Skills section lists skills from the same places as the Skills page: the official skills hub and the community hubs, each safety-scanned (a "caution" result asks first, a "dangerous" one is never offered). On Wisp, Download adds the skill to Will (through Hermes, as the Skills page does) and Send to agent asks Will in a background chat to add it and say what it does. On other distros, Download saves the skill folder (`SKILL.md` and its files) where the user picks, so any agent that reads skills can use it, and Send to agent copies a prompt to add it.
+- **Alternatives considered:** None offered; the sources follow D-4.03-3.
+- **Consequences:** The store and the Skills page share one list of sources and one safety check. Skills don't go through Flathub or the distro's packages, so D-5.01-3's open-source rule is checked from each skill's own licence where it gives one.
+
+### D-5.01-8 · 2026-12-06 · The store has an Add-ons section with desktop add-ons and Will's plugins
+- **Status:** Accepted (user asked for "an add-ons section" and picked "Both, in two rows")
+- **Context:** Asked together with D-5.01-7. Options were desktop add-ons (GNOME Shell extensions), Will's plugins (Hermes plugins), or both.
+- **Decision:** One Add-ons section with two rows. Desktop add-ons: GNOME Shell extensions from extensions.gnome.org (its rules already require a GPL-compatible open-source licence), only those that support the running GNOME Shell version; Download installs through GNOME Shell's own extensions D-Bus service, which shows GNOME's install prompt. Will's plugins: Hermes's plugin catalog, the same list as the Plugins page (D-4.03-4), installed the same way. Send to agent asks Will in a background chat to install either kind (on other distros it copies the prompt, D-5.01-5).
+- **Alternatives considered:** Desktop add-ons only; Will's plugins only.
+- **Consequences:** (Claude, within the decision) The desktop add-ons row shows only on a GNOME desktop, and the Will's plugins row only on Wisp, since other distros have no Will. Add-ons Will builds himself (D-4.06-3) stay on the Self-building page, not in the store.
