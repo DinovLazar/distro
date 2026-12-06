@@ -182,3 +182,16 @@ The only home for the stack: base system, build tooling, components and their ex
 | Wisp motion | GNOME Shell `ease()` / `Clutter.Timeline` in the spotlight extension; Svelte transitions through `apps/wisp-chat/src/lib/motion.ts` | D-7.04-6 |
 | Tested against | Wisp extension in a headless GNOME Shell 46 (Ubuntu 24.04) with animations forced on and off; the two effect extensions are not yet tested (wait for the VM) | — |
 | Test VM | `distro-gnome`: 3D acceleration on (VMSVGA, 128 MB), 2026-12-06 | — |
+
+## 2026-12-06 · Settings, usage, activity and phone chat (D-4.04-1 to 6)
+
+| What | Value | Decision |
+|---|---|---|
+| Hermes desktop backend | `hermes serve --host 127.0.0.1 --port 0`, started by the Wisp app on demand, ready line `HERMES_BACKEND_READY port=N`, token in `HERMES_DASHBOARD_SESSION_TOKEN`, sent as header `X-Hermes-Session-Token`; stopped after 10 idle minutes or with the app (PR_SET_PDEATHSIG); one per computer; about 300 MB while running | D-4.04-5 |
+| Usage | `GET /api/analytics/usage?days=N` (7, 30 or 90); plan limits from `hermes usage --json` | D-4.04-5 |
+| Activity | API server (8642) `GET /api/sessions?limit=30`, then `/api/sessions/{id}/messages` for chats with tool calls | D-4.04-4 |
+| Phone chat | `GET/PUT /api/messaging/platforms[/{id}]` (`{enabled, env, clear_env}`); Telegram quick setup `/api/messaging/telegram/onboarding/start`, `/{id}`, `/{id}/apply` (Nous Research setup service); WhatsApp `/api/messaging/whatsapp/onboarding/start` (`mode` bot or self-chat), `/{id}`, `/{id}/apply` (Baileys bridge installed by npm into `~/.hermes/scripts/whatsapp-bridge` the first time) | D-4.04-2, D-4.04-3 |
+| Settings | `/api/env` (keys `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_API_KEY`, `OPENROUTER_API_KEY`), `/api/providers/validate`, `/api/providers/oauth` (openai-codex device code; claude-code external), `/api/providers/custom-endpoints`, `/api/model/info`, `/api/model/set`, `/api/config` (`agent.reasoning_effort`), `/api/mcp/servers`, `/api/mcp/catalog`, `/api/mcp/catalog/install`; how careful Will is in `~/.config/wisp/autonomy.json` | D-4.04-6 |
+| Gateway restart | Hermes exits the gateway with code 75 after a change; `wisp-engine.service` `Restart=on-failure`, `RestartSec=10`; fallback `systemctl --user restart --no-block wisp-engine.service` | D-4.04-5 |
+| New dependency | Rust crate `qrcode` 0.14 (`default-features = false`, `features = ["svg"]`) for the QR codes | D-4.04-2 |
+| Tested against | Real Hermes Agent v0.23.6 in the cloud (Python 3.14 venv, stand-in OpenAI model): usage, activity, phone forms, keys, model, effort, local model and MCP all pass (`live_tests.rs`). Telegram quick QR, ChatGPT sign-in and the WhatsApp QR could not reach their servers from the cloud. `cargo test` 19 pass, 2 ignored; svelte-check clean | — |

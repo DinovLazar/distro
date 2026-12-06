@@ -27,6 +27,8 @@ tokio = { version = "1", features = ["process", "time", "macros", "sync"] }
 zbus = "5"
 base64 = "0.22"
 libc = "0.2"
+# QR codes for the phone-chat setups (Phase 4.04), drawn as SVG.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 [profile.release]
 codegen-units = 1

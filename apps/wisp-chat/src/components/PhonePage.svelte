@@ -1,0 +1,469 @@
+<script lang="ts">
+  // Phone chat (Phase 4.04): talk to Will from an app you already use.
+  // Hermes Agent's gateway does the talking (D-4.01-2); chats from the
+  // phone show up in the chat list with the app's name. Telegram and
+  // WhatsApp get a guided QR setup, Signal, Discord and Slack a short form
+  // (D-4.04-2). Telegram offers the quick QR first, where Hermes's setup
+  // service (Nous Research) makes the bot, and a bot you make yourself
+  // with BotFather (D-4.04-3).
+  import { onDestroy, onMount } from "svelte";
+  import { wispSlide } from "../lib/motion";
+  import { openUrl } from "@tauri-apps/plugin-opener";
+  import { asEngineError } from "../lib/engine";
+  import {
+    FIELD_WORDS,
+    PHONE_STATE,
+    phoneApps,
+    phoneCancelSetup,
+    phoneForget,
+    phoneSave,
+    phoneSetEnabled,
+    telegramQuickFinish,
+    telegramQuickPoll,
+    telegramQuickStart,
+    whatsappFinish,
+    whatsappPoll,
+    whatsappStart,
+    type PhoneApp,
+    type QuickStart,
+    type WhatsAppState,
+  } from "../lib/harness";
+  import Icon from "./Icon.svelte";
+  import Switch from "./Switch.svelte";
+
+  let { onSub }: { onSub: (title: string | null) => void } = $props();
+
+  const ABOUT: Record<string, string> = {
+    telegram: "Scan a code and Will gets its own Telegram bot.",
+    whatsapp: "Link Will like WhatsApp Web, by scanning a code.",
+    signal: "Needs signal-cli running on a computer.",
+    discord: "A Discord bot you make in the Developer Portal.",
+    slack: "A Slack app in your workspace.",
+  };
+  const TILE: Record<string, { bg: string; fg: string; letter: string }> = {
+    telegram: { bg: "#E3F2FC", fg: "#1D8BD1", letter: "T" },
+    whatsapp: { bg: "#E2F7EA", fg: "#1E9E57", letter: "W" },
+    signal: { bg: "#E6ECFD", fg: "#3A66E3", letter: "S" },
+    discord: { bg: "#ECEBFD", fg: "#5865F2", letter: "D" },
+    slack: { bg: "#F7E8F2", fg: "#9B2C74", letter: "S" },
+  };
+
+  let apps = $state<PhoneApp[] | null>(null);
+  let problem = $state("");
+  let busy = $state<Record<string, boolean>>({});
+  let openId = $state<string | null>(null);
+  const open = $derived(apps?.find((a) => a.id === openId) ?? null);
+
+  // The open app's form and setups.
+  let values = $state<Record<string, string>>({});
+  let saving = $state(false);
+  let note = $state<{ tone: string; text: string } | null>(null);
+  let manual = $state(false);
+  let confirmForget = $state(false);
+  let quick = $state<QuickStart | null>(null);
+  let quickBot = $state<string | null>(null);
+  let wa = $state<WhatsAppState | null>(null);
+  let waMode = $state<"self-chat" | "bot">("self-chat");
+  let waSince = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  async function load() {
+    try {
+      apps = await phoneApps();
+      problem = "";
+    } catch (e) {
+      problem = asEngineError(e).message;
+      apps ??= [];
+    }
+  }
+
+  onMount(() => {
+    load();
+    const t = setInterval(() => {
+      if (!openId) load();
+    }, 15_000);
+    return () => clearInterval(t);
+  });
+  onDestroy(() => stopSetups());
+
+  function stopSetups() {
+    clearTimeout(timer);
+    if (quick) phoneCancelSetup("telegram", quick.pairing_id).catch(() => {});
+    if (wa && wa.status !== "connected") phoneCancelSetup("whatsapp", wa.pairing_id).catch(() => {});
+    quick = null;
+    wa = null;
+  }
+
+  function show(app: PhoneApp) {
+    openId = app.id;
+    values = {};
+    note = null;
+    manual = false;
+    confirmForget = false;
+    quickBot = null;
+    onSub(app.name);
+  }
+
+  /** Called by the panel's back arrow and Esc: true if handled here. */
+  export function back(): boolean {
+    if (!openId) return false;
+    stopSetups();
+    openId = null;
+    onSub(null);
+    load();
+    return true;
+  }
+
+  async function flip(app: PhoneApp, on: boolean) {
+    busy[app.id] = true;
+    try {
+      await phoneSetEnabled(app.id, on);
+      await load();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      busy[app.id] = false;
+    }
+  }
+
+  async function save(app: PhoneApp) {
+    const missing = app.fields.find((f) => f.required && !f.set && !values[f.key]?.trim());
+    if (missing) {
+      note = { tone: "bad", text: `Fill in “${words(missing.key, missing.label).label}”.` };
+      return;
+    }
+    saving = true;
+    note = null;
+    try {
+      await phoneSave(app.id, values);
+      values = {};
+      manual = false;
+      note = { tone: "good", text: `Saved. Will is connecting to ${app.name}.` };
+      await load();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function forget(app: PhoneApp) {
+    saving = true;
+    try {
+      await phoneForget(app.id);
+      confirmForget = false;
+      note = { tone: "", text: `${app.name} is off and its settings are gone.` };
+      await load();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      saving = false;
+    }
+  }
+
+  // --- Telegram quick setup ---
+  async function startQuick() {
+    note = null;
+    saving = true;
+    try {
+      quick = await telegramQuickStart();
+      pollQuick();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function pollQuick() {
+    if (!quick) return;
+    try {
+      const s = await telegramQuickPoll(quick.pairing_id);
+      if (s.status === "ready" && s.owner_user_id) {
+        quickBot = s.bot_username;
+        await telegramQuickFinish(quick.pairing_id, s.owner_user_id);
+        quick = null;
+        note = { tone: "good", text: `Done. Say hi to ${s.bot_username ? "@" + s.bot_username : "your new bot"} in Telegram.` };
+        await load();
+        return;
+      }
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+      quick = null;
+      return;
+    }
+    timer = setTimeout(pollQuick, 2500);
+  }
+
+  // --- WhatsApp ---
+  async function startWhatsApp(again: boolean) {
+    note = null;
+    saving = true;
+    try {
+      wa = await whatsappStart(waMode, again);
+      waSince = Date.now();
+      pollWhatsApp();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function pollWhatsApp() {
+    if (!wa) return;
+    if (wa.status === "connected") {
+      try {
+        await whatsappFinish(wa.pairing_id, waMode);
+        const who = wa.account_name ?? wa.account_phone;
+        note = {
+          tone: "good",
+          text:
+            waMode === "self-chat"
+              ? `Linked${who ? ` to ${who}` : ""}. Talk to Will in WhatsApp’s “Message yourself” chat.`
+              : `Linked${who ? ` to ${who}` : ""}. Message that number to talk to Will.`,
+        };
+        wa = null;
+        await load();
+      } catch (e) {
+        note = { tone: "bad", text: asEngineError(e).message };
+      }
+      return;
+    }
+    if (wa.status === "error" || wa.status === "expired" || wa.status === "cancelled") {
+      note = { tone: "bad", text: wa.problem ?? "The code ran out. Try again." };
+      wa = null;
+      return;
+    }
+    if (!wa.qr_svg && Date.now() - waSince > 180_000) {
+      note = { tone: "bad", text: "WhatsApp didn’t answer. Check the internet connection and try again." };
+      stopSetups();
+      return;
+    }
+    timer = setTimeout(async () => {
+      if (!wa) return;
+      try {
+        wa = await whatsappPoll(wa.pairing_id);
+      } catch (e) {
+        note = { tone: "bad", text: asEngineError(e).message };
+        wa = null;
+        return;
+      }
+      pollWhatsApp();
+    }, 2000);
+  }
+
+  function words(key: string, fallback: string) {
+    return FIELD_WORDS[key] ?? { label: fallback, help: "" };
+  }
+
+  function setUp(app: PhoneApp) {
+    return app.state !== "not-set-up";
+  }
+</script>
+
+{#snippet form(app: PhoneApp)}
+  <form
+    class="hp-card"
+    transition:wispSlide
+    onsubmit={(e) => {
+      e.preventDefault();
+      save(app);
+    }}
+  >
+    {#each app.fields as f (f.key)}
+      {@const w = words(f.key, f.label)}
+      <label class="hp-field">
+        <span class="hp-label">{w.label}{f.required ? "" : " (optional)"}</span>
+        <input
+          class="hp-input"
+          type={f.secret ? "password" : "text"}
+          bind:value={values[f.key]}
+          placeholder={f.set ? `Saved${f.preview && !f.secret ? `: ${f.preview}` : ""}. Type to change` : (w.placeholder ?? "")}
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <span class="hp-sub help">
+          {w.help || f.help}
+          {#if f.url}<button type="button" class="inline-link" onclick={() => openUrl(f.url!)}>Open</button>{/if}
+        </span>
+      </label>
+    {/each}
+    <div class="hp-actions">
+      <button type="submit" class="hp-btn blue" disabled={saving}>{saving ? "Saving…" : setUp(app) ? "Save" : "Save and turn on"}</button>
+    </div>
+  </form>
+{/snippet}
+
+{#if open}
+  {@const app = open}
+  <div class="hp">
+    <div class="head">
+      <span class="tile big" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
+      <span class="hp-row-text">
+        <span class="hp-name">{app.name}</span>
+        <span class="state {app.state}"><span class="dot"></span>{PHONE_STATE[app.state]}</span>
+      </span>
+      {#if setUp(app)}
+        <Switch on={app.state !== "off"} busy={busy[app.id]} label="Use {app.name}" onChange={(on) => flip(app, on)} />
+      {/if}
+    </div>
+    {#if app.problem}<p class="hp-note bad">{app.problem}</p>{/if}
+    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+
+    {#if app.id === "telegram"}
+      {#if quick}
+        <div class="hp-card qr-card" transition:wispSlide>
+          {#if quick.qr_svg}<div class="qr" aria-label="QR code">{@html quick.qr_svg}</div>{/if}
+          <p class="steps">Scan this with your phone’s camera, or open it here, then press <b>Start</b> in Telegram. Telegram asks you to confirm the new bot.</p>
+          <div class="hp-actions">
+            <button class="hp-btn" onclick={stopSetups}>Cancel</button>
+            <button class="hp-btn blue" onclick={() => openUrl(quick!.link)}>Open Telegram</button>
+          </div>
+          <div class="hp-loading"><span class="hp-spin"></span>Waiting for Telegram…</div>
+        </div>
+      {:else if !setUp(app) && !manual}
+        <div class="hp-card">
+          <span class="hp-name">Quick setup</span>
+          <p class="hp-sub">Will gets a bot of its own and only you can talk to it. Hermes’s setup service (Nous Research) makes the bot for you; the bot’s key passes through it once.</p>
+          <button class="hp-btn blue" disabled={saving} onclick={startQuick}>{saving ? "Starting…" : "Make Will’s bot"}</button>
+        </div>
+      {/if}
+      {#if !quick}
+        {#if manual || setUp(app)}
+          {#if !setUp(app)}
+            <p class="hp-sub pad">In Telegram, message <button class="inline-link" onclick={() => openUrl("https://t.me/BotFather")}>@BotFather</button>, send <code>/newbot</code>, pick a name, and paste the token it gives you here.</p>
+          {/if}
+          {@render form(app)}
+        {:else}
+          <button class="hp-link" onclick={() => (manual = true)}><Icon name="compose" size={13} /><span>Or make the bot yourself with BotFather</span></button>
+        {/if}
+      {/if}
+    {:else if app.id === "whatsapp"}
+      {#if wa}
+        <div class="hp-card qr-card" transition:wispSlide>
+          {#if wa.qr_svg}
+            <div class="qr" aria-label="QR code">{@html wa.qr_svg}</div>
+            <p class="steps">On your phone: WhatsApp › <b>Settings</b> › <b>Linked devices</b> › <b>Link a device</b>, then scan this.</p>
+          {:else}
+            <div class="hp-loading"><span class="hp-spin"></span>Getting WhatsApp ready… The first time takes about a minute.</div>
+          {/if}
+          <div class="hp-actions"><button class="hp-btn" onclick={stopSetups}>Cancel</button></div>
+        </div>
+      {:else}
+        <div class="hp-card">
+          <span class="hp-name">{setUp(app) ? "Link again" : "Link WhatsApp"}</span>
+          <div class="choices" role="radiogroup" aria-label="Which number">
+            <button role="radio" aria-checked={waMode === "self-chat"} class="choice" class:on={waMode === "self-chat"} onclick={() => (waMode = "self-chat")}>
+              <span class="hp-name">My own number</span>
+              <span class="hp-sub">Talk to Will in “Message yourself”. Nobody else can.</span>
+            </button>
+            <button role="radio" aria-checked={waMode === "bot"} class="choice" class:on={waMode === "bot"} onclick={() => (waMode = "bot")}>
+              <span class="hp-name">A number just for Will</span>
+              <span class="hp-sub">Use a second phone number. People you allow message it.</span>
+            </button>
+          </div>
+          <button class="hp-btn blue" disabled={saving} onclick={() => startWhatsApp(setUp(app))}>{saving ? "Starting…" : "Show the QR code"}</button>
+        </div>
+      {/if}
+    {:else}
+      {@render form(app)}
+    {/if}
+
+    {#if setUp(app) && !quick && !wa}
+      {#if confirmForget}
+        <div class="hp-note">
+          Turn {app.name} off and forget its settings?
+          <div class="hp-actions" style="margin-top: 8px">
+            <button class="hp-btn small" onclick={() => (confirmForget = false)}>Cancel</button>
+            <button class="hp-btn small red" disabled={saving} onclick={() => forget(app)}>Forget</button>
+          </div>
+        </div>
+      {:else}
+        <button class="hp-link danger" onclick={() => (confirmForget = true)}><Icon name="trash" size={13} /><span>Forget {app.name}</span></button>
+      {/if}
+    {/if}
+  </div>
+{:else}
+  <div class="hp">
+    <p class="hp-intro">Talk to Will from your phone, through an app you already use. Those chats show up with the rest.</p>
+    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    {#if apps === null}
+      <div class="hp-loading"><span class="hp-spin"></span>Starting Will’s settings…</div>
+    {:else}
+      <div class="hp-list">
+        {#each apps as app (app.id)}
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div class="hp-row click app" onclick={() => show(app)}>
+            <span class="tile" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
+            <span class="hp-row-text">
+              <span class="hp-name">{app.name}</span>
+              {#if setUp(app)}
+                <span class="state {app.state}"><span class="dot"></span>{PHONE_STATE[app.state]}</span>
+              {:else}
+                <span class="hp-sub">{ABOUT[app.id]}</span>
+              {/if}
+            </span>
+            {#if setUp(app)}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <span class="hp-switch" onclick={(e) => e.stopPropagation()}>
+                <Switch on={app.state !== "off"} busy={busy[app.id]} label="Use {app.name}" onChange={(on) => flip(app, on)} />
+              </span>
+            {:else}
+              <span class="go"><Icon name="next" size={12} /></span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+      <p class="hp-sub pad">Only people you allow can talk to Will. Will asks the same questions on the phone as on the PC before it acts.</p>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .app { align-items: center; }
+  .tile {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .tile.big { width: 40px; height: 40px; border-radius: 12px; font-size: 18px; }
+  .go { color: var(--t3); display: grid; place-items: center; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 0 6px 4px; }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t3); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wisp-dot-gray); }
+  .state.on .dot { background: var(--wisp-dot-green); }
+  .state.on { color: #1E7A4C; }
+  .state.connecting .dot { background: #fff; box-shadow: 0 0 0 1.5px #B9BAC0; }
+  .state.problem .dot { background: var(--danger); }
+  .state.problem { color: var(--danger); }
+  .qr-card { align-items: center; text-align: center; }
+  .qr { width: 200px; height: 200px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--wisp-border); }
+  .qr :global(svg) { width: 100%; height: 100%; display: block; }
+  .steps { font-size: 12.5px; line-height: 1.5; color: var(--wisp-text-secondary); }
+  .qr-card .hp-actions { align-self: stretch; justify-content: center; }
+  .choices { display: flex; flex-direction: column; gap: 6px; }
+  .choice {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: var(--wisp-radius-control);
+    box-shadow: 0 0 0 1px var(--wisp-border);
+  }
+  .choice.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(79, 107, 255, 0.04); }
+  .choice .hp-name { font-size: 13px; }
+  .help { padding: 0 2px; }
+  .pad { padding: 0 8px; line-height: 1.5; }
+  .inline-link { color: var(--accent-text); font-size: inherit; font-weight: 500; padding: 0; }
+  .inline-link:hover { text-decoration: underline; }
+  code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11.5px; }
+  .hp-link.danger { color: var(--danger); }
+  .hp-link.danger:hover { background: rgba(194, 65, 45, 0.08); }
+</style>

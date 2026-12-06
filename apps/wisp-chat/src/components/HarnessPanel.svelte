@@ -2,16 +2,21 @@
   // Extended-view's right panel (Phase 4.01): the parts of the harness,
   // under three headings (D-4.01-2). A part opens as a page inside this
   // panel, with a back arrow, while the chat stays in the middle
-  // (D-4.01-1). Crons, Skills and Plugins are built (Phase 4.03); until
-  // the rest of Part 4 builds the others, each says what it will hold and
-  // which phase brings it.
+  // (D-4.01-1). Crons, Skills and Plugins are built (Phase 4.03), Usage,
+  // Activity, Phone chat and Settings too (Phase 4.04); until the rest of
+  // Part 4 builds Memory and Self-building, each says what it will hold
+  // and which phase brings it.
   import { tick } from "svelte";
   import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
+  import ActivityPage from "./ActivityPage.svelte";
   import CronsPage from "./CronsPage.svelte";
   import Icon from "./Icon.svelte";
+  import PhonePage from "./PhonePage.svelte";
   import PluginsPage from "./PluginsPage.svelte";
+  import SettingsPage from "./SettingsPage.svelte";
   import SkillsPage from "./SkillsPage.svelte";
+  import UsagePage from "./UsagePage.svelte";
 
   let {
     onClose,
@@ -81,6 +86,18 @@
       {:else if part.id === "plugins"}
         <div in:wispFly={{ x: 18 }}>
           <PluginsPage bind:this={page} onSub={(t) => (sub = t)} />
+        </div>
+      {:else if part.id === "usage"}
+        <div in:wispFly={{ x: 18 }}><UsagePage /></div>
+      {:else if part.id === "activity"}
+        <div in:wispFly={{ x: 18 }}><ActivityPage {onOpenChat} /></div>
+      {:else if part.id === "phone"}
+        <div in:wispFly={{ x: 18 }}>
+          <PhonePage bind:this={page} onSub={(t) => (sub = t)} />
+        </div>
+      {:else if part.id === "settings"}
+        <div in:wispFly={{ x: 18 }}>
+          <SettingsPage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else}
       <article class="page" in:wispFly={{ x: 18 }}>

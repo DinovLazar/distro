@@ -24,8 +24,9 @@ button {
     opacity 0.14s ease-out, transform 0.1s ease-out;
   -webkit-tap-highlight-color: transparent;
 }
-/* Small buttons sink when pressed; wide rows only change colour. */
-:is(.pill, .send, .ib, .harness, .close, .new-chat, .icon-btn, .back, .hp-btn, .hp-primary,
+/* Small buttons sink when pressed; wide rows only change colour. Only
+   buttons: the harness panel itself is a div.harness and must not sink. */
+button:is(.pill, .send, .ib, .harness, .close, .new-chat, .icon-btn, .back, .hp-btn, .hp-primary,
   .hp-icon-btn, .hp-chip, .starter, .confirm, .cancel, .danger, .more, .run, .rm, .jump, .act):active:not(:disabled) {
   transform: scale(0.95);
 }

@@ -6,19 +6,29 @@
 //! linked chats, Phase 3.02) and keeps the list of projects
 //! (`projects.rs`, Phase 4.02). The harness pages Crons, Skills and
 //! Plugins (Phase 4.03) are `crons.rs`, `skills.rs` and `plugins.rs`; the
-//! last two run Hermes's own command line (`hermes.rs`).
+//! last two run Hermes's own command line (`hermes.rs`). Settings, Usage,
+//! Activity and Phone chat (Phase 4.04) are `settings.rs`, `usage.rs`,
+//! `activity.rs` and `phone.rs`; all but Activity go through Hermes's
+//! settings backend, `hermes serve`, started when needed (`backend.rs`).
 
+mod activity;
+mod backend;
 mod crons;
 mod engine;
 mod hermes;
 mod link;
+mod phone;
 mod plugins;
 mod projects;
+mod settings;
 mod skills;
+mod usage;
 mod voice;
 
 #[cfg(test)]
 mod harness_tests;
+#[cfg(test)]
+mod live_tests;
 
 use serde::Serialize;
 
@@ -142,6 +152,40 @@ pub fn run() {
             plugins::search_plugins,
             plugins::install_plugin,
             plugins::remove_plugin,
+            usage::usage,
+            usage::plan_limits,
+            activity::activity,
+            phone::phone_apps,
+            phone::phone_set_enabled,
+            phone::phone_save,
+            phone::phone_forget,
+            phone::telegram_quick_start,
+            phone::telegram_quick_poll,
+            phone::telegram_quick_finish,
+            phone::whatsapp_start,
+            phone::whatsapp_poll,
+            phone::whatsapp_finish,
+            phone::phone_cancel_setup,
+            settings::providers,
+            settings::save_key,
+            settings::remove_key,
+            settings::chatgpt_sign_in,
+            settings::chatgpt_sign_in_status,
+            settings::chatgpt_sign_out,
+            settings::add_local_model,
+            settings::remove_local_model,
+            settings::default_model,
+            settings::set_default_model,
+            settings::set_default_effort,
+            settings::mcp_servers,
+            settings::set_mcp_enabled,
+            settings::remove_mcp,
+            settings::mcp_sign_in,
+            settings::mcp_catalog,
+            settings::add_mcp_from_catalog,
+            settings::add_mcp,
+            settings::autonomy_level,
+            settings::set_autonomy_level,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

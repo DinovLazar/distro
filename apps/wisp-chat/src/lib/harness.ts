@@ -1,6 +1,8 @@
-// The harness pages built in Phase 4.03: Crons, Skills and Plugins. The
-// work happens on the Rust side (src-tauri/src/crons.rs, skills.rs,
-// plugins.rs), which talks to Hermes Agent, Will's engine.
+// The harness pages: Crons, Skills and Plugins (Phase 4.03), Usage,
+// Activity, Phone chat and Settings (Phase 4.04). The work happens on the
+// Rust side (src-tauri/src/crons.rs, skills.rs, plugins.rs, usage.rs,
+// activity.rs, phone.rs, settings.rs), which talks to Hermes Agent, Will's
+// engine.
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatSummary } from "./engine";
 
@@ -168,3 +170,202 @@ export const ORIGIN_LABEL: Record<Plugin["origin"], string> = {
   catalog: "From the catalog",
   link: "From a link",
 };
+
+// --- Usage (4.04) ----------------------------------------------------------
+
+export type Usage = {
+  days: number;
+  totals: {
+    input: number;
+    output: number;
+    cache_read: number;
+    reasoning: number;
+    cost: number;
+    actual_cost: number;
+    chats: number;
+    calls: number;
+  };
+  daily: { day: string; tokens: number; cost: number; chats: number }[];
+  models: { model: string; tokens: number; cost: number; chats: number }[];
+  tools: { tool: string; count: number }[];
+};
+
+export type Plan = {
+  title: string;
+  plan: string | null;
+  windows: { label: string; used_percent: number | null; resets_at: string | null; detail: string | null }[];
+};
+
+export const getUsage = (days: number) => invoke<Usage>("usage", { days });
+export const planLimits = () => invoke<Plan | null>("plan_limits");
+
+/** 1234 -> "1.2K", 3400000 -> "3.4M". */
+export function compact(n: number): string {
+  if (n < 1000) return String(Math.round(n));
+  const units = ["K", "M", "B"];
+  let v = n;
+  let i = -1;
+  while (v >= 1000 && i < units.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}${units[i]}`;
+}
+
+/** 0.004 -> "<$0.01", 1.5 -> "$1.50". */
+export function dollars(n: number): string {
+  if (n <= 0) return "$0";
+  if (n < 0.01) return "<$0.01";
+  return `$${n.toFixed(n < 100 ? 2 : 0)}`;
+}
+
+/** Every day of the range, oldest first, the missing ones as zero. */
+export function fillDays(u: Usage, now = new Date()): Usage["daily"] {
+  const byDay = new Map(u.daily.map((d) => [d.day, d]));
+  const out: Usage["daily"] = [];
+  for (let i = u.days - 1; i >= 0; i--) {
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    out.push(byDay.get(key) ?? { day: key, tokens: 0, cost: 0, chats: 0 });
+  }
+  return out;
+}
+
+// --- Activity (4.04) -------------------------------------------------------
+
+export type Step = {
+  id: string;
+  chat_id: string;
+  chat_name: string;
+  source: string;
+  tool: string;
+  detail: string;
+  at: number;
+  state: "running" | "done" | "failed";
+  problem: string | null;
+};
+
+export const getActivity = () => invoke<Step[]>("activity");
+
+/** "Today", "Yesterday", "Monday", "3 December". */
+export function dayHeading(seconds: number, now = new Date()): string {
+  const t = new Date(seconds * 1000);
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+  const ago = Math.round((today - day) / 86_400_000);
+  if (ago <= 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  if (ago < 7) return t.toLocaleDateString(undefined, { weekday: "long" });
+  return t.toLocaleDateString(undefined, { day: "numeric", month: "long" });
+}
+
+// --- Phone chat (4.04) -----------------------------------------------------
+
+export type PhoneField = {
+  key: string;
+  label: string;
+  help: string;
+  secret: boolean;
+  required: boolean;
+  set: boolean;
+  preview: string | null;
+  url: string | null;
+};
+
+export type PhoneApp = {
+  id: "telegram" | "whatsapp" | "signal" | "discord" | "slack" | string;
+  name: string;
+  state: "on" | "connecting" | "problem" | "off" | "not-set-up";
+  problem: string | null;
+  fields: PhoneField[];
+};
+
+export type QuickStart = { pairing_id: string; link: string; qr_svg: string | null; expires_at: string };
+export type QuickState = { status: string; bot_username: string | null; owner_user_id: string | null };
+export type WhatsAppState = {
+  pairing_id: string;
+  status: "starting" | "waiting" | "connected" | "error" | "expired" | "cancelled" | string;
+  qr_svg: string | null;
+  account_name: string | null;
+  account_phone: string | null;
+  problem: string | null;
+};
+
+export const phoneApps = () => invoke<PhoneApp[]>("phone_apps");
+export const phoneSetEnabled = (id: string, enabled: boolean) => invoke<void>("phone_set_enabled", { id, enabled });
+export const phoneSave = (id: string, values: Record<string, string>) => invoke<void>("phone_save", { id, values });
+export const phoneForget = (id: string) => invoke<void>("phone_forget", { id });
+export const telegramQuickStart = () => invoke<QuickStart>("telegram_quick_start");
+export const telegramQuickPoll = (pairingId: string) => invoke<QuickState>("telegram_quick_poll", { pairingId });
+export const telegramQuickFinish = (pairingId: string, ownerUserId: string) =>
+  invoke<void>("telegram_quick_finish", { pairingId, ownerUserId });
+export const whatsappStart = (mode: string, again: boolean) => invoke<WhatsAppState>("whatsapp_start", { mode, again });
+export const whatsappPoll = (pairingId: string) => invoke<WhatsAppState>("whatsapp_poll", { pairingId });
+export const whatsappFinish = (pairingId: string, mode: string) => invoke<void>("whatsapp_finish", { pairingId, mode });
+export const phoneCancelSetup = (app: string, pairingId: string) => invoke<void>("phone_cancel_setup", { app, pairingId });
+
+export const PHONE_STATE: Record<PhoneApp["state"], string> = {
+  on: "On",
+  connecting: "Connecting…",
+  problem: "Not working",
+  off: "Off",
+  "not-set-up": "Not set up",
+};
+
+/** Plain words for the form fields Hermes asks for. */
+export const FIELD_WORDS: Record<string, { label: string; help: string; placeholder?: string }> = {
+  TELEGRAM_BOT_TOKEN: { label: "Bot token", help: "BotFather gives it to you when you make the bot.", placeholder: "123456789:AA…" },
+  TELEGRAM_ALLOWED_USERS: { label: "Who may talk to Will", help: "Your Telegram user ID (a number; @userinfobot tells you). Separate several with commas.", placeholder: "123456789" },
+  DISCORD_BOT_TOKEN: { label: "Bot token", help: "From the Discord Developer Portal: your app, then Bot, then Reset Token." },
+  DISCORD_ALLOWED_USERS: { label: "Who may talk to Will", help: "Discord user IDs, separated by commas.", placeholder: "284102345871466496" },
+  SLACK_BOT_TOKEN: { label: "Bot token", help: "Starts with xoxb-. From your Slack app’s OAuth & Permissions page.", placeholder: "xoxb-…" },
+  SLACK_APP_TOKEN: { label: "App token", help: "Starts with xapp-. From Basic Information, App-Level Tokens (with connections:write).", placeholder: "xapp-…" },
+  SLACK_ALLOWED_USERS: { label: "Who may talk to Will", help: "Slack member IDs, separated by commas.", placeholder: "U01ABCDEF" },
+  SIGNAL_HTTP_URL: { label: "signal-cli address", help: "Signal needs signal-cli running as a service on this PC or another one.", placeholder: "http://127.0.0.1:8080" },
+  SIGNAL_ACCOUNT: { label: "Will’s Signal number", help: "The number signal-cli is registered with, with the country code.", placeholder: "+15551234567" },
+  SIGNAL_ALLOWED_USERS: { label: "Who may talk to Will", help: "Phone numbers, separated by commas.", placeholder: "+15557654321" },
+};
+
+// --- Settings (4.04) -------------------------------------------------------
+
+export type Providers = {
+  keys: { id: string; name: string; set: boolean; preview: string | null; url: string }[];
+  chatgpt: { signed_in: boolean; who: string | null };
+  claude_code: { signed_in: boolean; who: string | null };
+  local: { id: string; name: string; address: string; model: string; in_use: boolean }[];
+};
+export type DefaultModel = { provider: string; model: string; effort: string };
+export type McpServer = { name: string; reach: string; enabled: boolean; oauth: boolean; from_plugin: boolean };
+export type CatalogMcp = { name: string; description: string; oauth: boolean; needs: string[]; installed: boolean };
+export type Level = "careful" | "balanced" | "free";
+
+export const getProviders = () => invoke<Providers>("providers");
+export const saveKey = (id: string, key: string) => invoke<string | null>("save_key", { id, key });
+export const removeKey = (id: string) => invoke<void>("remove_key", { id });
+export const chatgptSignIn = () => invoke<{ session_id: string; code: string; url: string }>("chatgpt_sign_in");
+export const chatgptSignInStatus = (sessionId: string) =>
+  invoke<[string, string | null]>("chatgpt_sign_in_status", { sessionId });
+export const chatgptSignOut = () => invoke<void>("chatgpt_sign_out");
+export const addLocalModel = (address: string, model: string) => invoke<void>("add_local_model", { address, model });
+export const removeLocalModel = (id: string) => invoke<void>("remove_local_model", { id });
+export const getDefaultModel = () => invoke<DefaultModel>("default_model");
+export const setDefaultModel = (provider: string, model: string, sure = false) =>
+  invoke<string | null>("set_default_model", { provider, model, sure });
+export const setDefaultEffort = (effort: string) => invoke<void>("set_default_effort", { effort });
+export const mcpServers = () => invoke<McpServer[]>("mcp_servers");
+export const setMcpEnabled = (name: string, enabled: boolean) => invoke<void>("set_mcp_enabled", { name, enabled });
+export const removeMcp = (name: string) => invoke<void>("remove_mcp", { name });
+export const mcpSignIn = (name: string) => invoke<string>("mcp_sign_in", { name });
+export const mcpCatalog = (query: string) => invoke<CatalogMcp[]>("mcp_catalog", { query });
+export const addMcpFromCatalog = (name: string, env: Record<string, string>) =>
+  invoke<void>("add_mcp_from_catalog", { name, env });
+export const addMcp = (name: string, address: string) => invoke<void>("add_mcp", { name, address });
+export const autonomyLevel = () => invoke<Level>("autonomy_level");
+export const setAutonomyLevel = (level: Level) => invoke<void>("set_autonomy_level", { level });
+
+/** The three levels (D-2.01-4), as the wisp-autonomy plugin applies them. */
+export const LEVELS: { id: Level; name: string; about: string }[] = [
+  { id: "careful", name: "Careful", about: "Asks before every change. Reading and looking around is free." },
+  { id: "balanced", name: "Balanced", about: "Works freely in its own folders; asks before installing, changing settings or touching your other files." },
+  { id: "free", name: "Free", about: "Only asks before deleting, admin changes, money and passwords." },
+];
