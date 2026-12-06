@@ -171,6 +171,17 @@ The only home for the stack: base system, build tooling, components and their ex
 | Boot catch-up | `wisp-flatpak-apps.service` runs the same script | D-7.01-14 |
 | Preinstall list | 37 Flathub apps in `wisp.preinstall` | D-7.01-16 |
 | New Fedora package | `sysprof` | D-7.01-16 |
+## 2026-12-05 — Window effects and motion (Phase 7.04)
+
+| Layer | Choice | Decision |
+|---|---|---|
+| Open and close effect | Burn My Windows v49 (`burn-my-windows@schneegans.github.com`, GPL-3.0-or-later, shell-version 45 to 51), GitHub release zip pinned by sha256 in `build.sh`; effect Glide (250 ms) through `wisp-glide.conf` | D-7.04-3, D-7.04-4, D-7.04-5 |
+| Minimise effect | Compiz alike magic lamp effect v25 (`compiz-alike-magic-lamp-effect@hermes83.github.com`, GPL-3.0, shell-version 45 to 51), extensions.gnome.org zip (version_tag 76122) pinned by sha256 | D-7.04-3, D-7.04-5 |
+| Title bar buttons | `org.gnome.desktop.wm.preferences button-layout='appmenu:minimize,close'` | D-7.04-3 |
+| Effect profile service | `wisp-window-effects.service` (systemd user, enabled globally, before `graphical-session-pre.target`) | D-7.04-5 |
+| Wisp motion | GNOME Shell `ease()` / `Clutter.Timeline` in the spotlight extension; Svelte transitions through `apps/wisp-chat/src/lib/motion.ts` | D-7.04-6 |
+| Tested against | Wisp extension in a headless GNOME Shell 46 (Ubuntu 24.04) with animations forced on and off; the two effect extensions are not yet tested (wait for the VM) | — |
+| Test VM | `distro-gnome`: 3D acceleration on (VMSVGA, 128 MB), 2026-12-06 | — |
 
 ## 2026-12-06 · Settings, usage, activity and phone chat (D-4.04-1 to 6)
 
