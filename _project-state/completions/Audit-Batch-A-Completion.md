@@ -88,7 +88,7 @@ Choices Claude made inside the fixes, all technical and easy to change (no ID of
 - **Small extras:** `recorder.stop()` gives up if the recording ended during its waits; a cancelled file search no longer logs a warning; flock retries when interrupted; `json()` only falls back to lines at the left edge after a failed try; the popup caches its measurements and copes with no primary monitor.
 - **Test bed:** the headless GNOME Shell 46 bed can no longer build the extension (`St.BoxLayout:orientation` needs GNOME 48 or later). `metadata.json` declares only 51.
 - **Tests:** no JS tests were added to the repo (there is no JS test setup); the harnesses stayed in scratch.
-- **open-questions.md and roadmap.md** are not edited in this step; the questions are in §8.
+- **open-questions.md:** the questions in §8 are Q32 to Q35 there; roadmap.md is not edited.
 - **Rebased onto Phase 2.06** (Will's hands, merged while this batch was built): `extension.js` and `wisp-engine.service` kept both sides. Because the extension now stays on through a screen lock (EXT-02), `desktop.js` refuses every call while the screen is locked, stops an action under way before its next key, click or wheel step (a key or button already down is still let go), and hides the blue edge and the Stop pill when the lock comes up. Before this batch the lock switched the whole extension off, which did the same.
 
 ## 5. Changed files
@@ -106,7 +106,7 @@ Base f1a33b8, rebased onto c212114 (Phase 2.06). Also edited after the rebase: `
 - current-state.md: NEXT keeps the VM test and gains an "Audit batch A" list of checks; Last updated, the summary's known issues, the Built table and Owed by the user follow this batch.
 - file-map.md: the two `/etc` files and this report.
 - 00_stack-and-config.md: a new dated entry (locale, user units, link scope, shared backend, restarts, projects lock, extension session modes, the GNOME 46 test bed).
-- open-questions.md: not updated in this step; the questions are in §8 and go into open-questions.md once they are put to the user.
+- open-questions.md: Q32 to Q35 added (the questions in §8).
 
 ## 7. Tested in the VM
 Not yet. Nothing in this batch has run on GNOME 51, in the VM, or as compiled Rust.
