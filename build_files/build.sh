@@ -48,10 +48,10 @@ cp -avf "/ctx/system_files"/. /
 # by version and checked by sha256. Raising a pin is how they get updated.
 BMW_VERSION=49
 BMW_URL="https://github.com/Schneegans/Burn-My-Windows/releases/download/v${BMW_VERSION}/burn-my-windows%40schneegans.github.com.zip"
-BMW_SHA256=@BMW_SHA256@
+BMW_SHA256=e3f72cf1ab726b2affde5737f3b7fbc78a767f0c266d7d8de545e609bb24000c
 LAMP_VERSION=25   # extensions.gnome.org version 25 = version_tag 76122
 LAMP_URL="https://extensions.gnome.org/download-extension/compiz-alike-magic-lamp-effect@hermes83.github.com.shell-extension.zip?version_tag=76122"
-LAMP_SHA256=@LAMP_SHA256@
+LAMP_SHA256=a3a445a0f0329b581fec6edd2c33f143eec9b267cbb9b028bb6d7bff990cc420
 install_extension() { # uuid url sha256
     local uuid="$1" url="$2" sum="$3" dir="/usr/share/gnome-shell/extensions/$1"
     curl -fsSL --retry 5 --retry-all-errors -o /tmp/extension.zip "$url"
