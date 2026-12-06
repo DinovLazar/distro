@@ -8,6 +8,13 @@ Documentation=file:///usr/lib/wisp/hermes/README.md
 
 [Service]
 Type=simple
+# Will's hands (Phase 2.06): Hermes's computer_use talks to GNOME's Wayland
+# session directly, and this engine may start before the session has told
+# systemd where it is, so say it here (GNOME's own name for it). His browser
+# updates with the image, so its own update notices are off.
+Environment=XDG_SESSION_TYPE=wayland
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=BH_UPDATE_CHECK=0
 ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
 ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
 Restart=on-failure

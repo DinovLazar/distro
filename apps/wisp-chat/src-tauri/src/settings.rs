@@ -164,6 +164,77 @@ pub async fn remove_key(id: String) -> Result<(), EngineError> {
     Ok(())
 }
 
+// --- Web search (Phase 2.06) -------------------------------------------------
+
+/// Search services Will can use with a key (D-2.06-1): (id, name, Hermes's
+/// .env key, where to get one). Without any, Will searches for free with no
+/// sign-up through Hermes's keyless services (Exa, Parallel, Firecrawl and
+/// Keenable's free plans). With keys, Hermes picks the first in this order,
+/// which is its own (tools/web_tools.py, _autodetect_backend).
+const SEARCH_KEYS: [(&str, &str, &str, &str); 5] = [
+    ("tavily", "Tavily", "TAVILY_API_KEY", "https://app.tavily.com/home"),
+    ("perplexity", "Perplexity", "PERPLEXITY_API_KEY", "https://www.perplexity.ai/account/api/keys"),
+    ("exa", "Exa", "EXA_API_KEY", "https://dashboard.exa.ai/api-keys"),
+    ("firecrawl", "Firecrawl", "FIRECRAWL_API_KEY", "https://www.firecrawl.dev/app/api-keys"),
+    ("brave", "Brave Search", "BRAVE_SEARCH_API_KEY", "https://api-dashboard.search.brave.com/app/keys"),
+];
+
+fn search_key_of(id: &str) -> Result<&'static str, EngineError> {
+    SEARCH_KEYS
+        .iter()
+        .find(|k| k.0 == id)
+        .map(|k| k.2)
+        .ok_or_else(|| EngineError::Failed(format!("Wisp has no search service called {id}.")))
+}
+
+#[derive(Serialize)]
+pub struct WebSearch {
+    /// The service Will searches with now: a name, or "Free, no sign-up".
+    using: String,
+    keys: Vec<KeyProvider>,
+}
+
+/// Which search service Will uses, and the keys saved for them.
+#[tauri::command]
+pub async fn web_search() -> Result<WebSearch, EngineError> {
+    let env = backend::get("/api/env").await?;
+    let keys: Vec<KeyProvider> = SEARCH_KEYS
+        .iter()
+        .map(|(id, name, var, url)| {
+            let v = env.get(*var).cloned().unwrap_or(Value::Null);
+            KeyProvider {
+                id: id.to_string(),
+                name: name.to_string(),
+                set: v.get("is_set").and_then(Value::as_bool).unwrap_or(false),
+                preview: preview(v.get("redacted_value").and_then(Value::as_str)),
+                url: url.to_string(),
+            }
+        })
+        .collect();
+    let using = keys.iter().find(|k| k.set).map(|k| k.name.clone()).unwrap_or_else(|| "Free, no sign-up".into());
+    Ok(WebSearch { using, keys })
+}
+
+/// Save a search service's key. Hermes has no check for these keys, so a
+/// wrong one shows up as a failed search in Activity.
+#[tauri::command]
+pub async fn save_search_key(id: String, key: String) -> Result<(), EngineError> {
+    let var = search_key_of(&id)?;
+    let key = key.trim().to_string();
+    if key.is_empty() {
+        return Err(EngineError::Failed("Paste the key first.".into()));
+    }
+    backend::send(reqwest::Method::PUT, "/api/env", json!({"key": var, "value": key})).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_search_key(id: String) -> Result<(), EngineError> {
+    let var = search_key_of(&id)?;
+    backend::send(reqwest::Method::DELETE, "/api/env", json!({"key": var})).await?;
+    Ok(())
+}
+
 #[derive(Serialize)]
 pub struct DeviceCode {
     session_id: String,

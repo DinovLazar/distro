@@ -93,6 +93,21 @@ class Levels(unittest.TestCase):
         self.assertEqual(self.key(policy.decide("computer_use", {"action": "click"}, CAREFUL)), "wisp-ask:computer")
         self.assertIsNone(policy.decide("computer_use", {"action": "capture"}, CAREFUL))
 
+    def test_desktop_tool(self):
+        # Wisp's own desktop tool (Phase 2.06): looking is free, acting asks on Careful only
+        for s in (CAREFUL, BALANCED, FREE):
+            for action in ("screenshot", "windows", "wait"):
+                self.assertIsNone(policy.decide("desktop", {"action": action}, s), (s.level, action))
+        for action in ("click", "double_click", "drag", "scroll", "focus_window", "move"):
+            v = policy.decide("desktop", {"action": action, "x": 1, "y": 2}, CAREFUL)
+            self.assertEqual(v.rule_key, "wisp-ask:computer:desktop")
+            self.assertIsNone(policy.decide("desktop", {"action": action}, BALANCED))
+            self.assertIsNone(policy.decide("desktop", {"action": action}, FREE))
+        v = policy.decide("desktop", {"action": "type", "text": "hello"}, CAREFUL)
+        self.assertIn("Type: hello", v.message)
+        v = policy.decide("desktop", {"action": "key", "keys": "ctrl+s"}, CAREFUL)
+        self.assertIn("Press ctrl+s", v.message)
+
     def test_mcp_tools(self):
         self.assertIsNone(policy.decide("mcp__github__list_issues", {}, BALANCED))
         v = policy.decide("mcp__github__create_issue", {"title": "x"}, BALANCED)

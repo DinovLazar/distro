@@ -1,0 +1,8 @@
+name: wisp-desktop
+version: 0.1.0
+description: Will's eyes and hands on the GNOME desktop. Screenshots, clicks, typing, keys, scrolling and windows, through the Wisp GNOME Shell extension (Phase 2.06). Every action goes through the wisp-autonomy rules.
+author: Wisp
+provides_hooks:
+  - pre_llm_call
+provides_tools:
+  - desktop

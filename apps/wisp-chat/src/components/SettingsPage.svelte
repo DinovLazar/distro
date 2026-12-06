@@ -2,6 +2,8 @@
   // Settings (Phase 4.04): how Will thinks and what it may do. The page
   // holds Will's default model and effort and how careful Will is
   // (D-2.01-4); "AI providers" and "Apps and services" open as sub-pages.
+  // "Web search" (Phase 2.06) opens as a sub-page too: free with no
+  // sign-up (D-2.06-1), or a key for one search service.
   // Providers are every way D-2.01-1 allows: an API key for Claude,
   // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT, a local model, and
   // Claude Pro or Max only through the official Claude Code program.
@@ -20,13 +22,16 @@
     chatgptSignOut,
     getDefaultModel,
     getProviders,
+    getWebSearch,
     mcpCatalog,
     mcpServers,
     mcpSignIn,
     removeKey,
     removeLocalModel,
     removeMcp,
+    removeSearchKey,
     saveKey,
+    saveSearchKey,
     setAutonomyLevel,
     setDefaultEffort,
     setDefaultModel,
@@ -36,6 +41,7 @@
     type Level,
     type McpServer,
     type Providers,
+    type WebSearch,
   } from "../lib/harness";
   import { EFFORTS, modelOptions, prettyModel, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
@@ -43,7 +49,7 @@
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
-  type Sub = null | "providers" | "apps" | "add-app";
+  type Sub = null | "providers" | "apps" | "add-app" | "search";
   let sub = $state<Sub>(null);
   let problem = $state("");
   let note = $state<{ tone: string; text: string } | null>(null);
@@ -54,6 +60,7 @@
   let current = $state<DefaultModel | null>(null);
   let level = $state<Level | null>(null);
   let servers = $state<McpServer[] | null>(null);
+  let search = $state<WebSearch | null>(null);
   let savingModel = $state(false);
   let expensive = $state<{ provider: string; model: string; message: string } | null>(null);
 
@@ -88,13 +95,14 @@
   const modelValue = $derived(current ? `${current.provider}\u0000${current.model}` : "");
 
   async function loadMain() {
-    const [p, o, c, l, s] = await Promise.allSettled([getProviders(), modelOptions(), getDefaultModel(), autonomyLevel(), mcpServers()]);
+    const [p, o, c, l, s, w] = await Promise.allSettled([getProviders(), modelOptions(), getDefaultModel(), autonomyLevel(), mcpServers(), getWebSearch()]);
     if (p.status === "fulfilled") providers = p.value;
     else problem = asEngineError(p.reason).message;
     if (o.status === "fulfilled") options = o.value;
     if (c.status === "fulfilled") current = c.value;
     if (l.status === "fulfilled") level = l.value;
     if (s.status === "fulfilled") servers = s.value;
+    if (w.status === "fulfilled") search = w.value;
   }
 
   onMount(loadMain);
@@ -197,6 +205,36 @@
     try {
       await removeKey(id);
       await reloadProviders();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      busy = null;
+    }
+  }
+
+  // --- Web search ---
+  async function saveTheSearchKey(id: string) {
+    busy = id;
+    note = null;
+    try {
+      await saveSearchKey(id, keyValue);
+      keyValue = "";
+      openKey = null;
+      search = await getWebSearch();
+      note = { tone: "good", text: `Saved. Will searches with ${search.using} now.` };
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function dropSearchKey(id: string) {
+    busy = id;
+    note = null;
+    try {
+      await removeSearchKey(id);
+      search = await getWebSearch();
     } catch (e) {
       note = { tone: "bad", text: asEngineError(e).message };
     } finally {
@@ -345,7 +383,53 @@
   }
 </script>
 
-{#if sub === "providers"}
+{#if sub === "search"}
+  <div class="hp">
+    <p class="hp-intro">Will searches the web and reads pages for free, with no sign-up, through the free plans of Exa, Parallel, Firecrawl and Keenable. For steadier searching, add a key for one of these services.</p>
+    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    <div class="hp-row prov using">
+      <span class="hp-row-text">
+        <span class="hp-sub">Will searches with</span>
+        <span class="hp-name">{search?.using ?? "…"}</span>
+      </span>
+    </div>
+
+    <h3 class="hp-section">Search services</h3>
+    <div class="hp-list">
+      {#each search?.keys ?? [] as k (k.id)}
+        <div class="hp-row prov" class:open={openKey === k.id}>
+          <span class="hp-row-text">
+            <span class="hp-name">{k.name}</span>
+            <span class="hp-sub">{k.set ? `Key saved${k.preview ? ` · ${k.preview}` : ""}` : "No key"}</span>
+          </span>
+          {#if k.set}
+            <button class="hp-icon-btn" title="Remove key" aria-label="Remove {k.name} key" disabled={busy === k.id} onclick={() => dropSearchKey(k.id)}>
+              <Icon name="trash" size={13} />
+            </button>
+          {/if}
+          <button class="hp-btn small" onclick={() => { openKey = openKey === k.id ? null : k.id; keyValue = ""; }}>{k.set ? "Change" : "Add"}</button>
+        </div>
+        {#if openKey === k.id}
+          <form
+            class="hp-card"
+            transition:wispSlide
+            onsubmit={(e) => {
+              e.preventDefault();
+              saveTheSearchKey(k.id);
+            }}
+          >
+            <input class="hp-input" type="password" bind:value={keyValue} placeholder="Paste your {k.name} API key" autocomplete="off" spellcheck="false" />
+            <div class="hp-actions">
+              <button type="button" class="hp-link get" onclick={() => openUrl(k.url)}>Get a key</button>
+              <button type="submit" class="hp-btn small blue" disabled={busy === k.id || !keyValue.trim()}>{busy === k.id ? "Saving…" : "Save"}</button>
+            </div>
+          </form>
+        {/if}
+      {/each}
+    </div>
+    <p class="hp-sub pad">With more than one key, Will uses the first in this list. Remove every key to go back to free searching.</p>
+  </div>
+{:else if sub === "providers"}
   <div class="hp">
     <p class="hp-intro">How Will reaches an AI model. Add one or more; then pick Will’s model on the Settings page.</p>
     {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
@@ -629,12 +713,21 @@
         </span>
         <span class="go"><Icon name="next" size={12} /></span>
       </button>
+      <button class="hp-row click nav" onclick={() => go("search", "Web search")}>
+        <span class="hp-row-text">
+          <span class="hp-name">Web search</span>
+          <span class="hp-sub">{search ? (search.using === "Free, no sign-up" ? "Free, no sign-up" : `With ${search.using}`) : "Free, no sign-up"}</span>
+        </span>
+        <span class="go"><Icon name="next" size={12} /></span>
+      </button>
     {/if}
   </div>
 {/if}
 
 <style>
   .first { padding-top: 0; }
+  .using { padding: 2px 4px 0; }
+  .using .hp-row-text { gap: 2px; }
   .nav { align-items: center; }
   .go { color: var(--t3); display: grid; place-items: center; }
   .pad { padding: 0 4px; }

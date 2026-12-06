@@ -21,6 +21,11 @@
 #    links his personality, notebooks and skills into ~/.hermes, and the
 #    wisp-agent-folder Hermes plugin (enabled once, like self-building) reads
 #    Instructions.md and How I use Wisp.md into every chat.
+#  - Will's hands (Phase 2.06): the wisp-desktop plugin (enabled once, like
+#    self-building) gives him the desktop through the Wisp extension, and a
+#    computer_use section lets Hermes's cua-driver read windows through
+#    accessibility on GNOME's Wayland (D-2.06-3). His browser (Chromium,
+#    D-2.06-2) and web search (no key, D-2.06-1) need nothing here.
 set -eu
 
 HERMES_BIN="$(command -v hermes || echo /usr/lib/wisp/hermes/libexec/hermes)"
@@ -43,7 +48,7 @@ if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
 fi
 
-for name in wisp-autonomy wisp-self-building wisp-agent-folder; do
+for name in wisp-autonomy wisp-self-building wisp-agent-folder wisp-desktop; do
     plugin="/usr/share/wisp/hermes-plugins/$name"
     if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/$name" ]; then
         ln -s "$plugin" "$HERMES_HOME/plugins/$name"
@@ -57,7 +62,7 @@ approvals:
   mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
   timeout: 3600     # no answer in an hour counts as a no
 plugins:
-  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder]
+  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop]
 YAML
 fi
 
@@ -68,6 +73,9 @@ if ! grep -q 'wisp-self-building' "$HERMES_HOME/config.yaml"; then
 fi
 if ! grep -q 'wisp-agent-folder' "$HERMES_HOME/config.yaml"; then
     "$HERMES_BIN" plugins enable wisp-agent-folder >/dev/null 2>&1 || true
+fi
+if ! grep -q 'wisp-desktop' "$HERMES_HOME/config.yaml"; then
+    "$HERMES_BIN" plugins enable wisp-desktop >/dev/null 2>&1 || true
 fi
 
 if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
@@ -102,3 +110,54 @@ curator:
   enabled: false
 YAML
 fi
+
+# Hermes's computer_use (cua-driver, D-2.06-3) on GNOME's Wayland: talk to
+# windows natively through accessibility. Its own GNOME helper isn't used (its
+# makers keep it off on GNOME 50 and newer), so no cursor overlay either: the
+# Wisp extension shows when Will acts. A config that already has the section
+# is left alone.
+if ! grep -q '^computer_use:' "$HERMES_HOME/config.yaml"; then
+    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+
+# How Will reads windows (buttons and fields by name). Clicks, typing and
+# screenshots go through Wisp's desktop tool.
+computer_use:
+  native_wayland: true
+  no_overlay: true
+YAML
+fi
+
+# Hermes's computer_use also asks its own question before every click or key,
+# on every level. Wisp's autonomy rules already decide those (Careful asks,
+# Balanced and Free don't), so the two questions would be one too many: once,
+# Hermes is told to leave its background clicks, keys and typing to Wisp's
+# rules. Removing the lines from command_allowlist later is the user's choice
+# and sticks.
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
+hermes_python=/usr/lib/wisp/hermes/.venv/bin/python
+if [ ! -e "$state_dir/computer-use-rules" ] && [ -x "$hermes_python" ]; then
+    mkdir -p "$state_dir"
+    if "$hermes_python" -I - "$HERMES_HOME/config.yaml" <<'PY'
+import sys
+from ruamel.yaml import YAML
+path = sys.argv[1]
+yaml = YAML()
+yaml.preserve_quotes = True
+with open(path, encoding="utf-8") as f:
+    config = yaml.load(f) or {}
+rules = config.get("command_allowlist")
+if not isinstance(rules, list):
+    rules = config["command_allowlist"] = []
+for action in ("click", "double_click", "right_click", "middle_click", "drag", "scroll",
+               "type", "key", "set_value", "focus_app"):
+    key = f"cua:{action}:background"
+    if key not in rules:
+        rules.append(key)
+with open(path, "w", encoding="utf-8") as f:
+    yaml.dump(config, f)
+PY
+    then
+        touch "$state_dir/computer-use-rules"
+    fi
+fi
+
