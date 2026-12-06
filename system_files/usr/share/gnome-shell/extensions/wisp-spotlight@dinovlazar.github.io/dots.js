@@ -46,6 +46,7 @@ const STATE_COLOURS = {
 const COLUMNS = 6; // 2 rows x 6 = 12 dots; more shows a "+N" count
 const SEEN_KEEP_MS = 10 * 60 * 1000; // a seen chat's dot stays this long
 const BLINK_MS = 600;
+const REMOVE_MS = 200;
 
 let nextChatId = 1;
 
@@ -186,11 +187,28 @@ export class Dots {
         this._cancelExpire(chat);
         this._stopBlink(chat);
         const dot = this._dots.get(chat.id);
-        dot?.remove_all_transitions();
-        dot?.destroy();
         this._dots.delete(chat.id);
         this._chats = this._chats.filter(c => c !== chat);
-        this._layout();
+        if (!dot?.get_parent() || !dot._wispRevealed) {
+            dot?.remove_all_transitions();
+            dot?.destroy();
+            this._layout();
+            return;
+        }
+        // The dot shrinks away first; the others close the gap after.
+        dot.remove_all_transitions();
+        dot.set_pivot_point(0.5, 0.5);
+        dot.ease({
+            opacity: 0, scale_x: 0.3, scale_y: 0.3,
+            duration: REMOVE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onStopped: () => {
+                if (this._destroyed)
+                    return;
+                dot.destroy();
+                this._layout();
+            },
+        });
     }
 
     // Where the chat's dot is, in stage coordinates (its centre). A new dot
@@ -309,6 +327,7 @@ export class Dots {
     }
 
     destroy() {
+        this._destroyed = true;
         for (const id of this._expireIds.values())
             GLib.source_remove(id);
         this._expireIds.clear();

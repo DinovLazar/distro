@@ -5,12 +5,19 @@
   import type { WillTurn } from "../lib/turns";
   import { renderMarkdown } from "../lib/markdown";
   import ApprovalCard from "./ApprovalCard.svelte";
+  import { rise } from "../lib/motion";
 
 
   let {
     turn,
     onAnswer,
-  }: { turn: WillTurn; onAnswer: (a: Approval, choice: "once" | "always" | "deny") => void } = $props();
+    fresh = false,
+  }: {
+    turn: WillTurn;
+    onAnswer: (a: Approval, choice: "once" | "always" | "deny") => void;
+    /** arrived while the chat was open: it rises in */
+    fresh?: boolean;
+  } = $props();
 
 
   // Links open in the browser, never inside the chat window.
@@ -48,7 +55,7 @@
   }
 </script>
 
-<article class="will">
+<article class="will" in:rise|global={{ enabled: fresh }}>
   <img class="av" src={avatar} alt="" />
   <div class="body">
     <div class="name">Will</div>

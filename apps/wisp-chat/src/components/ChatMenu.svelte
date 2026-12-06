@@ -6,6 +6,7 @@
   import type { ChatSummary } from "../lib/engine";
   import type { Project } from "../lib/projects";
   import Icon from "./Icon.svelte";
+  import { pop } from "../lib/motion";
 
   let {
     chat,
@@ -76,6 +77,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <div
   class="menu"
+  in:pop|global
   role="menu"
   tabindex="-1"
   aria-label="Chat options"
@@ -132,6 +134,7 @@
   .scrim { position: fixed; inset: 0; z-index: 20; }
   .menu {
     position: fixed;
+    transform-origin: top left;
     z-index: 21;
     display: flex;
     flex-direction: column;

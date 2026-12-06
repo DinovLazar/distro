@@ -17,8 +17,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick } from "svelte";
   import avatar from "./assets/will-avatar.png";
-  import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
+  import { MOTION, pop, wispFly } from "./lib/motion";
   import ChatList from "./components/ChatList.svelte";
   import Composer from "./components/Composer.svelte";
   import HarnessPanel from "./components/HarnessPanel.svelte";
@@ -82,6 +81,8 @@
   let scroller: HTMLElement;
   let composer = $state<Composer>();
   let nextId = 1;
+  // Turns from this id on arrived while the chat was open: they rise in.
+  let liveFrom = $state(Infinity);
   let projects = $state<Project[]>([]);
   let shownProject = $state<string | null>(null); // a project's page in the left panel
   let newIn = $state<string | null>(null); // a new chat that will start in this project
@@ -155,6 +156,7 @@
     chatId = null;
     title = "New chat";
     turns = [];
+    liveFrom = Infinity;
     items = [];
     previews = {};
     loadRecent();
@@ -209,6 +211,7 @@
     newIn = null;
     title = "New chat";
     turns = [];
+    liveFrom = Infinity;
     opening = true;
     try {
       // Is Will still on this chat? Then follow it live after the history.
@@ -396,6 +399,7 @@
       setTimeout(() => stamp++, 1500); // Hermes saves the chat once the run starts
     }
     const sent = items;
+    liveFrom = Math.min(liveFrom, nextId);
     const userTurn: UserTurn = { id: nextId++, role: "user", text: text.trim(), items: sent, previews: { ...previews } };
     turns.push(userTurn);
     turns.push({ id: nextId++, role: "will", parts: [], breakNext: false, status: "thinking", activity: null });
@@ -486,7 +490,7 @@
 <div class="window" class:maximized class:leaving style:--panel="{PANEL}px">
   {#if extended}
     <!-- Extended-view, left: projects, then every chat (D-3.03-1, D-4.01-3). -->
-    <aside class="panel left" transition:fly={{ x: -24, duration: 220, easing: cubicOut }}>
+    <aside class="panel left" transition:wispFly={{ x: -24, duration: MOTION.panel }}>
       {#if pageProject}
         <ProjectPage
           project={pageProject}
@@ -593,16 +597,16 @@
       {:else}
         {#each turns as turn (turn.id)}
           {#if turn.role === "user"}
-            <UserMessage {turn} />
+            <UserMessage {turn} fresh={turn.id >= liveFrom} />
           {:else}
-            <WillMessage {turn} onAnswer={answer} />
+            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} />
           {/if}
         {/each}
       {/if}
     </div>
   </main>
 
-  {#if toast}<div class="toast" role="status">{toast}</div>{/if}
+  {#if toast}<div class="toast" role="status" transition:pop>{toast}</div>{/if}
 
   <Composer
     bind:this={composer}
@@ -621,7 +625,7 @@
   {#if extended}
     <!-- Extended-view, right: the harness parts, each opening as a page
          inside the panel (D-4.01-1, D-4.01-2). -->
-    <aside class="panel right" transition:fly={{ x: 24, duration: 220, easing: cubicOut }}>
+    <aside class="panel right" transition:wispFly={{ x: 24, duration: MOTION.panel }}>
       <HarnessPanel
         onClose={() => win.close()}
         onAsk={(text) => {

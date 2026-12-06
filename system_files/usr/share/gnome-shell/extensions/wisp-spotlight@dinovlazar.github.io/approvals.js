@@ -41,6 +41,8 @@ const DEFAULT_TIMEOUT_S = 3600;
 const TICK_MS = 15 * 1000;
 const GAP = 8; // px between the top bar and the popup
 const SHOW_MS = 200;
+const HIDE_MS = 150;
+const NEXT_MS = 180; // the next question slides in when one is answered
 
 // The plugin ends its text with a tag line, "[wisp-ask]" or
 // "[wisp-always:delete]": Hermes's run API does not pass the rule key on.
@@ -170,7 +172,7 @@ export class ApprovalPopups {
         this.actor.add_child(header);
 
         // What Will wants to do.
-        const body = new St.BoxLayout({style_class: 'wisp-approval-body', vertical: true});
+        const body = this._body = new St.BoxLayout({style_class: 'wisp-approval-body', vertical: true});
         this._title = new St.Label({style_class: 'wisp-approval-title'});
         this._title.clutter_text.line_wrap = true;
         body.add_child(this._title);
@@ -326,6 +328,19 @@ export class ApprovalPopups {
         const r = this._current;
         if (!r)
             return;
+        // Another question in the popup that is already showing: it slides
+        // in from the right instead of the text just changing.
+        if (r !== this._rendered && this.actor.visible && !this._closing) {
+            this._body.remove_all_transitions();
+            this._body.opacity = 0;
+            this._body.translation_x = 16;
+            this._body.ease({
+                opacity: 255, translation_x: 0,
+                duration: NEXT_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+            });
+        }
+        this._rendered = r;
         const title = r.chat.title;
         this._chatLabel.text = title ? capitalise(title) : '';
         const total = this._queue.length;
@@ -352,15 +367,18 @@ export class ApprovalPopups {
     // Show or hide the popup to match the queue, the widget and the lock screen.
     _sync(animate = false) {
         const want = this._current !== null && !this._held && !Main.sessionMode.isLocked;
-        if (want === this.actor.visible) {
+        const shown = this.actor.visible && !this._closing;
+        if (want === shown) {
             if (want)
                 this._place();
             return;
         }
         if (want)
-            this._open(animate);
+            this._open(animate || this._closing);
         else
-            this._close();
+            // Answered or gone: it slides back up. The widget opening over
+            // the same spot, or the screen locking: it goes at once.
+            this._close(!this._held && !Main.sessionMode.isLocked);
     }
 
     _place() {
@@ -377,8 +395,9 @@ export class ApprovalPopups {
 
     _open(animate) {
         this._place();
-        this.actor.show();
+        this._closing = false;
         this.actor.remove_all_transitions();
+        this.actor.show();
         this._startTick();
         if (OPEN_MODE === 'keyboard')
             this._allow.grab_key_focus();
@@ -397,10 +416,27 @@ export class ApprovalPopups {
         }
     }
 
-    _close() {
+    _close(animate = false) {
         this._stopTick();
         this.actor.remove_all_transitions();
-        this.actor.hide();
+        this._rendered = null;
+        if (!animate) {
+            this.actor.hide();
+            return;
+        }
+        this._closing = true;
+        this.actor.ease({
+            opacity: 0,
+            translation_y: -8,
+            duration: HIDE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onStopped: () => {
+                // Not when _open() stopped this to show the popup again.
+                if (this._closing)
+                    this.actor.hide();
+                this._closing = false;
+            },
+        });
     }
 
     _onKeyPress(event) {
@@ -441,6 +477,7 @@ export class ApprovalPopups {
         }
         this._queue = [];
         Main.sessionMode.disconnect(this._sessionId);
+        this._closing = false; // a fade still running must not touch it
         this.actor.destroy();
     }
 }

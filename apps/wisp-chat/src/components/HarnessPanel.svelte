@@ -6,8 +6,7 @@
   // the rest of Part 4 builds the others, each says what it will hold and
   // which phase brings it.
   import { tick } from "svelte";
-  import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
+  import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
   import CronsPage from "./CronsPage.svelte";
   import Icon from "./Icon.svelte";
@@ -74,17 +73,17 @@
     {#if open}
       {@const part = open}
       {#if part.id === "crons"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}><CronsPage {onAsk} {onOpenChat} /></div>
+        <div in:wispFly={{ x: 18 }}><CronsPage {onAsk} {onOpenChat} /></div>
       {:else if part.id === "skills"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+        <div in:wispFly={{ x: 18 }}>
           <SkillsPage bind:this={page} {onAsk} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "plugins"}
-        <div in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+        <div in:wispFly={{ x: 18 }}>
           <PluginsPage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else}
-      <article class="page" in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+      <article class="page" in:wispFly={{ x: 18 }}>
         <div class="page-top">
           <span class="tile"><Icon name={part.icon} size={18} /></span>
           {#if part.off}<span class="state">Off by default</span>{/if}
@@ -100,7 +99,7 @@
       </article>
       {/if}
     {:else}
-      <nav bind:this={list} aria-label="Harness" in:fly={{ x: -18, duration: 180, easing: cubicOut }}>
+      <nav bind:this={list} aria-label="Harness" in:wispFly={{ x: -18 }}>
         {#each GROUPS as group (group)}
           <h3>{group}</h3>
           {#each PARTS.filter((p) => p.group === group) as part (part.id)}

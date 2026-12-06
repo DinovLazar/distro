@@ -9,6 +9,7 @@
   import Chips from "./Chips.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Icon from "./Icon.svelte";
+  import { pop } from "../lib/motion";
 
   let {
     items = $bindable([]),
@@ -140,7 +141,7 @@
       {#if menuOpen}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="scrim" onclick={() => (menuOpen = false)}></div>
-        <div class="menu" role="menu">
+        <div class="menu" role="menu" transition:pop>
           <button role="menuitem" onclick={() => pick("file")}><Icon name="file" /> Add files</button>
           <button role="menuitem" onclick={() => pick("folder")}><Icon name="folder" /> Add a folder</button>
           <button role="menuitem" onclick={() => pick("image")}><Icon name="image" /> Add pictures</button>
@@ -243,6 +244,7 @@
     position: absolute;
     bottom: 44px;
     left: 0;
+    transform-origin: bottom left;
     z-index: 5;
     min-width: 190px;
     padding: 6px;

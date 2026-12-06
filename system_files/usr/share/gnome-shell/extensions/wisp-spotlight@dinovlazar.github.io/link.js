@@ -23,10 +23,12 @@
 // "Show all chats" brings forward a window in extended-view, whose left
 // panel lists every chat, or starts `wisp-chat --all` (D-3.03-1).
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 import Meta from 'gi://Meta';
+import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
@@ -67,6 +69,9 @@ const IFACE = `
 const APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 const BINARY = 'wisp-chat';
 const MIN_WIDTH = 420; // the app's own smallest width (tauri.conf.json)
+// How long the window takes to grow or shrink for extended-view. Matches the
+// side panels sliding in inside the app (App.svelte, 220 ms).
+const RESIZE_MS = 220;
 
 export class ChatLink {
     /**
@@ -77,6 +82,7 @@ export class ChatLink {
         this._host = host;
         this._windows = new Map(); // pid -> {view, focused}
         this._extended = new Map(); // pid -> how its window grew (Extend)
+        this._resizing = new Map(); // pid -> the timeline gliding its window
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, OBJECT_PATH);
     }
@@ -84,6 +90,8 @@ export class ChatLink {
     destroy() {
         this._dbus.unexport();
         this._dbus = null;
+        for (const pid of [...this._resizing.keys()])
+            this._stopResize(pid, true);
         this._windows.clear();
         this._extended.clear();
     }
@@ -190,7 +198,7 @@ export class ChatLink {
         x = Math.max(area.x, Math.min(x, area.x + area.width - width));
         const y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
         const height = Math.min(r.height, area.height);
-        win.move_resize_frame(true, x, y, width, height);
+        this._moveResize(pid, win, x, y, width, height);
         this._extended.set(pid, {
             how: 'grown',
             before: {x: r.x, y: r.y, width: r.width, height: r.height},
@@ -199,6 +207,8 @@ export class ChatLink {
     }
 
     _shrink(pid, win, side) {
+        // Pressed again while still growing: it counts as untouched.
+        const stillGrowing = this._stopResize(pid, true);
         const was = this._extended.get(pid);
         this._extended.delete(pid);
         if (isMaximized(win)) {
@@ -209,17 +219,68 @@ export class ChatLink {
             return;
         }
         const r = win.get_frame_rect();
-        if (was?.how === 'grown' && sameRect(r, was.after)) {
+        if (was?.how === 'grown' && (stillGrowing || sameRect(r, was.after))) {
             // untouched since it grew: exactly where it was
             const b = was.before;
-            win.move_resize_frame(true, b.x, b.y, b.width, b.height);
+            this._moveResize(pid, win, b.x, b.y, b.width, b.height);
             return;
         }
         if (was?.how === 'kept' || was?.how === 'maximized')
             return; // it was full size: the panels just close
         // Moved or resized meanwhile: take the panels' room off both sides.
         const width = Math.max(MIN_WIDTH, r.width - 2 * side);
-        win.move_resize_frame(true, r.x + Math.round((r.width - width) / 2), r.y, width, r.height);
+        this._moveResize(pid, win, r.x + Math.round((r.width - width) / 2), r.y, width, r.height);
+    }
+
+    // Glide the window's frame to its new place and size over a few frames
+    // instead of jumping, so it grows out like the panels slide in (the user,
+    // 5 Dec: "smooth like Ubuntu"). With GNOME's animations off (slow
+    // graphics, or switched off in Settings) it jumps, as before.
+    _moveResize(pid, win, x, y, width, height) {
+        this._stopResize(pid, false);
+        const actor = win.get_compositor_private();
+        const settings = St.Settings.get();
+        if (!actor || !settings.enable_animations) {
+            win.move_resize_frame(true, x, y, width, height);
+            return;
+        }
+        const from = win.get_frame_rect();
+        const timeline = new Clutter.Timeline({
+            actor,
+            duration: Math.round(RESIZE_MS * settings.slow_down_factor),
+            progress_mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
+        });
+        const at = (a, b, p) => Math.round(a + (b - a) * p);
+        timeline.connect('new-frame', () => {
+            if (!win.get_compositor_private()) {
+                this._stopResize(pid, false); // closed meanwhile
+                return;
+            }
+            const p = timeline.get_progress();
+            win.move_resize_frame(true, at(from.x, x, p), at(from.y, y, p),
+                at(from.width, width, p), at(from.height, height, p));
+        });
+        timeline.connect('completed', () => {
+            this._resizing.delete(pid);
+            if (win.get_compositor_private())
+                win.move_resize_frame(true, x, y, width, height);
+        });
+        timeline.connect('destroy', () => this._resizing.delete(pid));
+        this._resizing.set(pid, timeline);
+        timeline.start();
+    }
+
+    // Stop a glide that is still running; with `finish`, put the window where
+    // the glide was going. Returns whether one was running.
+    _stopResize(pid, finish) {
+        const timeline = this._resizing.get(pid);
+        if (!timeline)
+            return false;
+        this._resizing.delete(pid);
+        timeline.stop();
+        if (finish)
+            timeline.advance(timeline.duration); // emits new-frame at the end
+        return true;
     }
 
     _focus(view) {

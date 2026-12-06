@@ -54,6 +54,8 @@
   border-radius: 10px;
   padding: 8px 10px;
   color: #111214;
+  /* The highlight fades from row to row as you press the arrow keys. */
+  transition-duration: 100ms;
 }
 
 .wisp-row:selected {
@@ -122,6 +124,8 @@
   padding: 0;
   border: none;
   background-color: #FFFFFF;
+  /* Colour changes (white to green, and so on) fade instead of jumping. */
+  transition-duration: 300ms;
 }
 
 .wisp-dot-white { background-color: #FFFFFF; }

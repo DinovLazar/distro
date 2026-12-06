@@ -3,6 +3,7 @@
   // the ones after it. Lives inside the composer: no options outside the chat.
   import { EFFORTS, modelOptions, saveChoice, shortName, type ModelChoice, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
+  import { pop } from "../lib/motion";
 
   let { choice = $bindable(), disabled }: { choice: ModelChoice; disabled: boolean } = $props();
 
@@ -62,7 +63,7 @@
   {#if open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="scrim" onclick={() => (open = false)}></div>
-    <div class="panel" role="dialog" aria-label="Model and effort">
+    <div class="panel" role="dialog" aria-label="Model and effort" transition:pop>
       <p class="caption">Model</p>
       <div class="list">
         {#if options}
@@ -127,6 +128,7 @@
     position: absolute;
     right: 0;
     bottom: 46px;
+    transform-origin: bottom right;
     z-index: 5;
     width: 290px;
     padding: 10px;
