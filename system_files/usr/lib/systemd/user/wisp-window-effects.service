@@ -1,0 +1,12 @@
+# Wisp's window effect (D-7.04-4): puts the Glide profile in place for Burn My
+# Windows before GNOME Shell starts, the first time each user logs in.
+[Unit]
+Description=Wisp window effects for this user
+Before=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/wisp/wisp-window-effects-setup
+
+[Install]
+WantedBy=graphical-session-pre.target
