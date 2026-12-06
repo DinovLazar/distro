@@ -57,6 +57,14 @@ done
 # Apply Wisp's GNOME default settings (system_files/usr/share/glib-2.0/schemas/)
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 
+# Wallpapers (D-7.03-8): every file the Settings list and the default point to
+# must be in the image (the PNGs come from design/wallpapers/ via the Containerfile)
+test -f /usr/share/gnome-background-properties/wisp.xml
+for wp in $(grep -o '/usr/share/backgrounds/wisp/[^<]*' /usr/share/gnome-background-properties/wisp.xml) \
+          $(grep -o "file:///usr/share/backgrounds/wisp/[^']*" /usr/share/glib-2.0/schemas/zz0-wisp.gschema.override | sed 's|^file://||'); do
+    test -f "$wp"
+done
+
 # Quick check that the spotlight extension landed where GNOME looks for it
 test -f /usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/metadata.json
 

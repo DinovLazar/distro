@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<!-- Wisp wallpapers, listed in Settings > Appearance (D-7.03-1 to 3, D-7.03-8).
+     The PNGs come from design/wallpapers/ (copied in by the Containerfile).
+     Glass and Ripple are light/dark pairs: one tile that follows dark mode. -->
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Wisp Glass</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-glass-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/wisp/wisp-glass-dark.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Wisp Ripple</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-ripple-light.png</filename>
+    <filename-dark>/usr/share/backgrounds/wisp/wisp-ripple-dark.png</filename-dark>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Silk</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-silk.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Low-poly Fox</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-lowpoly-fox.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Fox and Moon</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-fox-moon.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Night Valley</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-night-valley.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Green Valley</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-green-valley.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Forest)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-forest.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Sea)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-sea.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Autumn)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-autumn.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Dusk)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-dusk.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Rose)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-rose.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Hills (Night)</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-hills-night.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Ferns</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-ferns.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Floating Isle</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-floating-isle.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Storybook Stream</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-storybook-stream.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Storybook Waterfall</name>
+    <filename>/usr/share/backgrounds/wisp/wisp-storybook-waterfall.png</filename>
+    <options>zoom</options>
+    <shade_type>solid</shade_type>
+    <pcolor>#3465a4</pcolor>
+    <scolor>#000000</scolor>
+  </wallpaper>
+</wallpapers>

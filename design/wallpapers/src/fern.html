@@ -1,0 +1,68 @@
+<!doctype html><html><body style="margin:0"><canvas id=c></canvas><script>
+const W=innerWidth,H=innerHeight,S=W/3840;
+const cv=document.getElementById('c'); cv.width=W; cv.height=H; const g=cv.getContext('2d');
+let seed=+(new URLSearchParams(location.search).get('seed')||3); const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const rgb=(c,a=1)=>`rgba(${c.map(v=>Math.round(Math.max(0,Math.min(255,v)))).join(',')},${a})`;
+// background: deep forest with light from top-right
+let gr=g.createRadialGradient(W*0.72,-H*0.1,0,W*0.6,H*0.3,W*0.95); gr.addColorStop(0,'#d9eab0'); gr.addColorStop(0.25,'#7fae5e'); gr.addColorStop(0.6,'#2f5b33'); gr.addColorStop(1,'#10261a');
+g.fillStyle=gr; g.fillRect(0,0,W,H);
+// bokeh
+g.save(); for(let i=0;i<70;i++){const x=W*(0.35+rnd()*0.7),y=H*rnd()*0.7; const r=(30+rnd()*120)*S; g.filter=`blur(${(6+rnd()*14)*S}px)`; g.fillStyle=`rgba(240,250,200,${0.05+rnd()*0.14})`; g.beginPath(); g.arc(x,y,r,0,7); g.fill();} g.restore();
+// fern frond drawer into a context
+function frond(c,x0,y0,len,ang,bend,col,colB,lw){
+  // rachis points
+  const n=90; const pts=[]; let x=x0,y=y0,a=ang;
+  for(let i=0;i<=n;i++){pts.push([x,y,a,i/n]); a+=bend/n*(0.4+1.2*i/n); x+=Math.cos(a)*len/n; y+=Math.sin(a)*len/n;}
+  c.strokeStyle=rgb(colB); c.lineWidth=lw; c.lineCap='round'; c.beginPath(); pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y)); c.stroke();
+  for(let i=5;i<n-2;i+=4){
+    const [px,py,pa,t]=pts[i]; const pl=len*0.24*Math.pow(Math.sin(Math.PI*Math.min(1,t*1.0+0.06)),0.8)*(1-t*0.5);
+    for(const side of [-1,1]){
+      const la=pa+side*(1.05-0.25*t); // leaflet angle
+      const curl=side*0.25;
+      const m=11; let lx=px,ly=py,aa=la;
+      const lp=[];
+      for(let k=0;k<=m;k++){lp.push([lx,ly,aa,k/m]); aa+=curl/m; lx+=Math.cos(aa)*pl/m; ly+=Math.sin(aa)*pl/m;}
+      // pinnules: small leaf ovals along leaflet
+      for(let k=1;k<m;k++){
+        const [qx,qy,qa,u]=lp[k]; const w=pl*0.085*(1-u*0.75);
+        for(const s2 of [-1,1]){
+          const ba=qa+s2*0.75; const L=w*2.6;
+          const lt=Math.max(0,1-Math.hypot(qx-W*0.78,qy+H*0.1)/(W*0.9)); c.fillStyle=rgb(mix(mix(col,[20,45,25],0.25),[235,250,190],Math.min(0.85,lt*lt*0.9+0.08*rnd())));
+          c.beginPath(); c.ellipse(qx+Math.cos(ba)*L*0.45,qy+Math.sin(ba)*L*0.45,L*0.5,w*0.62,ba,0,7); c.fill();
+        }
+      }
+      c.strokeStyle=rgb(colB); c.lineWidth=lw*0.35; c.beginPath(); lp.forEach(([x,y],k)=>k?c.lineTo(x,y):c.moveTo(x,y)); c.stroke();
+    }
+  }
+}
+function layer(blur,list,shadow){
+  const oc=document.createElement('canvas'); oc.width=W; oc.height=H; const c=oc.getContext('2d');
+  for(const f of list) frond(c,...f);
+  if(shadow){g.save(); g.filter=`blur(${shadow*S}px)`; g.globalAlpha=0.45; g.globalCompositeOperation='multiply'; g.drawImage(oc,25*S,35*S); g.restore();}
+  g.save(); if(blur) g.filter=`blur(${blur*S}px)`; g.drawImage(oc,0,0); g.restore();
+}
+// back layer (soft)
+layer(22,[
+ [W*0.30,H*1.12,1700*S,-1.45,0.6,hex('#3a6a3a'),hex('#2c5530'),7*S],
+ [W*0.62,-H*0.12,1400*S,1.95,-0.6,hex('#4d7d45'),hex('#34603a'),7*S],
+ [W*0.70,H*1.15,1500*S,-1.9,-0.5,hex('#3a6a3a'),hex('#2c5530'),7*S],
+]);
+layer(7,[
+ [-W*0.04,H*0.30,1700*S,0.05,0.85,hex('#5b944b'),hex('#3c6e38'),9*S],
+ [W*0.52,H*1.12,1500*S,-1.25,0.75,hex('#5f9c4e'),hex('#447a3e'),9*S],
+],30);
+layer(0,[
+ [W*1.04,-H*0.06,2100*S,2.3,0.7,hex('#78b85a'),hex('#4e8a45'),12*S],
+ [-W*0.03,H*1.06,1800*S,-0.7,0.65,hex('#72b058'),hex('#4b8642'),12*S],
+],45);
+// sun rays
+g.save(); g.globalCompositeOperation='screen'; g.filter=`blur(${40*S}px)`;
+for(let i=0;i<7;i++){const a=2.0+i*0.12+rnd()*0.05; g.fillStyle=`rgba(255,250,210,${0.05+rnd()*0.05})`; g.beginPath(); g.moveTo(W*0.78,-50*S); g.lineTo(W*0.78+Math.cos(a)*W*1.4,Math.sin(a)*W*1.4); g.lineTo(W*0.78+Math.cos(a+0.04)*W*1.4,Math.sin(a+0.04)*W*1.4); g.closePath(); g.fill();}
+g.restore();
+// vignette
+let vg=g.createRadialGradient(W/2,H/2,H*0.4,W/2,H/2,W*0.75); vg.addColorStop(0,'rgba(0,0,0,0)'); vg.addColorStop(1,'rgba(5,15,8,0.45)'); g.fillStyle=vg; g.fillRect(0,0,W,H);
+{const id=g.getImageData(0,0,W,H),d=id.data; for(let i=0;i<d.length;i+=4){const n=(Math.random()-0.5)*8; d[i]+=n; d[i+1]+=n; d[i+2]+=n;} g.putImageData(id,0,0);}
+window.done=true;
+</script></body></html>
