@@ -113,7 +113,7 @@ Rules:
 
 ## 8. Wallpapers
 
-**Postponed** by the user on 4 Dec. The round 2 drafts (Orbit night, Ember dusk, Sail dawn, Buddy mint, Signal grid, Paper hills) are not part of the brand. None of them uses the chosen mark.
+The first four Wisp wallpapers (4 Dec, D-7.03-1) are in `wallpapers/`: Silk, Low-poly fox, Night valley and Fox and moon. All are 3840 x 2160, dark, in the Wisp blues, and each carries the cursor dot as a glowing "wisp". A second set followed the same day (D-7.03-2): a natural green set (Green valley, Hills in six colourways like Fedora's, Ferns, Floating isle) and two logo wallpapers in light and dark (Ripple, Glass). Ripple and Glass show the Prompt mark in 3D and as frosted glass: a deliberate, approved exception to the "no effects" rule, for wallpapers only. Two hand-drawn storybook scenes (Stream, Waterfall) close the set (D-7.03-3). All of them ship in the image and show in Settings > Appearance; the default from boot is **Glass**, light or dark with the system style (D-7.03-8). The round 2 drafts (Orbit night, Ember dusk and the rest) are not part of the brand.
 
 ## 8a. Icons
 
@@ -133,7 +133,7 @@ Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. P
 
 ## 10. Not decided yet
 
-Dark theme, the meaning of each dot colour, wallpapers, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
+Dark theme, the meaning of each dot colour, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
 
 ## 11. Where this came from
 

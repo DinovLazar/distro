@@ -289,6 +289,27 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** A small pill in the message box ("claude-opus-5-5 · High") opens a panel: the models grouped by provider, with "Will's default" on top, and an effort row Auto / Low / Medium / High / Max (Hermes's `reasoning_effort` unset / low / medium / high / xhigh). The effort row hides for models that have none. The choice goes with each message and is remembered for the next chats. It sits inside the chat, in line with "no options outside the chat" (Part 2).
 - **Consequences:** Placement, labels and the five effort steps are Claude's choices, easy to change. Picking a model whose provider is not reachable fails like any engine error.
 
+### D-7.03-1 · 2026-12-04 · First four wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four high-quality wallpapers in different styles using the chosen look, with reference images (Ubuntu low-poly mascot, illustrated landscape, cozy lofi scene, Windows 11 ribbons, silhouette on a sun). They liked all four and asked for them in the design folder.
+- **Decision:** `design/wallpapers/` holds wisp-silk, wisp-lowpoly-fox, wisp-night-valley and wisp-fox-moon (3840 x 2160 PNG) and their source code.
+- **Alternatives considered:** None rejected. Next: four natural green wallpapers (one in several colourways, like Fedora's), and two wallpapers with light and dark variants that carry the logo.
+- **Consequences:** The default wallpaper and whether the fox becomes a mascot are still open. Nothing is in the OS image yet.
+
+### D-7.03-2 · 2026-12-04 · Green set, Hills colourways and logo wallpapers accepted
+- **Status:** Accepted (user)
+- **Context:** The user asked for four natural green wallpapers (one in many colours, like Fedora's) and two wallpapers with light and dark variants, then for the logo in two wallpapers. After seeing previews they said "save all of them".
+- **Decision:** Added to `design/wallpapers/`: wisp-green-valley, wisp-hills-{forest,sea,autumn,dusk,rose,night}, wisp-ferns, wisp-floating-isle, wisp-ripple-{light,dark}, wisp-glass-{light,dark} (3840 x 2160 PNG) and their source. Ripple and Glass render the Prompt mark in 3D and as frosted glass, an exception to the logo's "no effects" rule that applies to these wallpapers only.
+- **Alternatives considered:** Smaller JPEG copies to keep the repo light. Not chosen; the PNGs (about 11 MB each) were kept at full quality.
+- **Consequences:** The default wallpaper (light and dark) is still open. Nothing is in the OS image yet.
+
+### D-7.03-3 · 2026-12-04 · Two storybook wallpapers close the wallpaper set
+- **Status:** Accepted (user asked for them; final look to be confirmed)
+- **Context:** The user shared a hand-drawn storybook landscape (ink outlines, dabbed foliage) and asked for "2 more and thats it": the same style done two different ways, in very high quality.
+- **Decision:** `wisp-storybook-stream.png` (daytime stream and footbridge) and `wisp-storybook-waterfall.png` (waterfall glade at golden hour) added to `design/wallpapers/`, with shared brush code `src/sb.js`.
+- **Alternatives considered:** None.
+- **Consequences:** The wallpaper set is complete at 19 for now. The default is still open.
+
 ### D-7.03-4 · 2026-12-05 · Icon pack: Flat by default, Facet as an option in Settings
 - **Status:** Accepted (user)
 - **Context:** Phase 7.03. The user asked for three icon pack styles with five apps each as a preview, and shared two images as inspiration only: a flat, colourful pack with object-shaped icons, and a glossy pack on rounded tiles. Claude drew A Flat, B Glossy tile and C Facet (low-poly, drawn like Will), each with Files, Terminal, Web browser, Settings and Text editor, and recommended B.
@@ -535,6 +556,20 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Added from Flathub: Resources (`net.nokyan.Resources`), Shotwell (`org.gnome.Shotwell`), Rhythmbox (`org.gnome.Rhythmbox3`), Transmission (`com.transmissionbt.Transmission`), Déjà Dup (`org.gnome.DejaDup`), AisleRiot Solitaire (`org.gnome.Aisleriot`), Mines (`org.gnome.Mines`), Impression for bootable USB sticks (`io.gitlab.adhami3310.Impression`, standing in for Ubuntu-only Startup Disk Creator), Archive Manager (`org.gnome.FileRoller`) and Firmware (`org.gnome.Firmware`, standing in for Ubuntu's Firmware Updater). Sysprof is a Fedora package in `build.sh` (Claude, technical: it isn't a Flathub app and needs its system service).
 - **Alternatives considered (not picked):** Remmina, Thunderbird, Mahjongg, Sudoku.
 - **Consequences:** Rhythmbox replaces D-7.01-9 (no music player). The preinstall list has 37 Flathub apps, a few hundred MB more to download during the install (D-7.01-15).
+
+### D-7.03-8 · 2026-12-06 · Every Wisp wallpaper ships in the image; Glass is the default from boot
+- **Status:** Accepted (user)
+- **Context:** The user asked to "add all the wallpapers we have made as options in the distro settings from boot and use one of the wallpapers as a standard from boot wallpaper (one with the wisp logo)". Two wallpapers carry the Wisp logo, Glass and Ripple, each with a light and a dark version. Claude asked on a card and recommended Glass.
+- **Decision:** All 19 wallpapers in `design/wallpapers/` (D-7.03-1 to 3) go into the image at `/usr/share/backgrounds/wisp/` and are listed in Settings > Appearance by `system_files/usr/share/gnome-background-properties/wisp.xml`: 17 tiles, because Glass and Ripple are light/dark pairs that follow dark mode. **Glass** is the default (picked on the card): `wisp-glass-light.png` in light mode, `wisp-glass-dark.png` in dark mode, set in `zz0-wisp.gschema.override` (the lock screen's own key, which has no dark version, gets the light one).
+- **Alternatives considered:** Ripple as the default. The six round 2 drafts (`/mnt/project-files/design-round2/wallpapers/`) were left out: they are 1080p brand-option mockups, three of them show logos that were not chosen, and `design-language.md` says they are not part of the brand.
+- **Consequences:** The PNGs stay at full quality (no conversion), which adds about 180 MB to the image. Fedora's own wallpapers stay in the list too (GNOME stock, D-1.01-2). The GDM login screen keeps its stock look. Existing users who already picked a wallpaper keep theirs; the default applies to new users and anyone who never changed it.
+
+### D-7.03-9 · 2026-12-06 · Wisp's wallpapers come first in Settings > Appearance
+- **Status:** Accepted (user)
+- **Context:** After seeing the Settings list, where GNOME sorts every wallpaper by name and the Wisp ones were mixed in with the stock ones, the user asked: "make all our wallpapers be first".
+- **Decision:** Each entry in `wisp.xml` gets a name of the form "01 Wisp Glass" to "17 Wisp Storybook Waterfall". GNOME Settings sorts by name with a plain byte compare (`bg-wallpapers-source.c`), so digits come before any letter: Glass, Ripple, Silk, Low-poly Fox, Fox and Moon, Night Valley, Green Valley, the six Hills, Ferns, Floating Isle, then the two Storybook scenes, and after them Fedora's own.
+- **Alternatives considered:** Leading spaces (Settings strips them); removing the stock wallpapers (not asked).
+- **Consequences:** The names are not shown on screen, only read out by screen readers ("01 Wisp Glass"). The only stock name that could still come first is one called exactly "Default Background", which GNOME always puts on top.
 
 ### D-7.04-3 · 2026-12-05 · Fancy window effects: open and close, plus the magic lamp
 - **Status:** Accepted (user picked "Open/close plus magic lamp", after "Also add fancy window effects")
