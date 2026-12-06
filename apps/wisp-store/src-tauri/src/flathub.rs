@@ -49,7 +49,7 @@ pub fn card(hit: &Hit) -> Option<Card> {
         id: hit.app_id.clone(),
         name: hit.name.clone(),
         summary: hit.summary.clone(),
-        icon: hit.icon.clone().unwrap_or_default(),
+        icon: crate::icons::or_themed(&hit.app_id, hit.icon.clone().unwrap_or_default()),
         source: "flathub",
         by: hit.developer_name.clone().unwrap_or_default(),
         verified: hit.verification_verified,
@@ -141,7 +141,7 @@ pub fn details_from(app: &Value, summary: Option<&Value>) -> AppDetails {
         name: s(app, "name"),
         summary: s(app, "summary"),
         description: s(app, "description"),
-        icon: s(app, "icon"),
+        icon: crate::icons::or_themed(&s(app, "id"), s(app, "icon")),
         developer: app
             .get("developer_name")
             .and_then(Value::as_str)

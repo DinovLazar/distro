@@ -42,6 +42,9 @@ where there is no Will.
   `org.gnome.Shell.Extensions` service (GNOME shows its own prompt); Will's
   plugins from Hermes's plugin catalog (`hermes plugins search`), only on
   Wisp.
+- **Icons** (D-5.02-7): each app shows the icon the desktop's icon theme draws
+  for it (Yaru on Wisp, read from `org.gnome.desktop.interface icon-theme`),
+  so it matches the app grid; apps the theme doesn't draw keep their own.
 - **Installed and Updates** (D-5.02-3): apps from both sources, Will's skills,
   desktop add-ons and Will's plugins, with Remove, Update and Update all.
   Wisp's own image updates by itself; the page just says so. Desktop add-ons
@@ -80,7 +83,8 @@ Fedora needs `webkit2gtk4.1-devel gtk3-devel libsoup3-devel librsvg2-devel`
 For testing, these environment variables point the store elsewhere:
 `WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO` (extensions.gnome.org),
 `WISP_STORE_SKILLS_INDEX`, `WISP_STORE_APPSTREAM_DIR`, and
-`WISP_STORE_ON_WISP=1` (act as on Wisp where `/usr/share/wisp` is missing).
+`WISP_STORE_ON_WISP=1` (act as on Wisp where `/usr/share/wisp` is missing),
+`WISP_STORE_ICON_THEME` and `WISP_STORE_ICON_DIR` (which icon theme to use).
 
 ## Open ends
 

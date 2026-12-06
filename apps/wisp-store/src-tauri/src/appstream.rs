@@ -514,7 +514,9 @@ pub async fn find(id: &str) -> Option<&'static Component> {
 }
 
 fn icon_url(c: &Component) -> String {
-    if c.icon.starts_with('/') {
+    if let Some(themed) = crate::icons::themed(&c.id) {
+        themed
+    } else if c.icon.starts_with('/') {
         crate::icons::data_url(Path::new(&c.icon)).unwrap_or_default()
     } else {
         c.icon.clone()

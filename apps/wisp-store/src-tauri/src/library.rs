@@ -24,7 +24,7 @@ async fn flatpak_apps() -> Vec<Installed> {
         .map(|a| Installed {
             card: Card {
                 kind: "app",
-                icon: flatpak::icon(&a.id, &a.installation),
+                icon: crate::icons::or_themed(&a.id, flatpak::icon(&a.id, &a.installation)),
                 name: if a.name.is_empty() { a.id.clone() } else { a.name.clone() },
                 id: a.id,
                 source: "flathub",
@@ -118,7 +118,7 @@ pub async fn updates() -> Updates {
         .map(|(a, to)| Update {
             card: Card {
                 kind: "app",
-                icon: flatpak::icon(&a.id, &a.installation),
+                icon: crate::icons::or_themed(&a.id, flatpak::icon(&a.id, &a.installation)),
                 name: if a.name.is_empty() { a.id.clone() } else { a.name.clone() },
                 id: a.id,
                 source: "flathub",

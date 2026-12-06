@@ -808,3 +808,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The app is called Wisp Store. Program `wisp-store`, app id `io.github.dinovlazar.WispStore`. Its icon is a blue shopping bag with the Prompt mark's chevron and an orange dot (Claude's draft, in `design/icons/src/theme.js`; easy to redraw).
 - **Alternatives considered:** Other names offered on the card.
 - **Consequences:** Added to facts.md.
+
+### D-5.02-7 · 2026-12-06 · The store shows Yaru's icons
+- **Status:** Accepted (user asked: "use yaru icon pack")
+- **Context:** The first previews drew apps with Wisp Flat icons. Yaru is Wisp's default icon theme (D-7.03-6).
+- **Decision:** (Claude, reading the ask) The store shows each app with the icon the desktop's icon theme draws for it, so on Wisp the same Yaru icon as in the app grid; apps Yaru doesn't draw keep their own icon, as they do in the app grid. The theme is read from `org.gnome.desktop.interface icon-theme`, so it follows a switch to Wisp Flat or Facet too.
+- **Consequences:** Wisp Store's own launcher has no Yaru icon, so it shows its own (a blue bag with the Prompt chevron), like the Wisp app shows Will's head (D-7.03-7).
