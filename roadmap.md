@@ -55,8 +55,8 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 
 | # | Name | What it delivers |
 |---|---|---|
-| 5.01 | App store design | Repo, tooling and the source of the app list (the user decides) |
-| 5.02 | App store | Open-source apps only; Download and Send to agent buttons |
+| 5.01 | App store design | Done 2026-12-06 (D-5.01-1 to 8): code in `apps/wisp-store/` until the Flathub release, Tauri + Svelte, apps from Flathub and each distro's packages (open-source only, Flathub first), Send to agent copies the prompt on other distros; Skills and Add-ons sections (desktop add-ons and Will's plugins) |
+| 5.02 | App store | `apps/wisp-store/`: browse and search apps, skills and add-ons, their pages, Download and Send to agent buttons, installs from Flathub, the distro's packages, the skills hubs, extensions.gnome.org and Hermes's plugin catalog |
 | 5.03 | Default store on the distro | Preinstalled and set as the default |
 
 ## Part 6 — File management

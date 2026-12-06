@@ -85,3 +85,4 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - completions/Part-1-Phase-04-Completion.md — first bootable image (GNOME boots in VirtualBox)
 - completions/Part-7-Phase-02-Completion.md — name and logo (Wisp, Prompt mark), plus fonts, style and app style
 - completions/Part-2-Phase-01-Completion.md — AI app architecture: providers, Hermes Agent engine, Tauri chat app, GNOME Shell extension, autonomy levels
+- completions/Part-5-Phase-01-Completion.md — app store design: code in apps/wisp-store, Tauri + Svelte, apps from Flathub and distro packages, skills and add-ons sections

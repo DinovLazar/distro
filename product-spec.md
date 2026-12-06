@@ -78,11 +78,21 @@ How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - Made **specifically for use with the agent**.
 - A **separate, standalone app** that **works on all distros**, and is **preinstalled as the default app store** on this distro.
 - Lists **open-source apps only**.
-- Each app has two buttons:
+- Each app (and each skill and add-on, below) has two buttons:
   - a standard **Download** button
   - a **Send to agent** button, which sends a prompt to the agent **in a new chat in the background**: "install and download [app name]".
 
-Open: whether it lives in its own repo, what it is built with, and where its app list comes from.
+How it is made (Phase 5.01, the user, 2026-12-06; D-5.01-1 to 6):
+- **Code:** in this repo for now (`apps/wisp-store/`), next to the Wisp app; it moves to its **own repo when it goes on Flathub** for other distros.
+- **Built with:** **Tauri + Svelte**, like the Wisp app, with the same look (white window, pill buttons, Will).
+- **App list:** **Flathub plus each distro's own packages** (dnf on Fedora, apt on Debian and Ubuntu, and so on), **open-source only** from both.
+- **Same app in both:** **Download installs the Flathub version**; the distro's package is used only when Flathub doesn't have the app. On Wisp a distro package is added to the system image and needs a restart.
+- **Send to agent:** on Wisp it starts a new chat with Will in the background (it gets a taskbar dot). On other distros, where there is no Will, the button **copies the prompt** "install and download [app name]" to paste into any AI chat.
+
+- **Skills:** a Skills section with skills from the same official and community hubs as the Skills page, safety-scanned. On Wisp, Download adds the skill to Will; on other distros it saves the skill folder for any agent (D-5.01-7).
+- **Add-ons:** an Add-ons section with two rows: desktop add-ons (GNOME Shell extensions from extensions.gnome.org, on any GNOME desktop) and Will's plugins (Hermes's plugin catalog, on Wisp) (D-5.01-8).
+
+Still open: how the store reaches other distros (Q31), and whether it replaces GNOME Software on Wisp (Phase 5.03).
 
 ## Part 5 — File management
 

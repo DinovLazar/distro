@@ -228,3 +228,14 @@ The only home for the stack: base system, build tooling, components and their ex
 | D-Bus | `io.github.dinovlazar.Wisp.Chats`: `StartRecording(u pid) -> s id`, `RecordingState() -> s json`, `StopRecording() -> b`; app flag `wisp-chat --recording <id>` | D-4.07-4 |
 | Helper | `/usr/libexec/wisp/wisp-recording thumbs|transcribe|teach`, run with Hermes's Python (`PYTHONPATH=/usr/lib/wisp/hermes`); Pillow 13 (Hermes core dependency); speech via `speech.transcription.transcriber.transcribe_audio`, local or local_command only | D-4.07-4 |
 | Tested against | Extension in a headless GNOME Shell 46 (Ubuntu 24.04) with gedit: clicks, double clicks, typing, a prefilled box, a dialog window, overview typing and keys, pause, discard, the start countdown, screenshots, a stand-in microphone. Helper unit tests (stand-in speech-to-text: Hugging Face is blocked in the cloud, so the real model was not tried). App screens in a browser with the Tauri side mocked. Not tried: a real Hermes learning a skill from a recording | — |
+
+## 2026-12-06 · Phase 5.01 app store design (no code yet)
+
+| What | Value | Decision |
+|---|---|---|
+| Where | `apps/wisp-store/` in this repo; its own public repo at the Flathub release | D-5.01-1 |
+| Toolkit | Tauri 2 + Svelte 5 + TypeScript (plain Vite), like `apps/wisp-chat/` | D-5.01-2 |
+| App sources | Flathub web API (search, categories, details, free-licence mark) + Flatpak for installs; the distro's AppStream data + PackageKit (dnf5 backend on Fedora 44+, apt on Debian/Ubuntu); rpm-ostree D-Bus (`org.projectatomic.rpmostree1`) on image-based Fedora. Matched by AppStream id; Flathub first | D-5.01-3, D-5.01-4, D-5.01-6 |
+| Skills | Official skills hub and community hubs, safety-scanned, as on the Skills page (Hermes on Wisp; skill folder download elsewhere) | D-5.01-7 |
+| Add-ons | extensions.gnome.org (GNOME Shell's `org.gnome.Shell.Extensions` D-Bus service installs) and Hermes's plugin catalog (Wisp only) | D-5.01-8 |
+| Send to agent | Wisp: background chat over the Wisp D-Bus link (D-3.02-3). Elsewhere: copies "install and download [app name]" | D-5.01-5 |

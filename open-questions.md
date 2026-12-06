@@ -17,7 +17,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | Partly answered 2026-12-05 (D-4.01-2, D-4.01-3); see Q16 |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
-| Q22 | App store: own repo, what it is built with, where its app list comes from | Phase 5.01 | |
+| Q31 | How does the app store reach other distros: as a Flatpak on Flathub (it then needs permission to talk to Flatpak and PackageKit outside its sandbox), as .rpm and .deb packages, or both? | Before the store's first release | From D-5.01-6 |
 | Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
 | Q30 | Should Wisp get a left dock like Ubuntu's (an always-visible app launcher)? | Part 7 | The user chose "top bar now, dock later" (D-7.04-1). Leave room for the taskbar dots |
 
@@ -25,6 +25,7 @@ Options listed here are starting points to research when the question comes up, 
 
 | # | Question | Answer | Decision |
 |---|---|---|---|
+| Q22 | App store: own repo, what it is built with, where its app list comes from | In this repo now (`apps/wisp-store/`), its own repo at the Flathub release; Tauri + Svelte; Flathub plus each distro's packages, open-source only, Flathub first; Send to agent copies the prompt on other distros; Skills and Add-ons sections | D-5.01-1 to 8 |
 | Q19 | Skill recording: what does "learn" produce, where are recordings kept, and how is privacy handled? | Steps, screenshots and voice; Will saves a skill at once; every step checked before sending; recordings kept on the PC until deleted (in the agent folder once Q20 places it) | D-4.07-1 to 4 |
 | Q15 | What do the taskbar dot colours mean? | White working, yellow blinking needs you, green answer ready, gray seen | D-2.03-1 |
 | Q29 | What happens to GNOME's overview when Super opens the spotlight? | One tap: spotlight; double tap: overview; Super+A: apps view | D-2.02-1 |
