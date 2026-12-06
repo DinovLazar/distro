@@ -46,7 +46,7 @@
     />
   {/if}
 {:else}
-  <DetailHeader kind="plugin" name={plugin?.title || card.name} by={plugin?.maintainer ?? card.by} verified={card.verified} verifiedText="Official" summary="A plugin for Will">
+  <DetailHeader icon={plugin?.icon || card.icon} kind="plugin" name={plugin?.title || card.name} by={plugin?.maintainer ?? card.by} verified={card.verified} verifiedText="Official" summary="A plugin for Will">
     <Actions kind="plugin" id={card.id} name={plugin?.title || card.name} source="hermes" {platform} />
   </DetailHeader>
   {#if plugin}

@@ -97,11 +97,11 @@ How it looks and what it has (Phase 5.02, the user, 2026-12-06; D-5.02-1 to 6):
 - **Layout:** a **sidebar on the left** with search, then Home, Apps, Skills, Add-ons, Installed and Updates.
 - **Home:** Flathub's **Popular, Trending and New** open-source apps, then the categories. Nobody hand-picks apps.
 - **Installed and Updates pages:** everything the store can add (apps, skills, add-ons) can be removed and updated there, with Update all.
-- **On Wisp now:** built into the image as an **extra app next to GNOME Software**; whether it replaces GNOME Software is Phase 5.03.
+- **On Wisp:** built into the image. Since Phase 5.03 it is the **default store**: install links on websites and the files Flathub's Install button downloads open in Wisp Store. **GNOME Software stays** in the app grid too and keeps checking for updates; anything Wisp Store doesn't offer (apps that aren't open source, other Flatpak sources) has a button to open it there (D-5.03-1, D-5.03-2).
 - **Icons:** apps show the same Yaru icons as the app grid (D-5.02-7).
 - **Skills without Will:** Download saves the skill's folder, only for official and trusted skills, since nothing scans community ones there.
 
-Still open: how the store reaches other distros (Q31), and whether it replaces GNOME Software on Wisp (Phase 5.03).
+Still open: how the store reaches other distros (Q31).
 
 ## Part 5 — File management
 

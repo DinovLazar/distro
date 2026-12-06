@@ -1,11 +1,12 @@
 <script lang="ts">
   // The Wisp Store window (Phase 5.02): a sidebar on the left with search
   // and the sections (D-5.02-1), the page on the right.
+  import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount } from "svelte";
   import { fade } from "svelte/transition";
-  import { api, CATEGORIES, type Card, type Platform } from "./lib/api";
-  import { toast } from "./lib/jobs.svelte";
+  import { api, CATEGORIES, errorText, type Card, type Opened, type Platform } from "./lib/api";
+  import { say, toast } from "./lib/jobs.svelte";
   import { MOTION, pop, wispFly } from "./lib/motion";
   import AddonPage from "./components/AddonPage.svelte";
   import AddonsPage from "./components/AddonsPage.svelte";
@@ -15,6 +16,7 @@
   import HomePage from "./components/HomePage.svelte";
   import Icon from "./components/Icon.svelte";
   import InstalledPage from "./components/InstalledPage.svelte";
+  import LinkPage from "./components/LinkPage.svelte";
   import SearchPage from "./components/SearchPage.svelte";
   import SkillPage from "./components/SkillPage.svelte";
   import SkillsPage from "./components/SkillsPage.svelte";
@@ -24,7 +26,8 @@
     | { page: "home" | "apps" | "skills" | "addons" | "installed" | "updates" }
     | { page: "category"; id: string }
     | { page: "search"; q: string }
-    | { page: "item"; card: Card };
+    | { page: "item"; card: Card }
+    | { page: "link"; opened: Extract<Opened, { kind: "elsewhere" }> };
 
   const SECTIONS = [
     { page: "home", name: "Home", icon: "home" },
@@ -55,10 +58,26 @@
     setTimeout(() => api.updates().then((u) => (updateCount = u.items.filter((i) => !i.automatic).length)).catch(() => {}), 1500);
     win.isMaximized().then((m) => (maximized = m)).catch(() => {});
     const un = win.onResized(() => win.isMaximized().then((m) => (maximized = m)).catch(() => {}));
+    // Store links and install files (Phase 5.03): the ones the store was
+    // started with, then any clicked while it is open.
+    api.startupLinks().then((links) => links.forEach(openLink)).catch(() => {});
+    const unLinks = listen<string[]>("open-links", (e) => e.payload.forEach(openLink));
     return () => {
       un.then((f) => f());
+      unLinks.then((f) => f());
     };
   });
+
+  async function openLink(link: string) {
+    try {
+      const o = await api.openLink(link);
+      query = "";
+      if (o.kind === "app") go({ page: "item", card: o.card });
+      else go({ page: "link", opened: o });
+    } catch (e) {
+      say(errorText(e));
+    }
+  }
 
   function go(v: View, replace = false) {
     stack = replace ? [...stack.slice(0, -1), v] : [...stack, v];
@@ -127,6 +146,7 @@
       case "updates": return "Updates";
       case "search": return `Results for “${view.q}”`;
       case "item": return "";
+      case "link": return "";
     }
   });
 </script>
@@ -213,6 +233,8 @@
               {:else}
                 <AddonPage card={view.card} {platform} />
               {/if}
+            {:else if view.page === "link"}
+              <LinkPage opened={view.opened} />
             {/if}
           </div>
         {/key}

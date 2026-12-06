@@ -1,0 +1,10 @@
+# Wisp (Phase 5.03, D-5.03-1, D-5.03-2): Wisp Store opens store links
+# (appstream://, flatpak+https://) and .flatpakref files, the ones Flathub's
+# Install button downloads. GNOME Software stays installed and in the app grid,
+# and still opens everything else it handles (.flatpakrepo, .flatpak bundles,
+# .rpm, firmware). Anyone can pick another app in Files' "Open With" or in
+# ~/.config/mimeapps.list, which comes first.
+[Default Applications]
+x-scheme-handler/appstream=io.github.dinovlazar.WispStore.desktop;
+x-scheme-handler/flatpak+https=io.github.dinovlazar.WispStore.desktop;
+application/vnd.flatpak.ref=io.github.dinovlazar.WispStore.desktop;

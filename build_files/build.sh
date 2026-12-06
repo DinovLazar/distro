@@ -129,6 +129,16 @@ test -f /usr/share/applications/io.github.dinovlazar.Wisp.desktop
 # ...and the Wisp Store with its launcher, next to GNOME Software (Phase 5.02)
 test -x /usr/bin/wisp-store
 test -f /usr/share/applications/io.github.dinovlazar.WispStore.desktop
+# The default for store links and .flatpakref files, with GNOME Software still
+# in the app grid (Phase 5.03, D-5.03-1, D-5.03-2). Both launchers must be
+# there, and the desktop's list of which app opens what is rebuilt so it
+# knows the store's new types.
+test -f /usr/share/applications/org.gnome.Software.desktop
+grep -q '^x-scheme-handler/appstream=io.github.dinovlazar.WispStore.desktop' /etc/xdg/gnome-mimeapps.list
+grep -q '^MimeType=.*application/vnd.flatpak.ref' /usr/share/applications/io.github.dinovlazar.WispStore.desktop
+if command -v update-desktop-database >/dev/null; then
+    update-desktop-database /usr/share/applications
+fi
 
 # ...and the preinstalled apps: flatpak must know `preinstall` (1.17 or newer),
 # the list must be in place, and the service must start at boot
