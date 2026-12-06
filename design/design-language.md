@@ -91,6 +91,26 @@ This is chat-view, option A from round 2:
 - The composer is a `surface-sunken` field with 16 px corners, an attach "+" on the left and a microphone on the right.
 - The same look carries over to the Super bar, the dots widget, extended-view, the app store and onboarding.
 
+## 7a. Motion
+
+Wisp moves softly and quickly, like GNOME and Ubuntu: things ease out of the way rather than pop (D-7.04-6).
+
+| What | Time | Curve |
+|---|---|---|
+| Menus, popovers, the toast | 140 ms | ease-out (cubic) |
+| Pages inside a panel, a list row opening, the next allow/deny question | 180 ms | ease-out (cubic) |
+| Spotlight bar opening / closing | 180 ms / 120 ms | ease-out / ease-in |
+| Extended-view: panels slide in and the window grows | 220 ms | ease-out (cubic) |
+| A new message rising into the chat | 240 ms | ease-out (cubic) |
+| A taskbar dot changing colour / leaving | 300 ms / 200 ms | crossfade / ease-in |
+| Windows opening and closing (Burn My Windows, Glide) | 250 ms | the effect's own (D-7.04-4) |
+| A window minimising (magic lamp) | 400 ms | the effect's own (D-7.04-3) |
+
+Rules:
+- Things arrive a little slower than they leave.
+- Move a short way (6 to 24 px) and fade; scale only from 0.96 up. Nothing bounces except a new taskbar dot landing.
+- When GNOME's animations are off ("Reduce animation", or a computer without graphics acceleration), Wisp's parts appear at once. The app follows `prefers-reduced-motion` through `apps/wisp-chat/src/lib/motion.ts`.
+
 ## 8. Wallpapers
 
 **Postponed** by the user on 4 Dec. The round 2 drafts (Orbit night, Ember dusk, Sail dawn, Buddy mint, Signal grid, Paper hills) are not part of the brand. None of them uses the chosen mark.
