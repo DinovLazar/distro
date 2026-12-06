@@ -9,6 +9,7 @@
   import Chips from "./Chips.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Icon from "./Icon.svelte";
+  import { pop } from "../lib/motion";
 
   let {
     items = $bindable([]),
@@ -140,7 +141,7 @@
       {#if menuOpen}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div class="scrim" onclick={() => (menuOpen = false)}></div>
-        <div class="menu" role="menu">
+        <div class="menu" role="menu" transition:pop>
           <button role="menuitem" onclick={() => pick("file")}><Icon name="file" /> Add files</button>
           <button role="menuitem" onclick={() => pick("folder")}><Icon name="folder" /> Add a folder</button>
           <button role="menuitem" onclick={() => pick("image")}><Icon name="image" /> Add pictures</button>
@@ -174,9 +175,9 @@
         <Icon name="mic" />
       </button>
       {#if busy}
-        <button class="send" aria-label="Stop Will" title="Stop" onclick={onStop}><Icon name="stop" size={14} /></button>
+        <button class="send" aria-label="Stop Will" title="Stop" onclick={onStop} in:pop><Icon name="stop" size={14} /></button>
       {:else}
-        <button class="send" aria-label="Send" title="Send" disabled={!canSend} onclick={send}>
+        <button class="send" aria-label="Send" title="Send" disabled={!canSend} onclick={send} in:pop>
           <Icon name="send" size={14} />
         </button>
       {/if}
@@ -198,8 +199,13 @@
     align-items: flex-end;
     gap: 8px;
     padding: 9px 9px 9px 11px;
+    transition: box-shadow 0.18s ease-out, background-color 0.18s ease-out;
   }
-  .field:focus-within { box-shadow: 0 0 0 2px rgba(79, 107, 255, 0.35); }
+  /* Focused, the field lifts a little and gets a soft blue halo. */
+  .field:focus-within {
+    background: var(--wisp-surface);
+    box-shadow: 0 0 0 1px rgba(79, 107, 255, 0.5), 0 0 0 4px rgba(79, 107, 255, 0.12), 0 8px 24px rgba(17, 18, 20, 0.08);
+  }
   textarea {
     flex: 1;
     border: 0;
@@ -236,13 +242,15 @@
     place-items: center;
     transition: opacity 0.15s;
   }
-  .send:disabled { opacity: 0.25; cursor: default; }
+  .send:hover:not(:disabled) { background: #2A2C31; }
+  .send:disabled { opacity: 0.22; cursor: default; }
   .add { position: relative; }
   .scrim { position: fixed; inset: 0; z-index: 4; }
   .menu {
     position: absolute;
     bottom: 44px;
     left: 0;
+    transform-origin: bottom left;
     z-index: 5;
     min-width: 190px;
     padding: 6px;

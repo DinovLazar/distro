@@ -6,8 +6,7 @@
   // and out from their menus (D-4.02-2). Will reads the notes in every chat
   // of the project.
   import { onMount, tick } from "svelte";
-  import { fly } from "svelte/transition";
-  import { cubicOut } from "svelte/easing";
+  import { wispFly } from "../lib/motion";
   import {
     chatCount,
     deleteProject,
@@ -128,7 +127,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="page" onkeydown={onKey} in:fly={{ x: 18, duration: 180, easing: cubicOut }}>
+<div class="page" onkeydown={onKey} in:wispFly={{ x: 18 }}>
   <div class="panel-head" data-tauri-drag-region>
     <button bind:this={back} class="icon-btn" title="Back" aria-label="Back to all chats" onclick={onBack}>
       <Icon name="back" size={15} />

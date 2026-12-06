@@ -34,6 +34,9 @@ const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
 const FLY_MS = 480;
+// The bar opens a little slower than it closes, like GNOME's menus.
+const OPEN_MS = 180;
+const CLOSE_MS = 120;
 
 // A new chat id, in the same form the Wisp app makes them (wisp-<time>-<rand>).
 function newSessionId() {
@@ -192,7 +195,7 @@ class Spotlight {
     }
 
     get isOpen() {
-        return this._backdrop.visible;
+        return this._backdrop.visible && !this._closing;
     }
 
     open() {
@@ -214,13 +217,25 @@ class Spotlight {
         this._grab = Main.pushModal(this._backdrop, {actionMode: Shell.ActionMode.NORMAL});
         this._entry.grab_key_focus();
 
+        // The dimmed backdrop fades in while the bar drops a little into
+        // place and grows to full size, like GNOME's own popovers.
+        this._closing = false;
+        this._backdrop.remove_all_transitions();
+        this._bar.remove_all_transitions();
+        this._backdrop.opacity = 0;
+        this._backdrop.ease({
+            opacity: 255,
+            duration: OPEN_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
         this._bar.opacity = 0;
-        this._bar.scale_x = this._bar.scale_y = 0.97;
+        this._bar.translation_y = -10;
+        this._bar.scale_x = this._bar.scale_y = 0.96;
         this._bar.set_pivot_point(0.5, 0);
         this._bar.ease({
-            opacity: 255, scale_x: 1, scale_y: 1,
-            duration: 140,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            opacity: 255, translation_y: 0, scale_x: 1, scale_y: 1,
+            duration: OPEN_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_CUBIC,
         });
     }
 
@@ -232,15 +247,28 @@ class Spotlight {
             Main.popModal(this._grab);
             this._grab = null;
         }
+        this._backdrop.remove_all_transitions();
+        this._bar.remove_all_transitions();
         if (!animate) {
             this._backdrop.hide();
             return;
         }
-        this._bar.ease({
+        this._closing = true;
+        this._backdrop.ease({
             opacity: 0,
-            duration: 100,
-            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            onComplete: () => this._backdrop.hide(),
+            duration: CLOSE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+        });
+        this._bar.ease({
+            opacity: 0, translation_y: -6, scale_x: 0.98, scale_y: 0.98,
+            duration: CLOSE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            onStopped: () => {
+                // Not when open() stopped this fade to show the bar again.
+                if (this._closing)
+                    this._backdrop.hide();
+                this._closing = false;
+            },
         });
     }
 
@@ -471,6 +499,7 @@ class Spotlight {
     destroy() {
         this.close(false);
         Main.overview.disconnect(this._overviewId);
+        this._closing = false; // a fade still running must not touch it
         this._backdrop.destroy();
     }
 }

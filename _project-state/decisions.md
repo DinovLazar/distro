@@ -570,3 +570,9 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Each entry in `wisp.xml` gets a name of the form "01 Wisp Glass" to "17 Wisp Storybook Waterfall". GNOME Settings sorts by name with a plain byte compare (`bg-wallpapers-source.c`), so digits come before any letter: Glass, Ripple, Silk, Low-poly Fox, Fox and Moon, Night Valley, Green Valley, the six Hills, Ferns, Floating Isle, then the two Storybook scenes, and after them Fedora's own.
 - **Alternatives considered:** Leading spaces (Settings strips them); removing the stock wallpapers (not asked).
 - **Consequences:** The names are not shown on screen, only read out by screen readers ("01 Wisp Glass"). The only stock name that could still come first is one called exactly "Default Background", which GNOME always puts on top.
+
+### D-3.01-6 · 2026-12-06 · What the Wisp app's new-chat screen shows
+- **Status:** Accepted (user picked "Greeting + 3 starter prompts")
+- **Context:** A polish pass on the Wisp app (thread "Polish the Wisp chat app's UI and UX", PR 25). Before, the new-chat screen said "What can I do for you?" above the recent chats.
+- **Decision:** The screen greets by time of day ("Good morning / afternoon / evening. What can I do for you?") and offers three starter prompts as pills: "Tidy up my Downloads folder", "Why is my computer slow?", "Every morning at 8, tell me the weather". A tap only fills the message box; nothing is sent until the user sends it. Recent chats stay below. A chat started in a project keeps its own heading and has no starters.
+- **Alternatives considered:** Greeting only; keep it as it was.
