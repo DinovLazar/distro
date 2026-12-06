@@ -1,0 +1,5 @@
+{"hits":[
+{"name":"Firefox","summary":"Fast, Private & Safe Web Browser","app_id":"org.mozilla.firefox","icon":"https://dl.flathub.org/media/icons/128x128/org.mozilla.firefox.png","is_free_license":true,"project_license":"MPL-2.0","developer_name":"Mozilla","verification_verified":true,"type":"desktop-application","installs_last_month":211319},
+{"name":"Spotify","summary":"Online music streaming service","app_id":"com.spotify.Client","icon":"https://dl.flathub.org/media/icons/128x128/com.spotify.Client.png","is_free_license":false,"project_license":"LicenseRef-proprietary","developer_name":"Spotify","verification_verified":true,"type":"desktop-application"},
+{"name":"GIMP","summary":"High-end image creation and manipulation","app_id":"org.gimp.GIMP","icon":"https://dl.flathub.org/media/icons/128x128/org.gimp.GIMP.png","is_free_license":true,"project_license":"GPL-3.0-or-later","developer_name":"The GIMP team","verification_verified":true,"type":"desktop-application"}
+],"query":"","processingTimeMs":1,"hitsPerPage":3,"page":1,"totalPages":40,"totalHits":120}

@@ -239,3 +239,18 @@ The only home for the stack: base system, build tooling, components and their ex
 | Skills | Official skills hub and community hubs, safety-scanned, as on the Skills page (Hermes on Wisp; skill folder download elsewhere) | D-5.01-7 |
 | Add-ons | extensions.gnome.org (GNOME Shell's `org.gnome.Shell.Extensions` D-Bus service installs) and Hermes's plugin catalog (Wisp only) | D-5.01-8 |
 | Send to agent | Wisp: background chat over the Wisp D-Bus link (D-3.02-3). Elsewhere: copies "install and download [app name]" | D-5.01-5 |
+
+## 2026-12-06 · Phase 5.02 Wisp Store built
+
+| What | Value | Decision |
+|---|---|---|
+| App | `apps/wisp-store/`, program `wisp-store`, id `io.github.dinovlazar.WispStore`, launcher "Wisp Store"; built in its own Containerfile stage like `wisp-chat` | D-5.02-4, D-5.02-6 |
+| Frontend | Svelte 5 + TypeScript + Vite 8 (same versions as `apps/wisp-chat/`), DOMPurify, marked | D-5.01-2 |
+| Rust crates | tauri 2, tauri-plugin-dialog / opener / clipboard-manager 2, reqwest 0.12 (rustls, gzip), zbus 5 (p2p), quick-xml 0.37, flate2, serde_yaml_ng 0.10, tokio | — |
+| Flathub | API v2 at `https://flathub.org/api/v2` (`/collection/popular|trending|recently-added`, `/collection/category/<id>`, `POST /search` with `is_free_license`, `/appstream/<id>`, `/summary/<id>`); installs with the `flatpak` command (system install, else user) | D-5.01-6 |
+| Distro packages | AppStream catalogs in `/usr/share/swcatalog`, `/var/cache/swcatalog`, `/var/lib/swcatalog` and the older `app-info` folders (XML and DEP-11 YAML); PackageKit 1.x D-Bus (`org.freedesktop.PackageKit`); on image-based Fedora rpm-ostree D-Bus (`org.projectatomic.rpmostree1`, `UpdateDeployment` with install-packages / uninstall-packages, no reboot) | D-5.01-6 |
+| Skills | Hermes skills index `https://hermes-agent.nousresearch.com/docs/api/skills-index.json` (Hermes's own cache first); with Hermes `hermes skills install|uninstall|check|update`; without, files from GitHub (official and trusted only) | D-5.02-5 |
+| Add-ons | extensions.gnome.org `/extension-query/` and `/extension-info/`; installs through `org.gnome.Shell.Extensions` (`InstallRemoteExtension`); Will's plugins through `hermes plugins search|install|remove|update` | D-5.01-8 |
+| Send to agent | Wisp: new `Ask(s prompt) -> b` method on `io.github.dinovlazar.Wisp.Chats` (extension `link.js`), which starts a background chat with a dot. Elsewhere: clipboard | D-5.01-5 |
+| Test overrides | `WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO`, `WISP_STORE_SKILLS_INDEX`, `WISP_STORE_APPSTREAM_DIR`, `WISP_STORE_ON_WISP` | — |
+| Tested against | 22 Rust unit tests on saved Flathub, AppStream (Fedora XML, Debian YAML) and skills data; screens in a browser with the Tauri side mocked. Flathub, extensions.gnome.org and the skills index are blocked from the cloud, so nothing was installed for real yet | — |

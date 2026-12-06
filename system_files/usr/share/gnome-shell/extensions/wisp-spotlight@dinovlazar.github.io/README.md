@@ -28,7 +28,7 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 - Chats from Super carry a chat id (`wisp-<time>-<rand>`), so the Wisp app can open them.
 - Chats started in the Wisp app get dots too (D-3.02-2); a follow-up in a chat that still has a dot reuses it.
 - A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
-- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3).
+- `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3). `Ask(s prompt) -> b` (Phase 5.02) starts a new chat with Will in the background from another program, the same way as a spotlight prompt, with its own dot: Wisp Store's Send to agent uses it (D-5.01-5).
 
 ## Scheduled jobs (Phase 4.03)
 

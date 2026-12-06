@@ -23,6 +23,22 @@ RUN --mount=type=cache,dst=/root/.npm \
     && npx tauri build --no-bundle -- --locked \
     && install -Dm755 src-tauri/target/release/wisp-chat /out/usr/bin/wisp-chat
 
+# Wisp Store (Phase 5.02), built the same way as the chat app and added next to
+# GNOME Software (D-5.02-4).
+FROM quay.io/fedora/fedora:45 AS wisp-store
+RUN dnf5 install -y --setopt=install_weak_deps=False \
+        rust cargo nodejs npm \
+        webkit2gtk4.1-devel gtk3-devel libsoup3-devel librsvg2-devel \
+    && dnf5 clean all
+COPY design /src/design
+COPY apps/wisp-store /src/apps/wisp-store
+WORKDIR /src/apps/wisp-store
+RUN --mount=type=cache,dst=/root/.npm \
+    --mount=type=cache,dst=/root/.cargo/registry \
+    npm ci --no-audit --no-fund \
+    && npx tauri build --no-bundle -- --locked \
+    && install -Dm755 src-tauri/target/release/wisp-store /out/usr/bin/wisp-store
+
 # Will's engine, Hermes Agent (D-7.01-13), built in a throwaway Fedora 45 stage
 # by build_files/hermes-build.sh. Pinned to a Hermes release; raising the pin is
 # how Hermes gets updated. Only /usr/lib/wisp/hermes and one /etc marker are
@@ -39,8 +55,9 @@ RUN --mount=type=cache,dst=/tmp/hermes-uv-cache \
 # Base image: Fedora Silverblue 45 (Fedora Atomic, GNOME), unchanged (D-1.01-2)
 FROM quay.io/fedora/fedora-silverblue:45
 
-# The chat app and Will's engine from the stages above
+# The chat app, the store and Will's engine from the stages above
 COPY --from=wisp-chat /out/ /
+COPY --from=wisp-store /out/ /
 COPY --from=hermes /usr/lib/wisp/hermes /usr/lib/wisp/hermes
 COPY --from=hermes /out-etc/hermes /etc/hermes
 

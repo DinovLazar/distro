@@ -1,0 +1,52 @@
+---
+File: DEP-11
+Version: '0.16'
+Origin: debian-trixie-main
+MediaBaseUrl: https://appstream.debian.org/media/pool
+---
+Type: desktop-application
+ID: org.kde.kate.desktop
+Package: kate
+Name:
+  C: Kate
+  de: Kate
+Summary:
+  C: Advanced text editor
+Description:
+  C: <p>Kate is a multi-document editor.</p>
+DeveloperName:
+  C: KDE
+ProjectLicense: LGPL-2.0-or-later AND GPL-2.0-or-later
+Categories:
+- Qt
+- KDE
+- Utility
+- TextEditor
+Url:
+  homepage: https://kate-editor.org/
+Icon:
+  cached:
+  - name: kate_org.kde.kate.png
+    width: 64
+    height: 64
+Launchable:
+  desktop-id:
+  - org.kde.kate.desktop
+Screenshots:
+- default: true
+  source-image:
+    url: org/kde/kate/abc/screenshot-1.png
+    width: 1920
+    height: 1080
+Releases:
+- version: 24.12.3
+  unix-timestamp: 1740000000
+---
+Type: desktop-application
+ID: com.example.nonfree
+Package: nonfree
+Name:
+  C: Nonfree
+Summary:
+  C: x
+ProjectLicense: LicenseRef-proprietary

@@ -8,6 +8,7 @@
 |---|---|
 | Name | Wisp (wordmark: `wisp`). Chosen 2026-12-04, D-7.02-1 |
 | AI agent's name | Will, the Wisp fox. Chosen 2026-12-04, D-7.02-7 and D-7.02-8 |
+| App store's name | Wisp Store. Chosen 2026-12-06, D-5.02-6 |
 | Tagline | `[PLACEHOLDER: tagline]` |
 | Licence | `[PLACEHOLDER: open source, licence not chosen yet]` |
 | Repo | github.com/DinovLazar/distro |

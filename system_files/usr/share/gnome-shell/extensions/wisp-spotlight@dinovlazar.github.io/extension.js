@@ -641,6 +641,18 @@ export default class WispSpotlightExtension extends Extension {
         });
     }
 
+    // The Wisp Store's Send to agent (Phase 5.02, D-5.01-5): a new chat in
+    // the background, like a prompt from the bar but with nothing flying,
+    // since the store's window is in front. Its dot lights up at once.
+    askInBackground(prompt) {
+        if (!this._dots)
+            return false;
+        const chat = this._dots.add(new Chat(prompt, newSessionId()));
+        this._dots.reveal(chat);
+        this._startChat(chat).catch(logError);
+        return true;
+    }
+
     _setState(chat, state) {
         chat.state = state;
         if (state !== ChatState.WORKING && state !== ChatState.NEEDS_YOU)

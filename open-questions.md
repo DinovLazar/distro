@@ -17,7 +17,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | Partly answered 2026-12-05 (D-4.01-2, D-4.01-3); see Q16 |
 | Q20 | Where exactly is the agent folder and what is its full contents list? | Phase 6.01 | The user listed personality, user info, usage plans, memory, crons, CLAUDE.md, instructions, skills, MCPs "and more" |
 | Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
-| Q31 | How does the app store reach other distros: as a Flatpak on Flathub (it then needs permission to talk to Flatpak and PackageKit outside its sandbox), as .rpm and .deb packages, or both? | Before the store's first release | From D-5.01-6 |
+| Q31 | How does the app store reach other distros: as a Flatpak on Flathub (it then needs permission to talk to Flatpak and PackageKit outside its sandbox), as .rpm and .deb packages, or both? | Before the store's first release | From D-5.01-6. Note from Phase 5.02: the store speaks PackageKit 1.x's D-Bus interface; PackageKit 2.0 (in development on its main branch) renames it, so a store for other distros will need both |
 | Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
 | Q30 | Should Wisp get a left dock like Ubuntu's (an always-visible app launcher)? | Part 7 | The user chose "top bar now, dock later" (D-7.04-1). Leave room for the taskbar dots |
 
