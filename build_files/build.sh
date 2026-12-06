@@ -160,4 +160,10 @@ test -f /usr/share/wisp/hermes-plugins/wisp-self-building/plugin.yaml
 # Skill recording (Phase 4.07): the helper that makes the pictures and
 # writes down what was said
 test -x /usr/libexec/wisp/wisp-recording
+# Will's agent folder, ~/Will (Phase 6.01): made by wisp-engine-setup before
+# the engine starts; its Hermes plugin passes Instructions.md and How I use
+# Wisp.md on to Will; the path unit keeps Crons.md and MCP apps.md up to date.
+test -x /usr/libexec/wisp/wisp-agent-folder
+test -f /usr/share/wisp/hermes-plugins/wisp-agent-folder/plugin.yaml
+systemctl --global enable wisp-agent-folder.path
 systemctl --global enable wisp-engine.service

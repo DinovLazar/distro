@@ -1,0 +1,7 @@
+# Started by wisp-agent-folder.path (Phase 6.01).
+[Unit]
+Description=Update the lists in Will's folder
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/wisp/wisp-agent-folder lists

@@ -1,0 +1,6 @@
+name: wisp-agent-folder
+version: 0.1.0
+description: Will's agent folder, ~/Will (Wisp Phase 6.01). Tells Will where his folder is and reads Instructions.md and How I use Wisp.md from it into every chat.
+author: Wisp
+provides_hooks:
+  - pre_llm_call

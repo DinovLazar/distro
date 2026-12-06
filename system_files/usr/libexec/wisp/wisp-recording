@@ -2,7 +2,7 @@
 """Skill recordings (Phase 4.07): the picture and sound work for the Wisp app.
 
 The Wisp GNOME Shell extension records a job (recorder.js): a folder in
-~/.local/share/wisp/recordings/<id>/ with recording.json (the steps),
+~/Will/Recordings/<id>/ with recording.json (the steps),
 shots/NNNN.png (screenshots) and voice-N.wav (the microphone). The Wisp app
 reads it and lets the user check every step before Will sees anything
 (D-4.07-3). This helper does the parts that need Pillow and Will's local
