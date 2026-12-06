@@ -117,3 +117,44 @@ Branch=stable
 [Flatpak Preinstall com.obsproject.Studio]
 # OBS Studio: screen recording and streaming
 Branch=stable
+
+# Ubuntu's stock apps that Wisp didn't have yet, picked by the user (D-7.01-16)
+[Flatpak Preinstall net.nokyan.Resources]
+# Resources: system monitor
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Shotwell]
+# Shotwell: photo library
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Rhythmbox3]
+# Rhythmbox: music
+Branch=stable
+
+[Flatpak Preinstall com.transmissionbt.Transmission]
+# Transmission: torrent downloads
+Branch=stable
+
+[Flatpak Preinstall org.gnome.DejaDup]
+# Déjà Dup: backups
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Aisleriot]
+# AisleRiot Solitaire
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Mines]
+# Mines
+Branch=stable
+
+[Flatpak Preinstall io.gitlab.adhami3310.Impression]
+# Impression: makes bootable USB sticks
+Branch=stable
+
+[Flatpak Preinstall org.gnome.FileRoller]
+# Archive Manager: opens and makes zip files
+Branch=stable
+
+[Flatpak Preinstall org.gnome.Firmware]
+# Firmware: firmware updates
+Branch=stable
