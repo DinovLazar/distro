@@ -3,6 +3,22 @@ contents = """
 %post
 bootc switch --mutate-in-place --transport registry ghcr.io/dinovlazar/distro:latest
 %end
+
+# Wisp's preinstalled apps, downloaded from Flathub while Wisp installs, so they
+# are there at first boot (D-7.01-15). Needs internet during the install; if it
+# fails, the install still finishes and wisp-flatpak-apps.service gets the apps
+# after the first boot. Log: /var/log/wisp-install-apps.log on the new system.
+%post --log=/var/log/wisp-install-apps.log
+if /usr/libexec/wisp/wisp-flatpak-apps; then
+    echo "Wisp apps installed."
+else
+    echo "Could not install Wisp's apps now; wisp-flatpak-apps.service will after first boot."
+fi
+# Give the new app files the right SELinux labels
+if command -v restorecon >/dev/null; then
+    restorecon -RF /var/lib/flatpak || true
+fi
+%end
 """
 
 [customizations.installer.modules]

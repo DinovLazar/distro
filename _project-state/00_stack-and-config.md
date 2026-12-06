@@ -161,3 +161,13 @@ The only home for the stack: base system, build tooling, components and their ex
 | Taskbar | Extension `crons.js` polls `GET /api/sessions?source=cron&limit=20` every 30 s; end reasons `cron_complete` (green), `cron_incomplete_no_output` (failed), `cron_suppressed` (no dot); notification text from `GET /api/sessions/{id}/messages`; `MessageTray.Source` + `Notification` `activated` | D-4.03-2 |
 | New dependencies | None (Rust, npm and extension) | — |
 | Tested against | Stand-ins `apps/wisp-chat/src-tauri/test-fixtures/` that print what Hermes Agent main `47892f63` (5 Dec 2026) prints, read from its source; the cloud container was not allowed to install Hermes this time. Rust `cargo test` 6 pass; svelte-check clean; `crons.js` logic checked in Node | — |
+
+## 2026-12-06 · Apps installed by the installer (D-7.01-15, D-7.01-16)
+
+| What | Value | Decision |
+|---|---|---|
+| ISO builder | bootc-image-builder `anaconda-iso` (unchanged); it can't carry Flatpaks in the ISO | D-7.01-15 |
+| Install-time apps | kickstart `%post --log=/var/log/wisp-install-apps.log` in `disk_config/iso.toml` runs `/usr/libexec/wisp/wisp-flatpak-apps`, then `restorecon -RF /var/lib/flatpak`; failure never stops the install | D-7.01-15 |
+| Boot catch-up | `wisp-flatpak-apps.service` runs the same script | D-7.01-14 |
+| Preinstall list | 37 Flathub apps in `wisp.preinstall` | D-7.01-16 |
+| New Fedora package | `sysprof` | D-7.01-16 |

@@ -9,7 +9,7 @@ Options listed here are starting points to research when the question comes up, 
 | # | Question | Needed by | Notes |
 |---|---|---|---|
 | Q5 | Init system | Phase 1.04 | Fedora's default is systemd, and image-based Fedora is built around it. Confirm with the user |
-| Q10 | Every preinstalled app | Phase 7.01 | Asked one by one. Picked 2026-12-05: Blur my Shell (D-7.01-1) and the app list (D-7.01-2 to 13). Still open: which app opens videos by default (VLC or Showtime), and fastfetch showing the Wisp ASCII logo. More apps can be added any time |
+| Q10 | Every preinstalled app | Phase 7.01 | Asked one by one. Picked 2026-12-05: Blur my Shell (D-7.01-1) and the app list (D-7.01-2 to 13); 2026-12-06: 11 of Ubuntu's stock apps (D-7.01-16), installed by the installer (D-7.01-15). Still open: which app opens videos by default (VLC or Showtime), and fastfetch showing the Wisp ASCII logo. More apps can be added any time |
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q13 | Wallpapers, icon pack, dark theme, terminal and file manager themes | Part 7 | Logo, fonts, light colours, shape and app style chosen 2026-12-04 (D-7.02-2 to D-7.02-5). Wallpapers postponed by the user. Icons done 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6) |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | Partly answered 2026-12-05 (D-4.01-2): Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings, Phone chat, plus Projects and chats on the left. More can be added. Projects and old chats built in 4.02 (D-4.02-1 to 5); Crons, Skills and Plugins in 4.03 (D-4.03-1 to 6) |
