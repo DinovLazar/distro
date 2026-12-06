@@ -240,6 +240,8 @@ D['io.github.dinovlazar.Wisp'] = (S) => {
     .replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<!--.*?-->/g, '');
   return `<g transform="translate(45 44) scale(6.6)">${will}</g><circle cx="408" cy="410" r="32" fill="#4F6BFF"/>`;
 };
+// Wisp Store (Phase 5.02): a blue shopping bag with the Prompt mark's chevron and Will's orange dot.
+D['io.github.dinovlazar.WispStore'] = (S) => st('M196 196 V156 a60 60 0 0 1 120 0 V196', '#2F43B8', 24) + S.rect(104, 168, 304, 248, 40, 'blue') + st('M196 238 L262 292 L196 346', W, 30) + `<circle cx="322" cy="334" r="21" fill="#FF8A3D"/>`;
 // places
 D['folder'] = (S) => folder(S);
 for (const [k, e] of Object.entries({ 'folder-documents': 'documents', 'folder-download': 'download', 'folder-music': 'music', 'folder-pictures': 'pictures', 'folder-videos': 'videos', 'folder-templates': 'templates', 'folder-publicshare': 'publicshare', 'folder-remote': 'remote', 'user-home': 'home', 'user-desktop': 'desktop' }))
@@ -267,7 +269,7 @@ D['font-x-generic'] = D['org.gnome.font-viewer'];
 
 /* contexts and aliases (alias -> drawn name) */
 const CTX = {
-  apps: ['org.gnome.Nautilus', 'org.gnome.Ptyxis', 'org.mozilla.firefox', 'org.gnome.Settings', 'org.gnome.TextEditor', 'io.github.dinovlazar.Wisp',
+  apps: ['org.gnome.Nautilus', 'org.gnome.Ptyxis', 'org.mozilla.firefox', 'org.gnome.Settings', 'org.gnome.TextEditor', 'io.github.dinovlazar.Wisp', 'io.github.dinovlazar.WispStore',
     ...Object.keys(D).filter((k) => /^(org\.gnome|com\.obs)/.test(k)),
     'firefox', 'chromium', 'google-chrome', 'vim', 'gimp', 'vlc', 'libreoffice-writer', 'libreoffice-calc', 'libreoffice-impress', 'libreoffice-startcenter',
     'thunderbird', 'inkscape', 'blender', 'steam', 'discord', 'spotify', 'telegram', 'code', 'claude', 'chatgpt', 'krita', 'audacity', 'kdenlive', 'transmission', 'signal'],

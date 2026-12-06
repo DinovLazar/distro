@@ -1,0 +1,65 @@
+//! The Wisp app store (Phase 5.02): open-source apps from Flathub and the
+//! distro's own packages, skills from the hubs Will uses, and add-ons, each
+//! with Download and Send to agent (product-spec.md, Part 4; D-5.01-1 to 8,
+//! D-5.02-1 to 5). Tauri 2 + Svelte like the Wisp app (D-5.01-2).
+
+mod addons;
+mod agent;
+mod appstream;
+mod apps;
+mod error;
+mod flathub;
+mod flatpak;
+mod hermes;
+mod icons;
+mod library;
+mod model;
+mod net;
+mod packagekit;
+mod platform;
+mod proc;
+mod rpmostree;
+mod skills;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .invoke_handler(tauri::generate_handler![
+            platform::platform,
+            apps::home,
+            apps::category_apps,
+            apps::search_apps,
+            apps::app_details,
+            apps::app_state,
+            apps::install_app,
+            apps::remove_app,
+            apps::open_app,
+            skills::skills_home,
+            skills::search_skills,
+            skills::skill_details,
+            skills::skill_installed,
+            skills::install_skill,
+            skills::remove_skill,
+            addons::addons_home,
+            addons::search_addons,
+            addons::extension_details,
+            addons::extension_installed,
+            addons::install_extension,
+            addons::remove_extension,
+            addons::plugin_details,
+            addons::plugin_installed,
+            addons::install_plugin,
+            addons::remove_plugin,
+            library::installed,
+            library::updates,
+            library::update_item,
+            library::update_all,
+            library::remove_item,
+            agent::send_to_agent,
+        ])
+        .run(tauri::generate_context!())
+        .expect("the Wisp store failed to start");
+}

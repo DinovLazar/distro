@@ -1,0 +1,7 @@
+{"type":"desktop-application","id":"org.gimp.GIMP","name":"GIMP","summary":"High-end image creation and manipulation","description":"<p>GIMP is an acronym for GNU Image Manipulation Program.</p><ul><li>Photo retouching</li></ul>","developer_name":"The GIMP team","icon":"https://dl.flathub.org/media/org/gimp/GIMP/icons/128x128/org.gimp.GIMP.png",
+"screenshots":[{"sizes":[{"width":"624","height":"351","scale":"1x","src":"https://dl.flathub.org/media/gimp/624x351/s1.png"},{"width":"1248","height":"702","scale":"1x","src":"https://dl.flathub.org/media/gimp/1248x702/s1.png"},{"width":"2400","height":"1350","scale":"1x","src":"https://dl.flathub.org/media/gimp/orig/s1.png"}],"caption":"Main window","default":true},{"sizes":{"624x351":"https://dl.flathub.org/media/gimp/624x351/s2.png","1248x702":"https://dl.flathub.org/media/gimp/1248x702/s2.png"}}],
+"releases":[{"version":"3.0.4","timestamp":"1747000000","type":"stable"},{"version":"3.0.2","timestamp":"1740000000"}],
+"urls":{"homepage":"https://www.gimp.org/","bugtracker":"https://gitlab.gnome.org/GNOME/gimp/issues"},
+"categories":["Graphics","2DGraphics"],"project_license":"GPL-3.0-or-later","is_free_license":true,
+"bundle":{"value":"app/org.gimp.GIMP/x86_64/stable","type":"flatpak"},
+"metadata":{"flathub::verification::verified":"true","flathub::verification::method":"manual"}}

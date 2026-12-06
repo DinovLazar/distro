@@ -126,6 +126,10 @@ rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/schemas
 test -x /usr/bin/wisp-chat
 test -f /usr/share/applications/io.github.dinovlazar.Wisp.desktop
 
+# ...and the Wisp Store with its launcher, next to GNOME Software (Phase 5.02)
+test -x /usr/bin/wisp-store
+test -f /usr/share/applications/io.github.dinovlazar.WispStore.desktop
+
 # ...and the preinstalled apps: flatpak must know `preinstall` (1.17 or newer),
 # the list must be in place, and the service must start at boot
 flatpak preinstall --help >/dev/null

@@ -23,6 +23,10 @@
 //   RecordingState() -> json       {state, id, seconds, steps}, polled by
 //                                  the app while a recording it started runs
 //   StopRecording() -> bool        stop it from the app
+//   Ask(prompt) -> bool            the Wisp Store's Send to agent (Phase
+//                                  5.02, D-5.01-5): a new chat with Will in
+//                                  the background, with its own dot, the
+//                                  same as a prompt from the Super bar
 //
 // The other way round, the shell opens chats in the app: a click on a chat in
 // the widget brings its window forward or starts `wisp-chat --chat <id>`;
@@ -81,6 +85,10 @@ const IFACE = `
     <method name="StopRecording">
       <arg type="b" direction="out" name="stopped"/>
     </method>
+    <method name="Ask">
+      <arg type="s" direction="in" name="prompt"/>
+      <arg type="b" direction="out" name="started"/>
+    </method>
   </interface>
 </node>`;
 
@@ -94,7 +102,8 @@ const RESIZE_MS = 220;
 export class ChatLink {
     /**
      * @param {object} host - the extension: onAppStarted(session, run, title),
-     *   onViewingChanged(), activeRun(session), states(), recorder
+     *   onViewingChanged(), activeRun(session), states(), recorder,
+     *   askInBackground(prompt)
      */
     constructor(host) {
         this._host = host;
@@ -152,6 +161,13 @@ export class ChatLink {
 
     States() {
         return JSON.stringify(this._host.states());
+    }
+
+    Ask(prompt) {
+        const text = (prompt ?? '').trim();
+        if (!text || text.length > 4000)
+            return false;
+        return this._host.askInBackground(text);
     }
 
     // The switch button (Phase 3.03, D-3.03-2): extended-view's two panels

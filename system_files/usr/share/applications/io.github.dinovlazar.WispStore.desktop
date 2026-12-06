@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Wisp Store
+GenericName=App store
+Comment=Get apps, skills for Will and add-ons
+Exec=wisp-store
+Icon=io.github.dinovlazar.WispStore
+Terminal=false
+Categories=System;PackageManager;GTK;
+Keywords=apps;store;software;install;flathub;flatpak;skills;extensions;plugins;
+StartupNotify=true
+StartupWMClass=wisp-store

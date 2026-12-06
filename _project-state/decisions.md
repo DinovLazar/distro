@@ -767,3 +767,50 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** One Add-ons section with two rows. Desktop add-ons: GNOME Shell extensions from extensions.gnome.org (its rules already require a GPL-compatible open-source licence), only those that support the running GNOME Shell version; Download installs through GNOME Shell's own extensions D-Bus service, which shows GNOME's install prompt. Will's plugins: Hermes's plugin catalog, the same list as the Plugins page (D-4.03-4), installed the same way. Send to agent asks Will in a background chat to install either kind (on other distros it copies the prompt, D-5.01-5).
 - **Alternatives considered:** Desktop add-ons only; Will's plugins only.
 - **Consequences:** (Claude, within the decision) The desktop add-ons row shows only on a GNOME desktop, and the Will's plugins row only on Wisp, since other distros have no Will. Add-ons Will builds himself (D-4.06-3) stay on the Self-building page, not in the store.
+
+### D-5.02-1 · 2026-12-06 · The store's layout: a sidebar on the left
+- **Status:** Accepted (user picked "Sidebar on the left")
+- **Context:** Phase 5.02 builds the store designed in Phase 5.01. Options were a sidebar on the left (like GNOME Software's newer layout and the Mac App Store), tabs along the top, or one long page.
+- **Decision:** A sidebar on the left with search at the top, then Home, Apps, Skills and Add-ons, then Installed and Updates. The page shows on the right, with a back button for anything opened from it.
+- **Alternatives considered:** Tabs along the top; one long page.
+- **Consequences:** Room for more sections later (themes, Part 6). The Add-ons item shows only where it has something to list (a GNOME desktop or Wisp).
+
+### D-5.02-2 · 2026-12-06 · The first page: Flathub's popular, trending and new apps, then categories
+- **Status:** Accepted (user picked "Flathub's popular, new, trending")
+- **Context:** What Home shows. Options were Flathub's own lists, categories only, or a row of apps picked by Wisp.
+- **Decision:** Home shows Flathub's Popular, Trending and New lists (open-source apps only, D-5.01-3), then the ten Flathub categories. Nobody hand-picks apps.
+- **Alternatives considered:** Categories only; a "Wisp picks" row.
+- **Consequences:** Home stays fresh by itself with no list to keep up. A category page lists Flathub's apps first, then the distro's own apps that Flathub doesn't have.
+
+### D-5.02-3 · 2026-12-06 · Installed and Updates pages
+- **Status:** Accepted (user picked "Installed and Updates pages")
+- **Context:** Whether the store also manages what is already on the computer. Options were both pages, Installed only, or neither (leave it to GNOME Software).
+- **Decision:** An Installed page (apps from Flathub and the distro, Will's skills, desktop add-ons and Will's plugins, each with Remove) and an Updates page (one Update per item and Update all, with a count in the sidebar).
+- **Alternatives considered:** Installed only; neither.
+- **Consequences:** On Wisp, the system image itself is updated by bootc in the background, so Updates only says that Wisp is ready after a restart. Desktop add-ons update by themselves when you log in, so they are listed apart. Apps that come with the image (Firefox) can't be removed here.
+
+### D-5.02-4 · 2026-12-06 · The store goes into the Wisp image now, next to GNOME Software
+- **Status:** Accepted (user picked "Yes, as an extra app for now")
+- **Context:** Phase 5.03 decides whether the store replaces GNOME Software. The question here was whether the image carries the store before that.
+- **Decision:** The image builds Wisp Store in its own stage, the same way as the Wisp app (D-3.01-3), and adds its launcher next to GNOME Software. GNOME Software stays the default until Phase 5.03.
+- **Alternatives considered:** Keep the store out of the image until 5.03.
+- **Consequences:** It can be tested in the VM straight away. The image build takes a few minutes longer.
+
+### D-5.02-5 · 2026-12-06 · How skills download without Will
+- **Status:** Accepted (Claude, technical; within D-5.01-7)
+- **Context:** D-5.01-7 says skills are safety-scanned. The scan is Hermes's own (`hermes skills install`), so it only exists where Hermes is installed.
+- **Decision:** With Hermes (Wisp, or any distro with Hermes Agent), Download runs `hermes skills install`: a "caution" result asks first ("Add anyway"), a "dangerous" one is refused. Without Hermes, Download saves the skill's folder where you pick, and only for skills from the official hub and trusted makers; community skills can't be downloaded there because nothing scans them (Send to agent still copies a prompt).
+- **Alternatives considered:** Save any skill without a scan; port Hermes's scanner into the store.
+- **Consequences:** No unscanned community skill reaches a computer through the store.
+
+### D-5.02-6 · 2026-12-06 · The store's name: Wisp Store
+- **Status:** Accepted (user picked "Wisp Store")
+- **Decision:** The app is called Wisp Store. Program `wisp-store`, app id `io.github.dinovlazar.WispStore`. Its icon is a blue shopping bag with the Prompt mark's chevron and an orange dot (Claude's draft, in `design/icons/src/theme.js`; easy to redraw).
+- **Alternatives considered:** Other names offered on the card.
+- **Consequences:** Added to facts.md.
+
+### D-5.02-7 · 2026-12-06 · The store shows Yaru's icons
+- **Status:** Accepted (user asked: "use yaru icon pack")
+- **Context:** The first previews drew apps with Wisp Flat icons. Yaru is Wisp's default icon theme (D-7.03-6).
+- **Decision:** (Claude, reading the ask) The store shows each app with the icon the desktop's icon theme draws for it, so on Wisp the same Yaru icon as in the app grid; apps Yaru doesn't draw keep their own icon, as they do in the app grid. The theme is read from `org.gnome.desktop.interface icon-theme`, so it follows a switch to Wisp Flat or Facet too.
+- **Consequences:** Wisp Store's own launcher has no Yaru icon, so it shows its own (a blue bag with the Prompt chevron), like the Wisp app shows Will's head (D-7.03-7).
