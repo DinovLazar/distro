@@ -43,7 +43,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
-- system_files/usr/share/gnome-background-properties/wisp.xml — lists the Wisp wallpapers in Settings > Appearance (Glass and Ripple as light/dark pairs) (D-7.03-8)
+- system_files/usr/share/gnome-background-properties/wisp.xml — lists the Wisp wallpapers in Settings > Appearance (Glass and Ripple as light/dark pairs; names numbered so they come first, D-7.03-8, D-7.03-9)
 - system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, sets which parts Blur my Shell blurs (D-7.01-1), and sets the Glass wallpaper as the default (D-7.03-8)
 
 ## design/ (brand, Phase 7.02)

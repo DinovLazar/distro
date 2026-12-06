@@ -19,7 +19,7 @@ All wallpapers are 3840 x 2160 PNG, made from code in `src/` (render with headle
 
 ## In the OS image
 
-Every PNG here is copied into the image at `/usr/share/backgrounds/wisp/` (Containerfile) and listed in Settings > Appearance by `system_files/usr/share/gnome-background-properties/wisp.xml`, where Glass and Ripple each show as one tile that follows light and dark mode. The default from boot is Glass (D-7.03-8), set in `system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`. A new wallpaper needs a line in `wisp.xml` too.
+Every PNG here is copied into the image at `/usr/share/backgrounds/wisp/` (Containerfile) and listed in Settings > Appearance by `system_files/usr/share/gnome-background-properties/wisp.xml`, where Glass and Ripple each show as one tile that follows light and dark mode. The default from boot is Glass (D-7.03-8), set in `system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override`. A new wallpaper needs an entry in `wisp.xml` too, with the next number in front of its name: Settings sorts by name, and the numbers keep Wisp's wallpapers ahead of the stock ones (D-7.03-9).
 
 The glowing dot in each one is the cursor dot from the Prompt mark. The fox became Will, the Wisp character and AI agent (D-7.02-7, D-7.02-8).
 
