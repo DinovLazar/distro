@@ -10,6 +10,8 @@
 //! Activity and Phone chat (Phase 4.04) are `settings.rs`, `usage.rs`,
 //! `activity.rs` and `phone.rs`; all but Activity go through Hermes's
 //! settings backend, `hermes serve`, started when needed (`backend.rs`).
+//! Memory (Phase 4.05) is `memory.rs`: the switch through that backend,
+//! Will's two notebooks read and changed on disk.
 
 mod activity;
 mod backend;
@@ -17,6 +19,7 @@ mod crons;
 mod engine;
 mod hermes;
 mod link;
+mod memory;
 mod phone;
 mod plugins;
 mod projects;
@@ -186,6 +189,12 @@ pub fn run() {
             settings::add_mcp,
             settings::autonomy_level,
             settings::set_autonomy_level,
+            memory::memory,
+            memory::set_memory,
+            memory::add_memory,
+            memory::change_memory,
+            memory::forget_memory,
+            memory::forget_all_memory,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

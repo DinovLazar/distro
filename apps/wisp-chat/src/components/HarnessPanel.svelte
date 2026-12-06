@@ -3,15 +3,16 @@
   // under three headings (D-4.01-2). A part opens as a page inside this
   // panel, with a back arrow, while the chat stays in the middle
   // (D-4.01-1). Crons, Skills and Plugins are built (Phase 4.03), Usage,
-  // Activity, Phone chat and Settings too (Phase 4.04); until the rest of
-  // Part 4 builds Memory and Self-building, each says what it will hold
-  // and which phase brings it.
+  // Activity, Phone chat and Settings too (Phase 4.04), and Memory (Phase
+  // 4.05); until Part 4 builds Self-building, it says what it will hold and
+  // which phase brings it.
   import { tick } from "svelte";
   import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
   import ActivityPage from "./ActivityPage.svelte";
   import CronsPage from "./CronsPage.svelte";
   import Icon from "./Icon.svelte";
+  import MemoryPage from "./MemoryPage.svelte";
   import PhonePage from "./PhonePage.svelte";
   import PluginsPage from "./PluginsPage.svelte";
   import SettingsPage from "./SettingsPage.svelte";
@@ -34,6 +35,16 @@
   let page = $state<{ back: () => boolean }>();
   let back = $state<HTMLButtonElement>();
   let list = $state<HTMLElement>();
+
+  // Memory's On/Off tag in the list: what the Memory page last saw, kept
+  // between runs so the list needn't wake Hermes's settings backend.
+  const MEMORY_KEY = "wisp.memory-on";
+  let memoryOn = $state(localStorage.getItem(MEMORY_KEY) === "1");
+  function memoryState(on: boolean) {
+    memoryOn = on;
+    localStorage.setItem(MEMORY_KEY, on ? "1" : "0");
+  }
+  const isOff = (p: Part) => (p.id === "memory" ? !memoryOn : !!p.off);
 
   async function show(part: Part) {
     open = part;
@@ -95,6 +106,8 @@
         <div in:wispFly={{ x: 18 }}>
           <PhonePage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
+      {:else if part.id === "memory"}
+        <div in:wispFly={{ x: 18 }}><MemoryPage onState={memoryState} /></div>
       {:else if part.id === "settings"}
         <div in:wispFly={{ x: 18 }}>
           <SettingsPage bind:this={page} onSub={(t) => (sub = t)} />
@@ -126,7 +139,7 @@
                 <span class="name">{part.name}</span>
                 <span class="about">{part.about}</span>
               </span>
-              <span>{#if part.off}<span class="off">Off</span>{/if}</span>
+              <span>{#if isOff(part)}<span class="off">Off</span>{/if}</span>
               <span class="next"><Icon name="next" size={12} /></span>
             </button>
           {/each}

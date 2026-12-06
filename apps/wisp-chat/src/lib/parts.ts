@@ -16,7 +16,8 @@ export type Part = {
   will: string[];
   /** The roadmap phase that builds the page. */
   phase: string;
-  /** Parts that exist but are off by default (D-0.00-6). */
+  /** Parts that exist but are off by default (D-0.00-6). Memory's tag
+   * follows its switch (HarnessPanel.svelte). */
   off?: boolean;
 };
 
