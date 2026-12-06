@@ -91,6 +91,26 @@ This is chat-view, option A from round 2:
 - The composer is a `surface-sunken` field with 16 px corners, an attach "+" on the left and a microphone on the right.
 - The same look carries over to the Super bar, the dots widget, extended-view, the app store and onboarding.
 
+## 7a. Motion
+
+Wisp moves softly and quickly, like GNOME and Ubuntu: things ease out of the way rather than pop (D-7.04-6).
+
+| What | Time | Curve |
+|---|---|---|
+| Menus, popovers, the toast | 140 ms | ease-out (cubic) |
+| Pages inside a panel, a list row opening, the next allow/deny question | 180 ms | ease-out (cubic) |
+| Spotlight bar opening / closing | 180 ms / 120 ms | ease-out / ease-in |
+| Extended-view: panels slide in and the window grows | 220 ms | ease-out (cubic) |
+| A new message rising into the chat | 240 ms | ease-out (cubic) |
+| A taskbar dot changing colour / leaving | 300 ms / 200 ms | crossfade / ease-in |
+| Windows opening and closing (Burn My Windows, Glide) | 250 ms | the effect's own (D-7.04-4) |
+| A window minimising (magic lamp) | 400 ms | the effect's own (D-7.04-3) |
+
+Rules:
+- Things arrive a little slower than they leave.
+- Move a short way (6 to 24 px) and fade; scale only from 0.96 up. Nothing bounces except a new taskbar dot landing.
+- When GNOME's animations are off ("Reduce animation", or a computer without graphics acceleration), Wisp's parts appear at once. The app follows `prefers-reduced-motion` through `apps/wisp-chat/src/lib/motion.ts`.
+
 ## 8. Wallpapers
 
 The first four Wisp wallpapers (4 Dec, D-7.03-1) are in `wallpapers/`: Silk, Low-poly fox, Night valley and Fox and moon. All are 3840 x 2160, dark, in the Wisp blues, and each carries the cursor dot as a glowing "wisp". A second set followed the same day (D-7.03-2): a natural green set (Green valley, Hills in six colourways like Fedora's, Ferns, Floating isle) and two logo wallpapers in light and dark (Ripple, Glass). Ripple and Glass show the Prompt mark in 3D and as frosted glass: a deliberate, approved exception to the "no effects" rule, for wallpapers only. Two hand-drawn storybook scenes (Stream, Waterfall) close the set (D-7.03-3). All of them ship in the image and show in Settings > Appearance; the default from boot is **Glass**, light or dark with the system style (D-7.03-8). The round 2 drafts (Orbit night, Ember dusk and the rest) are not part of the brand.

@@ -183,12 +183,14 @@ export class ChatLink {
             this._extended.set(pid, {how: 'kept'});
             return;
         }
-        const r = win.get_frame_rect();
+        // Pressed again while still gliding: work from where it was going.
+        const r = this._heading(pid) ?? win.get_frame_rect();
         const area = win.get_work_area_current_monitor();
         const width = r.width + 2 * side;
         if (width > area.width) {
             // no room on this screen: fill it, and give it back later
             this._extended.set(pid, {how: 'maximized'});
+            this._stopResize(pid, false);
             maximize(win);
             return;
         }
@@ -207,18 +209,22 @@ export class ChatLink {
     }
 
     _shrink(pid, win, side) {
-        // Pressed again while still growing: it counts as untouched.
-        const stillGrowing = this._stopResize(pid, true);
+        // Pressed again while still growing: it counts as untouched, and
+        // glides back from wherever it got to.
+        const heading = this._heading(pid);
+        const stillGrowing = heading !== null;
         const was = this._extended.get(pid);
         this._extended.delete(pid);
         if (isMaximized(win)) {
             // Maximised to make room: back to the old size. Maximised by
             // the user: leave it.
-            if (was?.how === 'maximized')
+            if (was?.how === 'maximized') {
+                this._stopResize(pid, false);
                 unmaximize(win);
+            }
             return;
         }
-        const r = win.get_frame_rect();
+        const r = heading ?? win.get_frame_rect();
         if (was?.how === 'grown' && (stillGrowing || sameRect(r, was.after))) {
             // untouched since it grew: exactly where it was
             const b = was.before;
@@ -260,14 +266,21 @@ export class ChatLink {
             win.move_resize_frame(true, at(from.x, x, p), at(from.y, y, p),
                 at(from.width, width, p), at(from.height, height, p));
         });
-        timeline.connect('completed', () => {
-            this._resizing.delete(pid);
-            if (win.get_compositor_private())
+        timeline.connect('stopped', (_t, finished) => {
+            if (this._resizing.get(pid) === timeline)
+                this._resizing.delete(pid);
+            if (finished && win.get_compositor_private())
                 win.move_resize_frame(true, x, y, width, height);
         });
-        timeline.connect('destroy', () => this._resizing.delete(pid));
+        timeline._wisp = {win, rect: [x, y, width, height]};
         this._resizing.set(pid, timeline);
         timeline.start();
+    }
+
+    // Where a glide that is still running is taking the window, or null.
+    _heading(pid) {
+        const rect = this._resizing.get(pid)?._wisp.rect;
+        return rect ? {x: rect[0], y: rect[1], width: rect[2], height: rect[3]} : null;
     }
 
     // Stop a glide that is still running; with `finish`, put the window where
@@ -278,8 +291,9 @@ export class ChatLink {
             return false;
         this._resizing.delete(pid);
         timeline.stop();
-        if (finish)
-            timeline.advance(timeline.duration); // emits new-frame at the end
+        const {win, rect} = timeline._wisp;
+        if (finish && win.get_compositor_private())
+            win.move_resize_frame(true, ...rect);
         return true;
     }
 

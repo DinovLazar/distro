@@ -1,0 +1,17 @@
+#!/bin/sh
+# Gives Burn My Windows Wisp's window effect, Glide (D-7.04-4), once per user.
+# Burn My Windows reads its effects from profile files in the user's own
+# config folder and makes a "Fire" profile if it finds none, so Wisp's profile
+# must be there before GNOME Shell starts. Runs at every login but acts only
+# the first time: a profile the user changed or removed is left alone.
+set -eu
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+profiles="$config/burn-my-windows/profiles"
+done_marker="$config/wisp/window-effects-set"
+
+[ -e "$done_marker" ] && exit 0
+mkdir -p "$profiles" "$(dirname "$done_marker")"
+if ! ls "$profiles"/*.conf >/dev/null 2>&1; then
+    cp /usr/share/wisp/window-effects/wisp-glide.conf "$profiles/wisp-glide.conf"
+fi
+touch "$done_marker"

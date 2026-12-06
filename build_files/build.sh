@@ -45,6 +45,45 @@ grep -q '^GPGKey=' /usr/share/wisp/flatpak/flathub.flatpakrepo
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
+# Window effects, picked by the user (D-7.04-3, D-7.04-4): Burn My Windows
+# (windows glide in and out as they open and close) and Compiz alike magic lamp
+# effect (a window pours into the bottom of the screen as it minimises).
+# Neither is a Fedora package, so each comes from its author's release, pinned
+# by version and checked by sha256. Raising a pin is how they get updated.
+BMW_VERSION=49
+BMW_URL="https://github.com/Schneegans/Burn-My-Windows/releases/download/v${BMW_VERSION}/burn-my-windows%40schneegans.github.com.zip"
+BMW_SHA256=e3f72cf1ab726b2affde5737f3b7fbc78a767f0c266d7d8de545e609bb24000c
+LAMP_VERSION=25   # extensions.gnome.org version 25 = version_tag 76122
+LAMP_URL="https://extensions.gnome.org/download-extension/compiz-alike-magic-lamp-effect@hermes83.github.com.shell-extension.zip?version_tag=76122"
+LAMP_SHA256=a3a445a0f0329b581fec6edd2c33f143eec9b267cbb9b028bb6d7bff990cc420
+install_extension() { # uuid url sha256
+    local uuid="$1" url="$2" sum="$3" dir="/usr/share/gnome-shell/extensions/$1"
+    curl -fsSL --retry 5 --retry-all-errors -o /tmp/extension.zip "$url"
+    echo "$sum  /tmp/extension.zip" | sha256sum -c -
+    rm -rf "$dir" && mkdir -p "$dir"
+    python3 -m zipfile -e /tmp/extension.zip "$dir"
+    rm /tmp/extension.zip
+    # GNOME reads an extension's settings from its own schemas/ folder; the
+    # magic lamp's download leaves the compiled file out.
+    if [ -d "$dir/schemas" ]; then
+        glib-compile-schemas "$dir/schemas"
+    fi
+    chmod -R u=rwX,go=rX "$dir"
+}
+install_extension burn-my-windows@schneegans.github.com "$BMW_URL" "$BMW_SHA256"
+install_extension compiz-alike-magic-lamp-effect@hermes83.github.com "$LAMP_URL" "$LAMP_SHA256"
+check_version() { # uuid version
+    python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["version"]; sys.exit(int(v) != int(sys.argv[2]))' \
+        "/usr/share/gnome-shell/extensions/$1/metadata.json" "$2"
+}
+check_version burn-my-windows@schneegans.github.com "$BMW_VERSION"
+check_version compiz-alike-magic-lamp-effect@hermes83.github.com "$LAMP_VERSION"
+# Burn My Windows keeps its effect choice in profile files in each user's
+# ~/.config, not in GNOME's settings; wisp-window-effects.service writes Wisp's
+# Glide profile there once (D-7.04-4).
+test -f /usr/share/wisp/window-effects/wisp-glide.conf
+systemctl --global enable wisp-window-effects.service
+
 # Icon themes: Yaru is the default (D-7.03-6); Wisp-Flat and Wisp-Facet are the
 # options (D-7.03-4, D-7.03-5) and fall back to Adwaita and hicolor for anything
 # they do not draw. hicolor holds the Wisp app's own icon (Phase 3.01), so its cache is rebuilt too.

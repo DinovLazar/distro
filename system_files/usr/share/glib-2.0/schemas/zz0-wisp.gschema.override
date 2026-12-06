@@ -2,8 +2,15 @@
 # Phase 2.02: turn on the Wisp spotlight (Super key) for every user.
 # Top bar: turn on the Ubuntu-style Wisp top bar and tray icons (D-7.04-1, D-7.04-2).
 # Blur my Shell, picked by the user (D-7.01-1): on for every user.
+# Window effects, picked by the user (D-7.04-3): Burn My Windows (open and
+# close) and the magic lamp (minimise), on for every user.
 [org.gnome.shell]
-enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'blur-my-shell@aunetx']
+enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'blur-my-shell@aunetx', 'burn-my-windows@schneegans.github.com', 'compiz-alike-magic-lamp-effect@hermes83.github.com']
+
+# A minimise button next to close in window title bars, so the magic lamp
+# has something to show it on (D-7.04-3). Stock GNOME has close only.
+[org.gnome.desktop.wm.preferences]
+button-layout='appmenu:minimize,close'
 
 # Icons: Yaru by default (D-7.03-6). Wisp Flat and Wisp Facet are the other choices:
 # gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Flat'   (or 'Wisp-Facet')
