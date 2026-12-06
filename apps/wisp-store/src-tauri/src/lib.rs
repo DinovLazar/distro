@@ -13,6 +13,7 @@ mod flatpak;
 mod hermes;
 mod icons;
 mod library;
+mod links;
 mod model;
 mod net;
 mod packagekit;
@@ -23,7 +24,14 @@ mod skills;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Links and install files the store was started with (Phase 5.03),
+    // made absolute so they still work once the window asks for them.
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let startup: Vec<String> = std::env::args().skip(1).map(|a| links::absolute(&a, &cwd)).collect();
     tauri::Builder::default()
+        // One store window: a link clicked while it is open goes to it.
+        .plugin(tauri_plugin_single_instance::init(links::second_run))
+        .manage(links::Startup(std::sync::Mutex::new(startup)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -59,6 +67,9 @@ pub fn run() {
             library::update_all,
             library::remove_item,
             agent::send_to_agent,
+            links::startup_links,
+            links::open_link,
+            links::open_elsewhere,
         ])
         .run(tauri::generate_context!())
         .expect("the Wisp store failed to start");

@@ -814,3 +814,17 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Context:** The first previews drew apps with Wisp Flat icons. Yaru is Wisp's default icon theme (D-7.03-6).
 - **Decision:** (Claude, reading the ask) The store shows each app with the icon the desktop's icon theme draws for it, so on Wisp the same Yaru icon as in the app grid; apps Yaru doesn't draw keep their own icon, as they do in the app grid. The theme is read from `org.gnome.desktop.interface icon-theme`, so it follows a switch to Wisp Flat or Facet too.
 - **Consequences:** Wisp Store's own launcher has no Yaru icon, so it shows its own (a blue bag with the Prompt chevron), like the Wisp app shows Will's head (D-7.03-7).
+
+### D-5.03-1 · 2026-12-06 · Wisp Store is the default store, GNOME Software stays visible
+- **Status:** Accepted (user picked "Default, both visible")
+- **Context:** Phase 5.03 (roadmap: "Default store on the distro"). Since Phase 5.02 Wisp Store has been an extra app next to GNOME Software (D-5.02-4). Options were: Wisp Store the default with GNOME Software hidden but still doing background updates (Claude's recommendation); replace GNOME Software fully, with a Wisp updater taking over background updates; Wisp Store the default with both in the app grid; or keep things as they are.
+- **Decision:** Wisp Store becomes the app that opens store links and Flatpak install files. GNOME Software stays installed and in the app grid, keeps its background update checks and notifications, and still opens what Wisp Store doesn't (D-5.03-2).
+- **Alternatives considered:** GNOME Software hidden; GNOME Software removed; no change.
+- **Consequences:** Two stores show in the app grid and in search. Nothing about system or Flatpak updates changes. Removing or hiding GNOME Software can still come later, once Wisp Store has passed the VM test.
+
+### D-5.03-2 · 2026-12-06 · What "default" covers
+- **Status:** Accepted (Claude, technical; within D-5.03-1)
+- **Decision:** Wisp Store opens `appstream://` links (the install links on app websites), `flatpak+https://` links and `.flatpakref` files (what flathub.org's Install button downloads), set in `/etc/xdg/gnome-mimeapps.list`; its launcher lists those types and takes them as `%U`. A link opens the app's page (Flathub first, then the distro's own apps, D-5.01-4). Something the store doesn't offer (an app that isn't open source, D-5.01-3; a `.flatpakref` from a source other than Flathub; an app neither source has) opens a short page saying why, with "Open in GNOME Software", which runs `gnome-software --details=<id>` or `--local-filename=<file>`. GNOME Software keeps `.flatpakrepo` files, `.flatpak` bundles, `.rpm` files and firmware files. Only one store window runs: a link clicked while it is open goes to that window (`tauri-plugin-single-instance`).
+- **Alternatives considered:** Also take `.flatpakrepo` and `.flatpak` bundles (they add sources or apps the store can't check for an open-source licence); install other sources' `.flatpakref` files in the store with a warning (would bend D-5.01-3).
+- **Consequences:** A user can still pick another app per file type in Files ("Open With") or `~/.config/mimeapps.list`, which comes before `/etc/xdg`. The dash (favourites) is unchanged.
+

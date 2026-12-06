@@ -188,6 +188,29 @@ pub async fn has_free(id: &str) -> bool {
     }
 }
 
+/// Whether Flathub has an app: Some(open source or not), or None when it
+/// doesn't have it. An error only when Flathub didn't answer (Phase 5.03
+/// links).
+pub async fn lookup(id: &str) -> Result<Option<bool>> {
+    let url = format!("{}/appstream/{}", api(), net::enc(id));
+    let resp = net::client()
+        .get(&url)
+        .send()
+        .await
+        .map_err(|_| crate::error::StoreError::Offline("Flathub didn't answer. Check the internet connection.".into()))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !resp.status().is_success() {
+        return Err(crate::error::StoreError::Offline(format!("Flathub answered with an error ({}).", resp.status())));
+    }
+    let app: Value = resp.json().await.unwrap_or(Value::Null);
+    if app.is_null() {
+        return Ok(None);
+    }
+    Ok(Some(app.get("is_free_license").and_then(Value::as_bool).unwrap_or(false)))
+}
+
 pub async fn details(id: &str) -> Result<AppDetails> {
     let id = net::enc(id);
     let (app_url, summary_url) = (format!("{}/appstream/{id}", api()), format!("{}/summary/{id}", api()));

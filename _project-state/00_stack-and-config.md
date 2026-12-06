@@ -255,3 +255,14 @@ The only home for the stack: base system, build tooling, components and their ex
 | Icons | The desktop's icon theme (`gsettings get org.gnome.desktop.interface icon-theme`, Yaru on Wisp) where it has the app, from `~/.local/share/icons` and `/usr/share/icons` (scalable, then 256x256@2x and down); else Flathub's, Flatpak's or AppStream's own icon | D-5.02-7 |
 | Test overrides | `WISP_STORE_ICON_THEME`, `WISP_STORE_ICON_DIR`, `WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO`, `WISP_STORE_SKILLS_INDEX`, `WISP_STORE_APPSTREAM_DIR`, `WISP_STORE_ON_WISP` | — |
 | Tested against | 22 Rust unit tests on saved Flathub, AppStream (Fedora XML, Debian YAML) and skills data; screens in a browser with the Tauri side mocked. Flathub, extensions.gnome.org and the skills index are blocked from the cloud, so nothing was installed for real yet | — |
+
+## 2026-12-06 · Phase 5.03 Wisp Store as the default store
+
+| What | Detail | Decision |
+|---|---|---|
+| Default apps | `/etc/xdg/gnome-mimeapps.list` (comes before Fedora's `/usr/share/applications/gnome-mimeapps.list`): `x-scheme-handler/appstream`, `x-scheme-handler/flatpak+https`, `application/vnd.flatpak.ref` → `io.github.dinovlazar.WispStore.desktop`; the launcher has `Exec=wisp-store %U` and those `MimeType`s; `build.sh` runs `update-desktop-database` | D-5.03-2 |
+| One window | `tauri-plugin-single-instance` 2.5.5 (D-Bus on Linux): a second `wisp-store` run hands its links to the open window (event `open-links`) | D-5.03-2 |
+| Hand-off | `gnome-software --details=<id>` or `--local-filename=<file>` for what the store doesn't offer; GNOME Software keeps `.flatpakrepo`, `.flatpak`, `.rpm` and firmware files | D-5.03-1 |
+| Flathub lookup | `GET /api/v2/appstream/<id>`: 404 = not on Flathub, `is_free_license` = open source or not | D-5.03-2 |
+| Tested against | 5 new Rust unit tests (link parsing, `.flatpakref` reading, Flathub check); the debug build run under Xvfb with a mock Flathub API: an `appstream://` link and a Flathub `.flatpakref` open GIMP's page, a second run goes to the open window, a non-free app, another source's `.flatpakref` and an unknown id open the hand-off page, and its button runs `gnome-software --local-filename=…`. `gio open` checked against a copy of the defaults file. Not yet in the VM | — |
+

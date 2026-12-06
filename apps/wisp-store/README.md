@@ -4,8 +4,9 @@ Phase 5.02: the app store made for use with the agent (product-spec.md,
 Part 4; designed in Phase 5.01, D-5.01-1 to 8). Tauri 2 (Rust) with a
 Svelte 5 + TypeScript window, the same look as the Wisp app (D-5.01-2).
 Launcher: **Wisp Store** (`io.github.dinovlazar.WispStore.desktop`), command
-`wisp-store`. In the Wisp image next to GNOME Software (D-5.02-4); whether it
-replaces it is Phase 5.03. It also runs on other distros, with less to offer
+`wisp-store`. In the Wisp image (D-5.02-4) and, since Phase 5.03, the default
+store there, with GNOME Software still in the app grid (D-5.03-1). It also
+runs on other distros, with less to offer
 where there is no Will.
 
 ## What it does
@@ -50,6 +51,13 @@ where there is no Will.
   Wisp's own image updates by itself; the page just says so. Desktop add-ons
   update when you log in, so they are listed apart.
 
+- **Links and install files** (Phase 5.03, D-5.03-2): `wisp-store
+  appstream://org.gimp.GIMP`, `wisp-store flatpak+https://…` and `wisp-store
+  file.flatpakref` open the app's page (Flathub first, then the distro's).
+  Anything the store doesn't offer (not open source, another Flatpak source,
+  not found) gets a short page saying why, with "Open in GNOME Software" when
+  that is installed. One window only: a second run hands its links to it.
+
 ## Files
 
 - `src/App.svelte` — the window, sidebar and page stack.
@@ -63,7 +71,8 @@ where there is no Will.
 - `src-tauri/src/` — `platform.rs` (what this computer has), `apps.rs`,
   `flathub.rs`, `flatpak.rs`, `appstream.rs`, `packagekit.rs`,
   `rpmostree.rs`, `skills.rs`, `addons.rs`, `library.rs` (Installed and
-  Updates), `agent.rs` (Send to agent), `hermes.rs`, plus small helpers.
+  Updates), `agent.rs` (Send to agent), `links.rs` (store links and `.flatpakref`
+  files, Phase 5.03), `hermes.rs`, plus small helpers.
 - `src-tauri/test-fixtures/` — saved Flathub, AppStream and skills data for
   the unit tests.
 

@@ -121,6 +121,11 @@ export type Added =
   | { kind: "needs-ok"; message: string }
   | { kind: "blocked"; message: string };
 
+/** What a store link or install file opens (Phase 5.03). */
+export type Opened =
+  | { kind: "app"; card: Card }
+  | { kind: "elsewhere"; name: string; reason: string; app: string; file: string; can_hand_off: boolean };
+
 export interface StoreError {
   kind: "offline" | "unavailable" | "cancelled" | "failed";
   message: string;
@@ -181,6 +186,10 @@ export const api = {
 
   sendToAgent: (kind: Kind, name: string, id: string) =>
     invoke<"to-will" | "copied">("send_to_agent", { kind, name, id }),
+
+  startupLinks: () => invoke<string[]>("startup_links"),
+  openLink: (link: string) => invoke<Opened>("open_link", { link }),
+  openElsewhere: (app: string, file: string) => invoke<void>("open_elsewhere", { app, file }),
 };
 
 /** Flathub's main categories, in the order its own site shows them. */
