@@ -2,7 +2,8 @@
   import { openUrl } from "@tauri-apps/plugin-opener";
   import avatar from "../assets/will-avatar.png";
   import type { Approval } from "../lib/approval";
-  import type { WillTurn } from "../lib/turns";
+  import { willText, type WillTurn } from "../lib/turns";
+  import Icon from "./Icon.svelte";
   import { renderMarkdown } from "../lib/markdown";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { rise } from "../lib/motion";
@@ -19,6 +20,17 @@
     fresh?: boolean;
   } = $props();
 
+
+  // Copy the whole answer, as Will wrote it (Markdown).
+  let copied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  function copyAnswer() {
+    navigator.clipboard.writeText(willText(turn).trim());
+    copied = true;
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => (copied = false), 1600);
+  }
+  const hasText = $derived(turn.parts.some((p) => p.kind === "text" && p.text.trim()));
 
   // Links open in the browser, never inside the chat window.
   function onClick(e: MouseEvent) {
@@ -55,7 +67,7 @@
   }
 </script>
 
-<article class="will" in:rise|global={{ enabled: fresh }}>
+<article class="will" class:streaming={turn.status === "streaming" && !turn.activity} in:rise|global={{ enabled: fresh }}>
   <img class="av" src={avatar} alt="" />
   <div class="body">
     <div class="name">Will</div>
@@ -80,6 +92,14 @@
       <p class="aside">You stopped Will.</p>
     {:else if turn.status === "error"}
       <p class="aside error">{turn.error}</p>
+    {/if}
+    {#if hasText && (turn.status === "done" || turn.status === "stopped")}
+      <div class="actions">
+        <button class="act" class:done={copied} onclick={copyAnswer} aria-label="Copy Will’s answer">
+          <Icon name={copied ? "check" : "copy"} size={13} />
+          <span>{copied ? "Copied" : "Copy"}</span>
+        </button>
+      </div>
     {/if}
   </div>
 </article>
@@ -139,7 +159,8 @@
     opacity: 0;
     transition: opacity 0.15s;
   }
-  .md :global(pre:hover button.copy) { opacity: 1; }
+  .md :global(pre:hover button.copy), .md :global(pre button.copy:focus-visible) { opacity: 1; }
+  .md :global(pre button.copy:hover) { color: var(--wisp-text); }
   .md :global(blockquote) { border-left: 3px solid var(--wisp-border); padding-left: 12px; color: var(--wisp-text-secondary); }
   .md :global(table) { border-collapse: collapse; margin: 10px 0; font-size: 14px; }
   .md :global(th), .md :global(td) { border: 1px solid var(--wisp-border); padding: 5px 10px; }
@@ -165,6 +186,41 @@
   .spark i:nth-child(3) { animation-delay: 0.3s; }
   @keyframes pulse { 0%, 100% { opacity: 0.25; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1); } }
   @media (prefers-reduced-motion: reduce) { .spark i { animation: none; opacity: 0.7; } }
+  /* While words stream in, Will's blue cursor dot (the logo's cursor)
+     sits after the last one and breathes. */
+  .streaming .md:last-of-type > :global(:last-child:not(ul, ol, pre, table))::after,
+  .streaming .md:last-of-type > :global(:is(ul, ol):last-child > li:last-child)::after {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-left: 4px;
+    border-radius: 50%;
+    background: var(--wisp-accent);
+    vertical-align: 0.05em;
+    animation: breathe 1s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { opacity: 0.35; transform: scale(0.8); } }
+  @media (prefers-reduced-motion: reduce) {
+    .streaming .md > :global(*)::after, .streaming .md :global(li)::after { animation: none !important; }
+  }
+  /* Under a finished answer: Copy. Faint until you point at the answer. */
+  .actions { margin-top: 2px; margin-left: -8px; margin-bottom: -6px; display: flex; gap: 2px; height: 28px; }
+  .act {
+    height: 28px;
+    padding: 0 9px 0 8px;
+    border-radius: var(--wisp-radius-pill);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--t3);
+    opacity: 0;
+  }
+  .will:hover .act, .act:focus-visible, .act.done { opacity: 1; }
+  .act:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
+  .act.done { color: var(--wisp-text-secondary); }
   .aside { margin-top: 6px; font-size: 13px; color: var(--wisp-text-secondary); }
   .aside.error { color: var(--danger); }
 </style>
