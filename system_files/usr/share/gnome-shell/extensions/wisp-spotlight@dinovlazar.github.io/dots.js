@@ -120,6 +120,7 @@ export class Dots {
         } catch (e) {
             // The button's menu already sits in the stage: take it away
             // with the button rather than leave it there (EXT-27).
+            this._themeContext.disconnect(this._scaleId);
             this.button.destroy();
             throw e;
         }
@@ -127,11 +128,11 @@ export class Dots {
             if (!this.button.menu.isOpen && !Main.sessionMode.isLocked)
                 this.button.menu.open();
         });
-        Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
-
-        // In the top bar now: if anything below throws, take it all down
-        // again, since disable() never gets a half-built Dots (EXT-27).
+        // Into the top bar: if that or anything below throws, take it all
+        // down again, since disable() never gets a half-built Dots (EXT-27).
         try {
+            Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
+
             // Left of everything on the right of the top bar (tray icons,
             // then volume, network and power stay at the far right; the
             // user, 5 Dec). Tray icons can arrive later and land at the

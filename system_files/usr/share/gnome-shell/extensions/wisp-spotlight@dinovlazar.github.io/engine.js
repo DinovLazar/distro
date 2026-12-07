@@ -70,7 +70,7 @@ function readEnvFile() {
 export class EngineError extends Error {
     constructor(kind, message) {
         super(message);
-        this.kind = kind; // 'not-set-up' | 'offline' | 'failed'
+        this.kind = kind; // 'not-set-up' | 'offline' | 'failed' | 'refused'
     }
 }
 
@@ -329,10 +329,10 @@ export class Engine {
         if (status === 404 || status === 409)
             return false; // nothing pending any more
         // The engine did not accept the approval key: nothing was answered.
+        // The popup keeps the question and shows this line (EXT-08), so it can
+        // be answered again; the key is read afresh each time (SEC-05).
         if (status === 403)
-            // The popup lets go of the question after a failed answer (SEC-05);
-            // the chat in the Wisp app still holds it.
-            throw new EngineError('failed', 'Wisp couldn’t confirm this answer. Open the chat in the Wisp app to answer again.');
+            throw new EngineError('refused', 'Wisp couldn’t confirm this answer. Try again.');
         const text = new TextDecoder().decode(bytes?.get_data() ?? new Uint8Array());
         throw new EngineError('failed', `Will's engine answered ${status}. ${text.slice(0, 200)}`);
     }

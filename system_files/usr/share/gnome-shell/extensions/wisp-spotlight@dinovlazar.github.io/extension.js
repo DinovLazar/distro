@@ -731,10 +731,12 @@ class Spotlight {
         return Clutter.EVENT_PROPAGATE;
     }
 
-    // An app (or the record row) already matches the text: Enter never
-    // waits for file results then, so opening apps stays instant.
+    // An app, or the exact record command, already matches the text: Enter
+    // never waits for file results then, so opening apps stays instant. A
+    // record row for a partial word ("teach") is never picked by Enter
+    // (D-4.07-6), so it doesn't count.
     _hasInstantMatch() {
-        return this._results.some(r => r.kind === 'app' || r.kind === 'record');
+        return this._results.some(r => r.kind === 'app' || (r.kind === 'record' && r.exact));
     }
 
     destroy() {

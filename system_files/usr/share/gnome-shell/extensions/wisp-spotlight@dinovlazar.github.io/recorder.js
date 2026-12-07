@@ -348,6 +348,7 @@ export class Recorder {
     _onSessionUpdated() {
         if (!Main.sessionMode.isLocked) {
             this._button?.show();
+            this._buildSwitches();
             return;
         }
         if (this._state === RecState.STARTING) {
@@ -358,6 +359,9 @@ export class Recorder {
             this.togglePause();
         this._button?.menu.close();
         this._button?.hide();
+        // "Use this screen instead" sits in top chrome, above the lock
+        // screen: it goes too, and comes back after unlock.
+        this._dropSwitches();
         this._toastActor?.destroy();
         this._toastActor = null;
     }
@@ -468,10 +472,8 @@ export class Recorder {
             this._seconds = this._activeSeconds();
             await this._micStop();
             await this._pending;
-            // The extension was turned off meanwhile: destroy() saved it; or
-            // it was finished another way while this waited (EXT-23).
-            if (this._id !== id ||
-                (this._state !== RecState.RECORDING && this._state !== RecState.PAUSED))
+            // The extension was turned off meanwhile: destroy() saved it.
+            if (this._id !== id)
                 return false;
             this._save();
             await this._saving;
@@ -684,7 +686,7 @@ export class Recorder {
     _buildSwitches() {
         this._dropSwitches();
         const lm = Main.layoutManager;
-        if (!this.active || this._stopping || lm.monitors.length < 2)
+        if (!this.active || this._stopping || lm.monitors.length < 2 || Main.sessionMode.isLocked)
             return;
         for (const m of lm.monitors) {
             const index = m.index;
@@ -724,7 +726,7 @@ export class Recorder {
 
     _useMonitor(index) {
         const m = Main.layoutManager.monitors[index];
-        if (!m || !this.active || this._stopping || index === this._monitor?.index)
+        if (Main.sessionMode.isLocked || !m || !this.active || this._stopping || index === this._monitor?.index)
             return;
         this._flushTyping();
         this._setMonitor(m);

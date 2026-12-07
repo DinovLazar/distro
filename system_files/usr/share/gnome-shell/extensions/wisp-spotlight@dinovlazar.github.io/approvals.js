@@ -398,10 +398,12 @@ export class ApprovalPopups {
         this._showError(null);
         this.actor.add_style_pseudo_class('insensitive');
         let sent = false;
+        let failure = null;
         try {
             await this._onAnswer(request, choice);
             sent = true;
         } catch (e) {
+            failure = e;
             logError(e, 'Wisp: could not send the answer');
         } finally {
             this._busy = false;
@@ -424,14 +426,16 @@ export class ApprovalPopups {
             // Will is still waiting: keep the question up and say so, so it
             // can be answered again. Dropping it here left the dot white
             // while the run sat blocked (EXT-08, UX-05).
-            this._showError(request);
+            this._showError(request, failure);
         }
     }
 
-    // The "couldn't send" line, for this request, or hidden (null).
-    _showError(request) {
+    // The "couldn't send" line, for this request, or hidden (null). A key
+    // the engine refused says so (D-2.05-5).
+    _showError(request, error = null) {
         this._errorFor = request;
-        this._error.text = request ? 'Couldn’t send your answer. Try again.' : '';
+        const text = error?.kind === 'refused' ? error.message : 'Couldn’t send your answer. Try again.';
+        this._error.text = request ? text : '';
         this._error.visible = request !== null;
         if (request)
             this._sync(); // one more line: keep it on screen
@@ -729,7 +733,6 @@ export class ApprovalPopups {
             actor.disconnect(id);
         this._allocationIds = [];
         this._closing = false; // a fade still running must not touch it
-        this._destroyed = true;
         this.actor.destroy();
     }
 }
