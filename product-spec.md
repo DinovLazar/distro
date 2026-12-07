@@ -126,7 +126,7 @@ Decided in Phase 6.01 (D-6.01-1 to 4): the agent folder is **`~/Will`**, pinned 
 - **Whenever the user starts a new project with the agent**, the project's **documentation and code live in a new folder inside the projects folder**, even if the user does not ask for it.
 - The user **can choose not to** have a project there.
 
-Open: where the projects folder is (the desktop, the home folder, or both), and how opting out of it works (Q23).
+Decided in Phase 6.02 (D-6.02-1 to 4): the projects folder is **`~/Projects`**, empty at first and pinned in the Files sidebar next to Will's folder. When a chat turns into new work with files of its own (a website, an app, a set of documents), **Will makes a project for it on his own**: a new folder in `~/Projects`, the chat moved into the project, and one line telling the user, who can say no and have it taken back. To opt out, a project can use **another folder** (New project's "Other folder…", or naming one to Will), and a **switch in Settings**, "Will makes a project for new work", stops Will making projects unless asked.
 
 ## Part 6 — The distro look
 

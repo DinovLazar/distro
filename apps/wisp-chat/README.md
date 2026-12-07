@@ -69,7 +69,10 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     (asks once more). Pinned chats sit under "Pinned" at the top. These go to
     Hermes's own chat store (`PATCH` and `DELETE /api/sessions/{id}`).
   - A **project is a folder with its chats** (D-4.02-1). **New project** asks
-    for a name and makes `~/Projects/<name>` (or `<name> 2`; Q23 may move it).
+    for a name and makes `~/Projects/<name>` (or `<name> 2`), or uses a folder
+    you pick with "Other folder…" (Phase 6.02, D-6.02-3). Will can make a
+    project too, when a chat turns into new work (D-6.02-2); Settings >
+    Projects switches that off.
     Clicking a project opens its page inside the left panel (back arrow or
     Esc): **New chat in this project**, its folder (click to open it in
     Files), **Notes for Will**, and its chats with their own search. The menu

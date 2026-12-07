@@ -146,7 +146,7 @@ The only home for the stack: base system, build tooling, components and their ex
 | What | Choice | Decision |
 |---|---|---|
 | Project list | Wisp's own JSON file, `~/.config/wisp/projects.json` (`$XDG_CONFIG_HOME` honoured): name, folder, notes, chat ids. No new dependencies | D-4.02-5 |
-| Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
+| Project folders | `~/Projects/<name>` (`<name> 2` if taken) or a folder the user picks; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1, D-6.02-1, D-6.02-3 |
 | Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
 | Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |
 
@@ -278,3 +278,7 @@ The only home for the stack: base system, build tooling, components and their ex
 | Engine environment | `wisp-engine.service`: `XDG_SESSION_TYPE=wayland`, `WAYLAND_DISPLAY=wayland-0`, `BH_UPDATE_CHECK=0`; `command_allowlist` gets `cua:{click,double_click,right_click,middle_click,drag,scroll,type,key,set_value,focus_app}:background` once (marker `~/.local/state/wisp/computer-use-rules`) | D-2.06-4 |
 | Tested against | Headless GNOME Shell 46 (Ubuntu) with GNOME Text Editor and zenity: screenshots, window list, focus, click, typing with accents and ✓, line breaks, keys, Stop, password box refused, other callers refused; a real Hermes v0.23.6 with a stand-in model running a whole chat through `tool_call`; cua-driver reading GNOME Text Editor's buttons and text; `browser_exec` filling and clicking a local page with a local Chromium; Settings screens in a browser with the Tauri side mocked; `cargo check`, `svelte-check`, 54 Python tests (6 new for the plugin, 1 for the rules). Not tested: GNOME 51, the free search services and the Chromium download (blocked from the cloud) | — |
 
+| Projects folder | `~/Projects`, made and pinned (gtk-3.0 bookmarks, once; state `~/.config/wisp/projects-folder-state.json`) by `/usr/libexec/wisp/wisp-projects-folder setup` from `wisp-engine-setup` | D-6.02-1 |
+| Will's projects | Hermes plugin `wisp-projects`: tool `wisp_project` (`start` name [folder], `undo`) gets the chat's `session_id` from Hermes's dispatcher; writes `~/.config/wisp/projects.json` under `flock` on `projects.json.lock` (the app's `projects.rs` too, `std::fs::File::lock`); switch `~/.config/wisp/projects-folder.json` (`{"on": false}`, on when missing) | D-6.02-2 to 4 |
+| Autonomy free folders | `~/Will`, `~/Projects` (or `WISP_PROJECTS_DIR`) and every project folder strictly inside the home folder, plus `free_folders` in `~/.config/wisp/autonomy.json` | D-6.02-4 |
+| Tested against (6.02) | 74 Python tests (16 new), `cargo test --lib` (30), `svelte-check`; a real Hermes Agent v0.23.6 with a stand-in model calling `wisp_project` (folder made, chat moved, note reached the model); app screens in a browser with the Tauri side mocked. Not tested: the VM (Files sidebar pin on GNOME 51, a real model choosing to make a project) | — |
