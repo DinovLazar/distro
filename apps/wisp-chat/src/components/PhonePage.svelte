@@ -50,6 +50,9 @@
 
   let apps = $state<PhoneApp[] | null>(null);
   let problem = $state("");
+  // A change saved while Will is busy: it starts working once Will is free
+  // and the engine restarts (CHB-07). A calm note, not a problem.
+  let waiting = $state("");
   let busy = $state<Record<string, boolean>>({});
   let openId = $state<string | null>(null);
   const open = $derived(apps?.find((a) => a.id === openId) ?? null);
@@ -116,8 +119,11 @@
 
   async function flip(app: PhoneApp, on: boolean) {
     busy[app.id] = true;
+    waiting = "";
     try {
-      await phoneSetEnabled(app.id, on);
+      const wait = await phoneSetEnabled(app.id, on);
+      if (wait && openId) note = { tone: "", text: `Saved. ${wait}` };
+      else if (wait) waiting = `Saved. ${wait}`;
       await load();
     } catch (e) {
       problem = asEngineError(e).message;
@@ -135,10 +141,10 @@
     saving = true;
     note = null;
     try {
-      await phoneSave(app.id, values);
+      const wait = await phoneSave(app.id, values);
       values = {};
       manual = false;
-      note = { tone: "good", text: `Saved. Will is connecting to ${app.name}.` };
+      note = wait ? { tone: "", text: `Saved. ${wait}` } : { tone: "good", text: `Saved. Will is connecting to ${app.name}.` };
       await load();
     } catch (e) {
       note = { tone: "bad", text: asEngineError(e).message };
@@ -150,9 +156,9 @@
   async function forget(app: PhoneApp) {
     saving = true;
     try {
-      await phoneForget(app.id);
+      const wait = await phoneForget(app.id);
       confirmForget = false;
-      note = { tone: "", text: `${app.name} is off and its settings are gone.` };
+      note = { tone: "", text: wait ? `${app.name}’s settings are gone. ${wait}` : `${app.name} is off and its settings are gone.` };
       await load();
     } catch (e) {
       note = { tone: "bad", text: asEngineError(e).message };
@@ -181,9 +187,10 @@
       const s = await telegramQuickPoll(quick.pairing_id);
       if (s.status === "ready" && s.owner_user_id) {
         quickBot = s.bot_username;
-        await telegramQuickFinish(quick.pairing_id, s.owner_user_id);
+        const wait = await telegramQuickFinish(quick.pairing_id, s.owner_user_id);
         quick = null;
-        note = { tone: "good", text: `Done. Say hi to ${s.bot_username ? "@" + s.bot_username : "your new bot"} in Telegram.` };
+        const bot = s.bot_username ? "@" + s.bot_username : "your new bot";
+        note = wait ? { tone: "", text: `Done. ${wait} Then say hi to ${bot} in Telegram.` } : { tone: "good", text: `Done. Say hi to ${bot} in Telegram.` };
         await load();
         return;
       }
@@ -214,15 +221,18 @@
     if (!wa) return;
     if (wa.status === "connected") {
       try {
-        await whatsappFinish(wa.pairing_id, waMode);
+        const wait = await whatsappFinish(wa.pairing_id, waMode);
         const who = wa.account_name ?? wa.account_phone;
-        note = {
-          tone: "good",
-          text:
-            waMode === "self-chat"
-              ? `Linked${who ? ` to ${who}` : ""}. Talk to Will in WhatsApp’s “Message yourself” chat.`
-              : `Linked${who ? ` to ${who}` : ""}. Message that number to talk to Will.`,
-        };
+        const linked = `Linked${who ? ` to ${who}` : ""}.`;
+        note = wait
+          ? { tone: "", text: `${linked} ${wait}` }
+          : {
+              tone: "good",
+              text:
+                waMode === "self-chat"
+                  ? `${linked} Talk to Will in WhatsApp’s “Message yourself” chat.`
+                  : `${linked} Message that number to talk to Will.`,
+            };
         wa = null;
         await load();
       } catch (e) {
@@ -388,6 +398,7 @@
   <div class="hp">
     <p class="hp-intro">Talk to Will from your phone, through an app you already use. Those chats show up with the rest.</p>
     {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    {#if waiting}<p class="hp-note">{waiting}</p>{/if}
     {#if apps === null}
       <div class="hp-loading"><span class="hp-spin"></span>Starting Will’s settings…</div>
     {:else}

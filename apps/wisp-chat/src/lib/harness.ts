@@ -292,16 +292,18 @@ export type WhatsAppState = {
 };
 
 export const phoneApps = () => invoke<PhoneApp[]>("phone_apps");
-export const phoneSetEnabled = (id: string, enabled: boolean) => invoke<void>("phone_set_enabled", { id, enabled });
-export const phoneSave = (id: string, values: Record<string, string>) => invoke<void>("phone_save", { id, values });
-export const phoneForget = (id: string) => invoke<void>("phone_forget", { id });
+// A phone change answers with a note when it waits for Will to be free
+// before the engine restarts (CHB-07): saved, so not a failure.
+export const phoneSetEnabled = (id: string, enabled: boolean) => invoke<string | null>("phone_set_enabled", { id, enabled });
+export const phoneSave = (id: string, values: Record<string, string>) => invoke<string | null>("phone_save", { id, values });
+export const phoneForget = (id: string) => invoke<string | null>("phone_forget", { id });
 export const telegramQuickStart = () => invoke<QuickStart>("telegram_quick_start");
 export const telegramQuickPoll = (pairingId: string) => invoke<QuickState>("telegram_quick_poll", { pairingId });
 export const telegramQuickFinish = (pairingId: string, ownerUserId: string) =>
-  invoke<void>("telegram_quick_finish", { pairingId, ownerUserId });
+  invoke<string | null>("telegram_quick_finish", { pairingId, ownerUserId });
 export const whatsappStart = (mode: string, again: boolean) => invoke<WhatsAppState>("whatsapp_start", { mode, again });
 export const whatsappPoll = (pairingId: string) => invoke<WhatsAppState>("whatsapp_poll", { pairingId });
-export const whatsappFinish = (pairingId: string, mode: string) => invoke<void>("whatsapp_finish", { pairingId, mode });
+export const whatsappFinish = (pairingId: string, mode: string) => invoke<string | null>("whatsapp_finish", { pairingId, mode });
 export const phoneCancelSetup = (app: string, pairingId: string) => invoke<void>("phone_cancel_setup", { app, pairingId });
 
 export const PHONE_STATE: Record<PhoneApp["state"], string> = {
@@ -384,6 +386,10 @@ export type Notebook = { entries: string[]; used: number; limit: number };
 export type Memory = { on: boolean; about_you: Notebook; notes: Notebook };
 
 export const getMemory = () => invoke<Memory>("memory");
+/** Just whether memory is on, read straight from Hermes's config: cheap
+ *  enough for the harness panel's tag, and never wakes the settings
+ *  backend (GAP1-11). */
+export const getMemoryOn = () => invoke<boolean>("memory_on");
 export const setMemory = (on: boolean) => invoke<void>("set_memory", { on });
 export const addMemory = (book: BookId, text: string) => invoke<Notebook>("add_memory", { book, text });
 export const changeMemory = (book: BookId, old: string, text: string) =>

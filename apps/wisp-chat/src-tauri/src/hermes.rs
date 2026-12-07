@@ -99,18 +99,30 @@ pub fn plain(text: &str) -> String {
 }
 
 /// The JSON a `--json` command printed, after any notices before it.
+///
+/// Every line that starts like JSON is tried in turn, so a notice such as
+/// "[INFO] ..." is skipped rather than ending the search (CHB-21). Offsets
+/// come from `split_inclusive`, which keeps each line's exact bytes ("\r"
+/// included), so `at` is always the start of a line and slicing there can
+/// never land inside a character and panic.
+///
+/// The first such line may be indented. Once one fails to parse, later
+/// tries only take a line at the left edge: an indented one is most likely
+/// inside the JSON that didn't parse, not the answer.
 pub fn json(text: &str) -> Option<Value> {
-    let start = text
-        .lines()
-        .scan(0usize, |at, line| {
-            let here = *at;
-            *at += line.len() + 1;
-            Some((here, line))
-        })
-        .find(|(_, line)| line.starts_with('[') || line.starts_with('{'))
-        .map(|(at, _)| at)?;
-    let mut stream = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
-    stream.next()?.ok()
+    let mut at = 0;
+    let mut failed = false;
+    for line in text.split_inclusive('\n') {
+        let t = if failed { line } else { line.trim_start() };
+        if t.starts_with('[') || t.starts_with('{') {
+            if let Some(Ok(v)) = serde_json::Deserializer::from_str(&text[at..]).into_iter::<Value>().next() {
+                return Some(v);
+            }
+            failed = true;
+        }
+        at += line.len();
+    }
+    None
 }
 
 /// The last few lines that say something, for an error message.

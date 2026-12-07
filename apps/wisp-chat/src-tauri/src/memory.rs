@@ -287,6 +287,28 @@ pub async fn memory() -> Result<Memory, EngineError> {
     })
 }
 
+/// Just whether memory is on, for the harness panel (GAP1-11). It reads
+/// Hermes's config through its own command line, `hermes config get
+/// memory`, so a glance at the panel never starts the much bigger settings
+/// backend.
+#[tauri::command]
+pub async fn memory_on() -> Result<bool, EngineError> {
+    let out = crate::hermes::run(&["config", "get", "memory", "--json"], std::time::Duration::from_secs(30)).await?;
+    if !out.ok {
+        // Nothing about memory in the config: Hermes's own default, on.
+        return if out.text.contains("Config key not set") {
+            Ok(true)
+        } else {
+            Err(EngineError::Failed(crate::hermes::gist(&out.text)))
+        };
+    }
+    // `memory: null` reads like no settings at all, so Hermes's default too.
+    let v = crate::hermes::json(&out.text)
+        .or_else(|| out.text.lines().any(|l| l.trim() == "null").then_some(Value::Null))
+        .ok_or_else(|| EngineError::Failed(crate::hermes::gist(&out.text)))?;
+    Ok(settings_from(&json!({ "memory": v })).on)
+}
+
 /// Memory on or off: both of Hermes's notebooks together. What is already
 /// written stays; with memory off Will neither reads nor writes it.
 ///

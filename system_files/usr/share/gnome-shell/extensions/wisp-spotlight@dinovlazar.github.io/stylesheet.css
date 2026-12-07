@@ -447,11 +447,12 @@
   color: #111214;
 }
 
-/* The detail scrolls inside this frame once it is taller than about 40% of
-   the screen; approvals.js sets the max-height. The frame carries the fill,
-   corners and padding, so scrolled text is cut off inside the padding and
-   never runs into the round corners. */
+/* The command, never cut: a long one scrolls inside this box, so Deny and
+   Allow stay on screen (EXT-17). The box carries the gray card, so the text
+   scrolls under rounded corners that stay put. approvals.js lowers
+   max-height inline when even 240px doesn't fit under the dots. */
 .wisp-approval-detail-scroll {
+  max-height: 240px;
   background-color: #F2F1ED;
   border-radius: 10px;
   padding: 8px 10px;
@@ -467,6 +468,13 @@
   font-size: 12px;
   font-weight: 500;
   color: #9A6400;
+}
+
+/* "Couldn't send your answer. Try again." (EXT-08): the chat app's red. */
+.wisp-approval-error {
+  font-size: 12px;
+  font-weight: 500;
+  color: #C2412D;
 }
 
 .wisp-approval-buttons {

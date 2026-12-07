@@ -67,6 +67,12 @@
 
   onMount(load);
 
+  // The first read failed: try again, with the loading row meanwhile.
+  function retry() {
+    problem = "";
+    load();
+  }
+
   const book = (id: BookId): Notebook | undefined => (id === "you" ? memory?.about_you : memory?.notes);
   const count = $derived((memory?.about_you.entries.length ?? 0) + (memory?.notes.entries.length ?? 0));
 
@@ -155,6 +161,18 @@
 <div class="hp">
   {#if memory === null && !problem}
     <div class="hp-loading"><span class="hp-spin"></span>Reading what Will remembers…</div>
+  {:else if memory === null}
+    <!-- Not known: never On or Off until it is (CHF-20). -->
+    <div class="hp-card master">
+      <div class="top">
+        <span class="text">
+          <span class="hp-name">Memory</span>
+          <span class="hp-sub">Couldn’t read this setting.</span>
+        </span>
+        <button class="hp-btn small" onclick={retry}>Try again</button>
+      </div>
+    </div>
+    <p class="hp-note bad">{problem}</p>
   {:else}
     <div class="hp-card master" class:on={memory?.on}>
       <div class="top">

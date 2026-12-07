@@ -65,6 +65,8 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
 - system_files/usr/share/applications/io.github.dinovlazar.WispStore.desktop — the "Wisp Store" launcher (Phase 5.02, D-5.02-4); takes store links and .flatpakref files (Phase 5.03)
 - system_files/etc/xdg/gnome-mimeapps.list — Wisp Store is the default for appstream:// and flatpak+https:// links and .flatpakref files (Phase 5.03, D-5.03-1, D-5.03-2)
+- system_files/etc/locale.conf — Wisp's default language, LANG=en_US.UTF-8; the installer's or the user's choice replaces it (D-1.04-3)
+- system_files/etc/vconsole.conf — Wisp's default keyboard, KEYMAP=us; the installer's or the user's choice replaces it (D-1.04-3)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.WispStore.svg — its icon: a blue bag with the Prompt chevron (copy of the Wisp-Flat icon drawn in design/icons/src/theme.js, D-5.02-6)
 - system_files/usr/share/gnome-background-properties/wisp.xml — lists the Wisp wallpapers in Settings > Appearance (Glass and Ripple as light/dark pairs; names numbered so they come first, D-7.03-8, D-7.03-9)
 - system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, sets which parts Blur my Shell blurs (D-7.01-1), and sets the Glass wallpaper as the default (D-7.03-8); turns on Burn My Windows and the magic lamp and adds the minimise button (D-7.04-3)
@@ -100,4 +102,5 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - completions/Part-7-Phase-02-Completion.md — name and logo (Wisp, Prompt mark), plus fonts, style and app style
 - completions/Part-2-Phase-01-Completion.md — AI app architecture: providers, Hermes Agent engine, Tauri chat app, GNOME Shell extension, autonomy levels
 - completions/Part-5-Phase-01-Completion.md — app store design: code in apps/wisp-store, Tauri + Svelte, apps from Flathub and distro packages, skills and add-ons sections
+- completions/Audit-Batch-A-Completion.md — audit batch A, fixes before the VM test (D-0.00-12): every finding's outcome, the checks run and the VM checklist
 - completions/Audit-Batch-B-Completion.md — code audit batch B: Will's safety rules and approvals hardened (D-2.05-4 to 7, D-4.03-7), every finding's outcome and the VM checklist

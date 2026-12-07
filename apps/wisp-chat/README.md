@@ -12,6 +12,13 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   extension. Each chat is a Hermes session with its own id (`wisp-…`).
 - Streams Will's answer as Markdown (marked + DOMPurify), shows what Will is
   doing ("Running a command", "Searching the web") and has a stop button.
+- **Links** in an answer open in the browser, never in the window: web
+  (`http`, `https`) and mail links only (D-3.01-7). Any other link, such as a
+  local file, shows a short note instead of doing nothing (CHF-25).
+- **Will away**: if Will's engine stops answering in the middle of a chat, a
+  note under the chat says so, with Try again, and the app looks again by
+  itself (after 2, 4, 8 and 16 s, then every 30 s, and when the window gets
+  focus). A message that couldn't go goes back into the box (CHF-03).
 - **Allow/deny inside the chat:** when Will needs a yes during this chat, the
   question shows in the chat itself, with the same buttons and rules as the
   popups over the taskbar dots (D-2.05-1). See "Open ends" below.
@@ -82,8 +89,13 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     list and before its title in the header (click it to open the project).
   - Every message in a project's chat tells Will the project's name, folder and
     notes (Hermes's per-run `instructions`, added to the system prompt).
+    Notes for Will save as you type, a moment after the last key, with a
+    short "Saved" by the label, and when the page is left (CHF-09).
   - The project list is Wisp's own: `~/.config/wisp/projects.json`
-    (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves.
+    (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves. Each
+    change takes `projects.json.lock`, so two Wisp windows never save over
+    each other; a file that can't be read is left as it is, copied once to
+    `projects.json.broken-<time>`, and the app says so (CHB-05).
 - **Crons, Skills and Plugins** (Phase 4.03, D-4.03-1 to 6), pages in the
   right panel:
   - **Crons**: Will's scheduled jobs (Hermes's `/api/jobs`). **New job** opens
@@ -116,8 +128,11 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 - **Usage, Activity, Phone chat and Settings** (Phase 4.04, D-4.04-1 to 6),
   pages in the right panel. Usage, Phone chat and Settings talk to `hermes
   serve`, Hermes's own desktop backend, which the app starts the first time a
-  page needs it and stops after 10 quiet minutes (`backend.rs`, D-4.04-5);
-  Activity reads the chats from Hermes's API server:
+  page needs it (`backend.rs`, D-4.04-5). Only one runs per computer, so all
+  Wisp windows share it (D-4.04-7): the window that starts it leaves its
+  address and key in a private file, `$XDG_RUNTIME_DIR/wisp/settings-backend.json`,
+  and stops it once every window has left it alone for 10 minutes, or when
+  that window closes. Activity reads the chats from Hermes's API server:
   - **Usage**: tokens and cost for 7, 30 or 90 days, a bar per day, models
     and the most used steps; plan limits when the provider reports them.
   - **Activity**: every step Will took, newest first across chats, live; a
@@ -125,7 +140,12 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     filter.
   - **Phone chat**: Telegram (quick QR through Nous Research's setup service,
     or a BotFather key), WhatsApp (QR, your own number or one just for Will),
-    Signal, Discord and Slack (a short form); switches and Forget.
+    Signal, Discord and Slack (a short form); switches and Forget. A change
+    that needs Will's engine to restart waits until Will is free, so a task
+    isn't cut off: the page says so, and the window restarts it once no dot
+    and no chat on Hermes's side (a phone chat, a scheduled job) is busy
+    (CHB-07). If the window closes first, the change starts with Will's next
+    start.
   - **Settings**: AI providers (Sign in with ChatGPT, Claude Pro or Max only
     through Claude Code, API keys checked before saving, local models), the
     model for new chats, how long Will thinks, how careful Will is

@@ -10,6 +10,11 @@
 [Unit]
 Description=Will, Wisp's AI agent
 Documentation=file:///usr/lib/wisp/hermes/README.md
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+# A crash loop stops after 20 tries in ten minutes, not for ever (BLD-16).
+StartLimitIntervalSec=10min
+StartLimitBurst=20
 
 [Service]
 Type=simple
@@ -20,6 +25,8 @@ Type=simple
 Environment=XDG_SESSION_TYPE=wayland
 Environment=WAYLAND_DISPLAY=wayland-0
 Environment=BH_UPDATE_CHECK=0
+# Not for the greeter's and setup's dynamic users either, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
 ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
 ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
 ExecStartPost=-/usr/libexec/wisp/wisp-engine-check
