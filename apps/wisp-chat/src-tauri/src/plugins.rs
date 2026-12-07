@@ -150,6 +150,15 @@ pub async fn search_plugins(query: String) -> Result<Vec<CatalogPlugin>, EngineE
         .collect())
 }
 
+/// A name from Hermes's plugin catalog: 1 to 64 of a-z, 0-9 and `. _ -`,
+/// starting with a letter or digit (CHB-17). Links and owner/repo never
+/// pass, so they take the GitHub path with its warning (D-4.03-4).
+fn catalog_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    let ok = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    !b.is_empty() && b.len() <= 64 && ok(b[0]) && b.iter().all(|&c| ok(c) || b"._-".contains(&c))
+}
+
 /// `owner/repo`, `https://github.com/owner/repo(.git)`, nothing else.
 fn github_link(link: &str) -> Option<String> {
     let link = link.trim().trim_end_matches('/');
@@ -169,7 +178,15 @@ fn github_link(link: &str) -> Option<String> {
 #[tauri::command]
 pub async fn install_plugin(name: Option<String>, link: Option<String>) -> Result<(), EngineError> {
     let target = match (name, link) {
-        (Some(n), _) => safe_arg(&n)?.to_string(),
+        (Some(n), _) => {
+            let n = n.trim();
+            if !catalog_name(n) {
+                return Err(EngineError::Failed(
+                    "That plugin isn’t in the list. To add one from GitHub, use its link.".into(),
+                ));
+            }
+            n.to_string()
+        }
         (None, Some(l)) => github_link(&l)
             .ok_or_else(|| EngineError::Failed("Paste a GitHub link like github.com/owner/plugin.".into()))?,
         _ => return Err(EngineError::Failed("Pick a plugin first.".into())),
@@ -191,7 +208,7 @@ pub async fn remove_plugin(name: String) -> Result<(), EngineError> {
 
 #[cfg(test)]
 mod tests {
-    use super::github_link;
+    use super::{catalog_name, github_link};
 
     #[test]
     fn links() {
@@ -202,5 +219,14 @@ mod tests {
         assert!(github_link("o/r/extra").is_none());
         assert!(github_link("--force/r").is_none());
         assert!(github_link("o").is_none());
+
+        // CHB-17: a catalog name is never a link.
+        assert!(catalog_name("a11y-lens"));
+        assert!(catalog_name("disk-cleanup"));
+        let long = "a".repeat(65);
+        for bad in ["https://evil.example/x.git", "owner/repo", "Caps", "-x", "", "a b", "..", long.as_str()] {
+            assert!(!catalog_name(bad), "{bad:?}");
+        }
+        assert!(catalog_name(&"a".repeat(64)));
     }
 }

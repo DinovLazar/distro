@@ -30,7 +30,8 @@
 // Who may call: these methods could do anything you can do at the keyboard,
 // so only Will's engine may use them. A call is answered only when the
 // calling program, or one of the programs that started it, runs from Will's
-// engine (/usr/lib/wisp/hermes); anything else gets an AccessDenied error.
+// engine (/usr/lib/wisp/hermes), seen the way the shell sees it; anything
+// else gets an AccessDenied error.
 // Text never goes into a password box: Type refuses while one has the
 // keyboard, and Will asks you to type it yourself. The extension stays on
 // while the screen is locked (EXT-02), but Will never looks at or acts on
@@ -53,6 +54,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {exeOf, parentOf, seesOurFiles, senderPid} from './callers.js';
 
 const OBJECT_PATH = '/io/github/dinovlazar/Wisp/Desktop';
 const IFACE = `
@@ -162,29 +165,6 @@ function keyvalFor(name) {
     return Clutter[`KEY_${alias}`] ?? 0;
 }
 
-/** The program a process runs, or '' if it can't be read. */
-function exeOf(pid) {
-    try {
-        return GLib.file_read_link(`/proc/${pid}/exe`);
-    } catch {
-        return '';
-    }
-}
-
-function parentOf(pid) {
-    try {
-        const [ok, bytes] = GLib.file_get_contents(`/proc/${pid}/stat`);
-        if (!ok)
-            return 0;
-        const text = new TextDecoder().decode(bytes);
-        // "pid (name) state ppid ...": the name may hold spaces and brackets
-        const rest = text.slice(text.lastIndexOf(')') + 2).split(' ');
-        return Number(rest[1]) || 0;
-    } catch {
-        return 0;
-    }
-}
-
 export class DesktopControl {
     /**
      * @param {object} host - the extension: stopWill() ends every run Will
@@ -221,14 +201,12 @@ export class DesktopControl {
     // --- Who is calling ---------------------------------------------------------
 
     async _callerAllowed(invocation) {
-        const reply = await Gio.DBus.session.call(
-            'org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
-            'GetConnectionUnixProcessID', new GLib.Variant('(s)', [invocation.get_sender()]),
-            new GLib.VariantType('(u)'), Gio.DBusCallFlags.NONE, 2000, null);
-        let [pid] = reply.deepUnpack();
+        let pid = await senderPid(invocation);
         for (let i = 0; pid > 1 && i < MAX_ANCESTORS; i++, pid = parentOf(pid)) {
             const exe = exeOf(pid);
-            if (exe && this._prefixes.some(p => exe.startsWith(p)))
+            // Only a path the process sees the way the shell does counts
+            // (callers.js): in mounts of its own, anything can be there.
+            if (exe && this._prefixes.some(p => exe.startsWith(p)) && seesOurFiles(pid))
                 return true;
         }
         return false;

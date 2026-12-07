@@ -9,8 +9,9 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
-use quick_xml::events::Event;
-use quick_xml::Reader;
+use quick_xml::escape::resolve_predefined_entity;
+use quick_xml::events::{BytesRef, Event};
+use quick_xml::{Reader, XmlVersion};
 use serde_json::Value;
 use tokio::sync::OnceCell;
 
@@ -158,6 +159,9 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
     // `<release …/>` becomes a start and an end, so every element closes
     // the same way and the path below stays right.
     xml.config_mut().expand_empty_elements = true;
+    // A stray `&` (not `&amp;`) stays plain text instead of an error that
+    // would end the whole catalog there.
+    xml.config_mut().allow_dangling_amp = true;
     let mut buf = Vec::new();
     let mut out = Vec::new();
     let mut origin = String::new();
@@ -172,12 +176,74 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
     let mut shot_url = String::new();
     let mut desc = String::new();
     let mut release_done = false;
+    let mut pending = String::new();
 
     loop {
         let ev = match xml.read_event_into(&mut buf) {
             Ok(ev) => ev,
             Err(_) => break,
         };
+        // A run of text can come in pieces: plain text, and each entity
+        // reference (`&amp;`, `&#233;`) as an event of its own. Gather the
+        // pieces and handle the whole run when anything else comes next.
+        match &ev {
+            Event::Text(t) => pending.push_str(&t.decode().unwrap_or_default()),
+            Event::GeneralRef(r) => pending.push_str(&entity_text(r)),
+            _ if !pending.is_empty() => {
+                let raw = std::mem::take(&mut pending);
+                'text: {
+                    let Some((c, _)) = cur.as_mut() else { break 'text };
+                    let here = path.last().map(String::as_str).unwrap_or("");
+                    let parent = path.iter().rev().nth(1).map(String::as_str).unwrap_or("");
+                    if path.iter().any(|p| p == "description") {
+                        if lang_ok {
+                            desc.push_str(&html_escape(&collapse(&raw)));
+                        }
+                        break 'text;
+                    }
+                    let text = raw.trim().to_string();
+                    if text.is_empty() {
+                        break 'text;
+                    }
+                    if !lang_ok {
+                        break 'text;
+                    }
+                    match (parent, here) {
+                        ("component", "id") => c.id = norm_id(&text),
+                        ("component", "pkgname") if c.pkgname.is_empty() => c.pkgname = text,
+                        ("component", "name") if c.name.is_empty() => c.name = text,
+                        ("component", "summary") if c.summary.is_empty() => c.summary = text,
+                        ("component", "project_license") => c.license = text,
+                        ("component", "developer_name") if c.developer.is_empty() => c.developer = text,
+                        ("developer", "name") if c.developer.is_empty() => c.developer = text,
+                        ("component", "url") if url_kind == "homepage" => c.homepage = text,
+                        ("categories", "category") => c.categories.push(text),
+                        ("keywords", "keyword") => c.keywords.push(text.to_lowercase()),
+                        ("component", "launchable") if c.desktop_id.is_empty() => c.desktop_id = text,
+                        ("component", "icon") => {
+                            let better = c.icon.is_empty() || icon_kind == "cached" && icon_width >= 64 && !c.icon.starts_with('/');
+                            match icon_kind.as_str() {
+                                "cached" if better => {
+                                    let p = cached_icon(&origin, &text);
+                                    if !p.is_empty() {
+                                        c.icon = p;
+                                    }
+                                }
+                                "remote" if c.icon.is_empty() => c.icon = text,
+                                _ => {}
+                            }
+                        }
+                        ("screenshot", "image") if in_default_shot || c.screenshots.len() < 6 => {
+                            if image_kind == "source" || shot_url.is_empty() {
+                                shot_url = text;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
         match ev {
             Event::Eof => break,
             Event::Start(e) => {
@@ -186,7 +252,7 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
                     e.attributes()
                         .flatten()
                         .find(|a| a.key.as_ref() == key.as_bytes())
-                        .and_then(|a| a.unescape_value().ok().map(|v| v.to_string()))
+                        .and_then(|a| a.normalized_value(XmlVersion::Implicit1_0).ok().map(|v| v.to_string()))
                         .unwrap_or_default()
                 };
                 match tag.as_str() {
@@ -227,57 +293,6 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
                 }
                 path.push(tag);
             }
-            Event::Text(t) => {
-                let Some((c, _)) = cur.as_mut() else { continue };
-                let raw = t.unescape().map(|s| s.to_string()).unwrap_or_default();
-                let here = path.last().map(String::as_str).unwrap_or("");
-                let parent = path.iter().rev().nth(1).map(String::as_str).unwrap_or("");
-                if path.iter().any(|p| p == "description") {
-                    if lang_ok {
-                        desc.push_str(&html_escape(&collapse(&raw)));
-                    }
-                    continue;
-                }
-                let text = raw.trim().to_string();
-                if text.is_empty() {
-                    continue;
-                }
-                if !lang_ok {
-                    continue;
-                }
-                match (parent, here) {
-                    ("component", "id") => c.id = norm_id(&text),
-                    ("component", "pkgname") if c.pkgname.is_empty() => c.pkgname = text,
-                    ("component", "name") if c.name.is_empty() => c.name = text,
-                    ("component", "summary") if c.summary.is_empty() => c.summary = text,
-                    ("component", "project_license") => c.license = text,
-                    ("component", "developer_name") if c.developer.is_empty() => c.developer = text,
-                    ("developer", "name") if c.developer.is_empty() => c.developer = text,
-                    ("component", "url") if url_kind == "homepage" => c.homepage = text,
-                    ("categories", "category") => c.categories.push(text),
-                    ("keywords", "keyword") => c.keywords.push(text.to_lowercase()),
-                    ("component", "launchable") if c.desktop_id.is_empty() => c.desktop_id = text,
-                    ("component", "icon") => {
-                        let better = c.icon.is_empty() || icon_kind == "cached" && icon_width >= 64 && !c.icon.starts_with('/');
-                        match icon_kind.as_str() {
-                            "cached" if better => {
-                                let p = cached_icon(&origin, &text);
-                                if !p.is_empty() {
-                                    c.icon = p;
-                                }
-                            }
-                            "remote" if c.icon.is_empty() => c.icon = text,
-                            _ => {}
-                        }
-                    }
-                    ("screenshot", "image") if in_default_shot || c.screenshots.len() < 6 => {
-                        if image_kind == "source" || shot_url.is_empty() {
-                            shot_url = text;
-                        }
-                    }
-                    _ => {}
-                }
-            }
             Event::End(e) => {
                 let tag = String::from_utf8_lossy(e.name().as_ref()).to_string();
                 path.pop();
@@ -288,7 +303,7 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
                         }
                         "description" => {
                             if c.description.is_empty() && !desc.trim().is_empty() {
-                                c.description = desc.trim().replace("> <", "><").replace("> ", ">").replace(" </", "</");
+                                c.description = tidy_description(&desc);
                             }
                             desc.clear();
                         }
@@ -320,6 +335,34 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
         buf.clear();
     }
     out
+}
+
+/// The text an entity reference stands for: `&amp;` is `&`, `&#233;` is `é`.
+/// AppStream uses only XML's five named entities and number references;
+/// any other name is kept as written.
+fn entity_text(r: &BytesRef) -> String {
+    if let Ok(Some(ch)) = r.resolve_char_ref() {
+        return ch.to_string();
+    }
+    let name = r.decode().unwrap_or_default();
+    match resolve_predefined_entity(&name) {
+        Some(text) => text.to_string(),
+        None => format!("&{name};"),
+    }
+}
+
+/// A description's HTML without the XML's indentation. Spaces next to the
+/// block tags (`<p>`, `<ul>`, `<ol>`, `<li>`) only come from the layout of
+/// the file; spaces next to `<em>` and `<code>` belong to the sentence
+/// ("does <em>not</em> include"), so they stay.
+fn tidy_description(html: &str) -> String {
+    let mut s = collapse(html.trim());
+    for tag in ["p", "ul", "ol", "li"] {
+        for t in [format!("<{tag}>"), format!("</{tag}>")] {
+            s = s.replace(&format!("{t} "), &t).replace(&format!(" {t}"), &t);
+        }
+    }
+    s
 }
 
 /// Runs of spaces and line breaks as one space, as HTML shows them.
@@ -646,6 +689,64 @@ mod tests {
         assert_eq!(calc.screenshots, vec!["https://example.org/calc-1.png"]);
         assert_eq!(calc.categories, vec!["Utility", "Calculator"]);
         assert!(list[1].console);
+    }
+
+    #[test]
+    fn entities_in_text() {
+        // `&amp;` and `&#233;` come from the reader as events of their own;
+        // the text around them must stay one piece.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<components origin="test">
+  <component type="desktop-application">
+    <id>org.example.Notes</id>
+    <pkgname>notes</pkgname>
+    <name>Notes &amp; Lists</name>
+    <summary>Caf&#233; menus &lt;and&gt; more</summary>
+    <project_license>MIT</project_license>
+    <description><p>Tom &amp; Jerry&#x27;s list</p></description>
+  </component>
+</components>"#;
+        let list = parse_xml(BufReader::new(xml.as_bytes()));
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "Notes & Lists");
+        assert_eq!(list[0].summary, "Café menus <and> more");
+        assert_eq!(list[0].description, "<p>Tom &amp; Jerry's list</p>");
+    }
+
+    #[test]
+    fn stray_ampersand_and_inline_spaces() {
+        // A bare `&` isn't well-formed XML, but it must not cost the apps
+        // after it; and the space after `</em>` is part of the sentence.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<components origin="test">
+  <component type="desktop-application">
+    <id>org.example.Toons</id>
+    <pkgname>toons</pkgname>
+    <name>Toons</name>
+    <summary>Tom & Jerry, A & B &amp; C</summary>
+    <project_license>MIT</project_license>
+    <description>
+      <p>It does <em>not</em> include <code>data</code> files.</p>
+      <ul>
+        <li>One</li>
+      </ul>
+    </description>
+  </component>
+  <component type="desktop-application">
+    <id>org.example.Next</id>
+    <pkgname>next</pkgname>
+    <name>Next</name>
+    <project_license>MIT</project_license>
+  </component>
+</components>"#;
+        let list = parse_xml(BufReader::new(xml.as_bytes()));
+        let ids: Vec<&str> = list.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["org.example.Toons", "org.example.Next"]);
+        assert_eq!(list[0].summary, "Tom & Jerry, A & B & C");
+        assert_eq!(
+            list[0].description,
+            "<p>It does <em>not</em> include <code>data</code> files.</p><ul><li>One</li></ul>"
+        );
     }
 
     #[test]

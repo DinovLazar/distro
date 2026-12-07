@@ -7,7 +7,7 @@
 //! does the saving; the careful level is Wisp's own file, which the
 //! `wisp-autonomy` Hermes plugin reads before every step (D-2.05-3).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -409,11 +409,18 @@ pub async fn mcp_servers() -> Result<Vec<McpServer>, EngineError> {
     Ok(r.get("servers").and_then(Value::as_array).into_iter().flatten().map(mcp_server).collect())
 }
 
+/// The name goes into the backend's URL paths: no dot first keeps "." and
+/// ".." out (CHB-14). A server Hermes already has named "_x" or "-x" can
+/// still be switched off or removed.
 fn check_name(name: &str) -> Result<(), EngineError> {
-    if !name.is_empty() && name.len() < 80 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+    if !name.is_empty()
+        && !name.starts_with('.')
+        && name.len() < 80
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+    {
         Ok(())
     } else {
-        Err(EngineError::Failed("Use letters, numbers, - and _ in the name.".into()))
+        Err(EngineError::Failed("Use letters, numbers, - and _ in the name, not a dot first.".into()))
     }
 }
 
@@ -472,13 +479,7 @@ pub async fn mcp_catalog(query: String) -> Result<Vec<CatalogMcp>, EngineError> 
                 name: text("name"),
                 description: text("description"),
                 oauth: text("auth_type") == "oauth",
-                needs: e
-                    .get("required_env")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|v| v.as_str().map(str::to_string).or_else(|| v.get("name").and_then(Value::as_str).map(str::to_string)))
-                    .collect(),
+                needs: required_env(e),
                 installed: e.get("installed").and_then(Value::as_bool).unwrap_or(false),
             };
             let hit = q.is_empty() || item.name.to_lowercase().contains(&q) || item.description.to_lowercase().contains(&q);
@@ -487,9 +488,40 @@ pub async fn mcp_catalog(query: String) -> Result<Vec<CatalogMcp>, EngineError> 
         .collect())
 }
 
+/// The settings a catalog entry asks for: names, or {name, prompt, required}.
+fn required_env(entry: &Value) -> Vec<String> {
+    entry
+        .get("required_env")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str().map(str::to_string).or_else(|| v.get("name").and_then(Value::as_str).map(str::to_string)))
+        .collect()
+}
+
+/// Only the settings the catalog entry `name` asks for, trimmed, empty ones
+/// left out (CHB-17). None if the catalog has no such entry.
+fn catalog_env(catalog: &Value, name: &str, env: &HashMap<String, String>) -> Option<HashMap<String, String>> {
+    let entry = catalog
+        .get("entries")
+        .and_then(Value::as_array)?
+        .iter()
+        .find(|e| e.get("name").and_then(Value::as_str) == Some(name))?;
+    let wanted: HashSet<String> = required_env(entry).into_iter().collect();
+    Some(
+        env.iter()
+            .filter(|(k, _)| wanted.contains(k.as_str()))
+            .map(|(k, v)| (k.clone(), v.trim().to_string()))
+            .filter(|(_, v)| !v.is_empty())
+            .collect(),
+    )
+}
+
 #[tauri::command]
 pub async fn add_mcp_from_catalog(name: String, env: HashMap<String, String>) -> Result<(), EngineError> {
     check_name(&name)?;
+    let catalog = backend::get("/api/mcp/catalog").await?;
+    let env = catalog_env(&catalog, &name, &env).ok_or_else(|| EngineError::Failed("That app isn’t in the list.".into()))?;
     backend::send(reqwest::Method::POST, "/api/mcp/catalog/install", json!({"name": name, "env": env, "enable": true})).await?;
     Ok(())
 }
@@ -607,6 +639,43 @@ mod tests {
         assert!(!s.enabled && !s.from_plugin);
         let s = mcp_server(&json!({"name": "airtable", "url": "https://mcp.airtable.com/mcp", "auth": "oauth", "enabled": true}));
         assert!(s.oauth && s.reach.starts_with("https://"));
+    }
+
+    #[test]
+    fn mcp_names_fit_a_url_path() {
+        for good in ["files", "github", "my-server_2.0", "9x", "_x", "-x"] {
+            assert!(check_name(good).is_ok(), "{good}");
+        }
+        let long = "a".repeat(80);
+        for bad in ["", ".", "..", ".hidden", "a/b", "a b", "a%2Fb", long.as_str()] {
+            assert!(check_name(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn sends_only_what_the_catalog_asks_for() {
+        let catalog = json!({"entries": [
+            {"name": "github", "required_env": [{"name": "GITHUB_TOKEN", "prompt": "Token", "required": true}, {"name": "GITHUB_HOST"}]},
+            {"name": "old-style", "required_env": ["OLD_KEY"]},
+            {"name": "plain"}
+        ]});
+        let env: HashMap<String, String> = [
+            ("GITHUB_TOKEN", "  ghp_abc \n"),
+            ("GITHUB_HOST", "   "),
+            ("LD_PRELOAD", "/tmp/x.so"),
+            ("PATH", "/tmp"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let sent = catalog_env(&catalog, "github", &env).unwrap();
+        assert_eq!(sent.len(), 1, "{sent:?}");
+        assert_eq!(sent["GITHUB_TOKEN"], "ghp_abc");
+        let old: HashMap<String, String> = [("OLD_KEY".to_string(), "k".to_string())].into_iter().collect();
+        assert_eq!(catalog_env(&catalog, "old-style", &old).unwrap()["OLD_KEY"], "k");
+        assert!(catalog_env(&catalog, "plain", &env).unwrap().is_empty());
+        assert!(catalog_env(&catalog, "not-there", &env).is_none());
+        assert!(catalog_env(&json!({}), "github", &env).is_none());
     }
 
     #[test]
