@@ -41,7 +41,11 @@ changed after the yes, or an apply with no `draft` before it, is refused.
 The wisp-autonomy plugin runs `draft` when it asks about wisp_build_apply.
 
 Commands (all print JSON with --json):
-  status             is it on, and every change, newest first
+  status             is it on, and every change, newest first; also the
+                     settings a GNOME update took away or changed
+                     ("skipped", each with "why") and
+                     Will's desktop add-ons that don't list the running
+                     GNOME ("outdated_extensions", "gnome"), GAP1-13
   draft              what applying would change: {"tree", "changes":
                      [{"path", "change": added|changed|removed|renamed,
                      "from"}]}, recorded for the next apply (self-building on)
@@ -253,6 +257,11 @@ def load_state() -> dict:
     data.setdefault("links", [])  # [{"kind", "src", "dst"}]
     data.setdefault("settings_before", {})  # {"schema key": "value before Will"}
     data.setdefault("settings", {})  # {"schema key": "value Will set"}
+    # Settings Will changed that a GNOME update took away (GAP1-13):
+    # [{"key", "why", "at", "before"}], "before" when there was one.
+    skipped = data.get("skipped")
+    data["skipped"] = [s for s in skipped if isinstance(s, dict) and isinstance(s.get("key"), str)
+                       and " " in s["key"]] if isinstance(skipped, list) else []
     return data
 
 
@@ -413,6 +422,62 @@ def gsettings_set(key: str, value: str) -> None:
     run(["gsettings", "set", schema, name, value])
 
 
+def gsettings_reset(key: str) -> None:
+    schema, name = key.split(" ", 1)
+    run(["gsettings", "reset", schema, name])
+
+
+def setting_writable(key: str) -> bool:
+    """The setting is there and may be changed (not locked by the system)."""
+    schema, name = key.split(" ", 1)
+    p = run(["gsettings", "writable", schema, name], check=False)
+    return p.returncode == 0 and p.stdout.strip() == "true"
+
+
+# Why a setting was let go of (GAP1-13): GNOME took the key away, or kept it
+# with another type or other choices, so a value Will used doesn't fit.
+GONE = "not on this GNOME"
+CHANGED = "changed in this GNOME"
+
+
+def let_go(state: dict, key: str) -> bool:
+    """After a failed `gsettings set` of a setting Will set before: let go
+    of it, noted, when a GNOME update took it away or changed what it takes
+    (GAP1-13). False when neither is so (a setting the system locked, or
+    gsettings that can't run), so the caller stops with the error."""
+    if setting_gone(key):
+        skip_setting(state, key)
+        return True
+    if setting_writable(key):
+        skip_setting(state, key, CHANGED)
+        return True
+    return False
+
+
+def setting_gone(key: str) -> bool:
+    """True when this GNOME has no such schema or key (GAP1-13): a GNOME
+    update can take away a setting Will once changed. A gsettings that
+    can't run at all says nothing about the setting."""
+    schema, name = key.split(" ", 1)
+    return run(["gsettings", "get", schema, name], check=False).returncode not in (0, 127)
+
+
+def skip_setting(state: dict, key: str, why: str = GONE) -> None:
+    """Lets go of a setting this GNOME doesn't have or takes differently
+    (GAP1-13), so one such key can't stop every sync, undo and apply. It is
+    noted once in state["skipped"], with its value from before Will, so a
+    GNOME that takes it again (after a rollback) can still be put back."""
+    before = state["settings_before"].pop(key, None)
+    state["settings"].pop(key, None)
+    if any(s["key"] == key for s in state["skipped"]):
+        return
+    entry = {"key": key, "why": why,
+             "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    if before is not None:
+        entry["before"] = before
+    state["skipped"].append(entry)
+
+
 def extension_switch(uuid: str, on: bool) -> None:
     """Edits org.gnome.shell enabled-extensions directly: `gnome-extensions
     enable` refuses an extension the running Shell hasn't loaded yet."""
@@ -488,11 +553,13 @@ def sync() -> list[str]:
         links, settings = [], {}
     want_dst = {l["dst"]: l for l in links}
 
-    # Take out what is no longer asked for.
+    # Take out what is no longer asked for. State is saved after each step,
+    # so a later failure never forgets what was already done (GAP1-13).
     for old in list(state["links"]):
         if want_dst.get(old["dst"], {}).get("src") != old["src"]:
             unlink(old, notes)
             state["links"].remove(old)
+            write_json(STATE, state)
     # Link what is new.
     for item in links:
         if any(l["dst"] == item["dst"] for l in state["links"]):
@@ -506,23 +573,69 @@ def sync() -> list[str]:
         run(["systemctl", "--user", "enable", "--now", note.split(":", 1)[1]], check=False)
 
     # Settings: remember the value before Will's first change, put it back
-    # when the line goes.
+    # when the line goes. One that a GNOME update took away is skipped and
+    # noted, not an error that would stop every later sync (GAP1-13). One it
+    # kept with another type or other choices, where the old value no longer
+    # fits, gets GNOME's own default instead, noted the same way.
     for key in list(state["settings"]):
         if key not in settings:
-            before = state["settings_before"].pop(key, None)
+            before = state["settings_before"].get(key)
             if before is not None:
-                gsettings_set(key, before)
+                try:
+                    gsettings_set(key, before)
+                except WorkshopError:
+                    if setting_gone(key):
+                        skip_setting(state, key)
+                    elif setting_writable(key):
+                        gsettings_reset(key)
+                        skip_setting(state, key, CHANGED)
+                    else:
+                        raise
+                    write_json(STATE, state)
+                    continue
+            state["settings_before"].pop(key, None)
             del state["settings"][key]
+            write_json(STATE, state)
+    # A skipped setting this GNOME has again (a rollback to the older one):
+    # put back its value from before Will, as the undo meant to.
+    for entry in list(state["skipped"]):
+        key = entry["key"]
+        if key in settings or setting_gone(key):
+            continue  # still gone, or the loop below takes it
+        if "before" in entry:
+            try:
+                gsettings_set(key, entry["before"])
+            except WorkshopError:
+                continue
+        state["skipped"].remove(entry)
+        write_json(STATE, state)
+    skipped = {s["key"]: s for s in state["skipped"]}
     for key, value in settings.items():
         if state["settings"].get(key) == value:
             continue
+        # Will set it before, so it was there once: if this GNOME took it
+        # away or takes other values now, skip it. A line that is new to
+        # Will must name a real setting and a value it takes.
+        was_wills = key in state["settings"] or key in skipped
         if key not in state["settings_before"]:
             before = gsettings_get(key)
             if before is None:
+                if was_wills and setting_gone(key):
+                    skip_setting(state, key)
+                    write_json(STATE, state)
+                    continue
                 raise WorkshopError(f"There is no setting “{key}” on this computer.")
-            state["settings_before"][key] = before
-        gsettings_set(key, value)
+            state["settings_before"][key] = skipped.get(key, {}).get("before", before)
+        try:
+            gsettings_set(key, value)
+        except WorkshopError:
+            if not (was_wills and let_go(state, key)):
+                raise
+            write_json(STATE, state)
+            continue
         state["settings"][key] = value
+        state["skipped"] = [s for s in state["skipped"] if s["key"] != key]
+        write_json(STATE, state)
 
     write_json(STATE, state)
     return sorted({n for n in notes if n in ("logout", "restart-will")})
@@ -580,8 +693,38 @@ def changes() -> list[dict]:
     return out
 
 
+def gnome_major() -> int | None:
+    """The running GNOME's major version ("GNOME Shell 51.0" -> 51), or None."""
+    p = run(["gnome-shell", "--version"], check=False)
+    m = re.search(r"\d+", p.stdout or "") if p.returncode == 0 else None
+    return int(m.group()) if m else None
+
+
+def compat(state: dict | None = None) -> dict:
+    """What a GNOME update left for Will to look at (GAP1-13): settings
+    skipped because this GNOME doesn't have them, and his desktop add-ons
+    whose metadata.json doesn't list this GNOME, which GNOME may then not
+    load. Read the way GNOME Shell reads it: some shell-version entry starts
+    with the major. "gnome" is that major, looked up only when Will has
+    add-ons (None otherwise, or when unknown)."""
+    state = state if state is not None else load_state()
+    root = TARGETS["extensions"]
+    mine = [Path(l["dst"]) for l in state["links"]
+            if l.get("kind") == "extensions" and Path(l.get("dst", "")).parent == root]
+    major = gnome_major() if mine else None
+    outdated: list[str] = []
+    for dst in mine if major is not None else []:
+        try:
+            versions = json.loads((dst / "metadata.json").read_text()).get("shell-version")
+        except (OSError, ValueError, AttributeError):
+            continue  # gone or unreadable: nothing to say about its version
+        if not isinstance(versions, list) or not any(str(v).startswith(str(major)) for v in versions):
+            outdated.append(dst.name)
+    return {"skipped": state["skipped"], "outdated_extensions": outdated, "gnome": major}
+
+
 def status() -> dict:
-    return {"on": is_on(), "folder": str(WORKSHOP), "changes": changes()}
+    return {"on": is_on(), "folder": str(WORKSHOP), "changes": changes(), **compat()}
 
 
 def publish() -> None:
@@ -696,7 +839,7 @@ def apply(title: str, why: str) -> dict:
         sync()
         raise WorkshopError(str(e)) from e
     sha = git("rev-parse", "--short=12", "HEAD").stdout.strip()
-    return {"id": sha, "notes": notes, "touches": describe(sha)}
+    return {"id": sha, "notes": notes, "touches": describe(sha), **compat()}
 
 
 def undo(change_id: str) -> dict:
@@ -725,7 +868,8 @@ def undo(change_id: str) -> dict:
         if stashed and git("stash", "pop", "-q", check=False).returncode != 0:
             git("reset", "-q", "--hard", "HEAD", check=False)  # the draft stays in `git stash list`
     publish()
-    return {"id": change["id"], "notes": sync()}
+    notes = sync()
+    return {"id": change["id"], "notes": notes, **compat()}
 
 
 def switch(on: bool) -> dict:

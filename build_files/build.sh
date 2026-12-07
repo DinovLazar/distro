@@ -36,14 +36,31 @@ dnf5 install -y sysprof
 # (D-7.01-4); every other app comes from Flathub. The list is
 # system_files/usr/share/flatpak/preinstall.d/wisp.preinstall and
 # the installer installs it (D-7.01-15), wisp-flatpak-apps.service catches up at boot (an image can't carry Flatpaks
-# itself). Flathub's remote file is fetched here so first boot doesn't need to.
-mkdir -p /usr/share/wisp/flatpak
-curl -fsSL --retry 5 --retry-all-errors -o /usr/share/wisp/flatpak/flathub.flatpakrepo \
-    https://dl.flathub.org/repo/flathub.flatpakrepo
-grep -q '^GPGKey=' /usr/share/wisp/flatpak/flathub.flatpakrepo
+# itself). Flathub's remote file is kept in the repo and checked below.
 
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
+
+# Flathub's remote file carries the key every preinstalled app is checked
+# against (BLD-42). It lives in the repo
+# (system_files/usr/share/wisp/flatpak/flathub.flatpakrepo) instead of being
+# downloaded here, and must match this sha256. If Flathub ever changes its
+# key, update the file and FLATHUB_REPO_SHA256 together, in one commit.
+FLATHUB_REPO_SHA256=3371dd250e61d9e1633630073fefda153cd4426f72f4afa0c3373ae2e8fea03a
+test -f /usr/share/wisp/flatpak/flathub.flatpakrepo
+echo "$FLATHUB_REPO_SHA256  /usr/share/wisp/flatpak/flathub.flatpakrepo" | sha256sum -c -
+grep -q '^GPGKey=' /usr/share/wisp/flatpak/flathub.flatpakrepo
+
+# Installed PCs accept only images signed with Wisp's key (D-1.02-1, BLD-06).
+# The key comes from the Containerfile (cosign.pub -> /etc/pki/containers/wisp.pub)
+# and registries.d/wisp.yaml (from system_files) says where the signatures
+# are. signing-policy.py writes /etc/containers/policy.json from the base
+# image's policy (Fedora 45 keeps it in /usr/share/containers): every entry
+# in it stays, ghcr.io/dinovlazar/distro must be signed with that key, and
+# the default becomes reject with a catch-all that accepts every other image
+# as before, because bootc won't update a PC that checks signatures while
+# the default accepts anything. It stops the build if the result is wrong.
+python3 /ctx/signing-policy.py /
 
 # Default language and keyboard (D-1.04-3): en_US.UTF-8 with US keys, from
 # system_files/etc. No language pack is added for it, so the build stops if
@@ -115,6 +132,66 @@ done
 # Apply Wisp's GNOME default settings (system_files/usr/share/glib-2.0/schemas/)
 glib-compile-schemas /usr/share/glib-2.0/schemas/
 
+# glib-compile-schemas only warns about a default whose key is gone, and
+# GNOME turns off an extension that doesn't list its version. Both would
+# arrive quietly with a new Fedora package or a rebase, so the build stops
+# instead (GAP1-08, GAP1-03):
+#  - every key in zz0-wisp.gschema.override must exist in the installed
+#    schemas (Blur my Shell's keys change with Fedora's package);
+#  - every extension Wisp turns on must list this GNOME's major version in
+#    its metadata.json shell-version.
+python3 - <<'PY'
+import configparser
+import json
+import re
+import subprocess
+import sys
+
+SCHEMAS = "/usr/share/glib-2.0/schemas"
+OVERRIDE = f"{SCHEMAS}/zz0-wisp.gschema.override"
+EXTENSIONS = "/usr/share/gnome-shell/extensions"
+
+override = configparser.ConfigParser(interpolation=None, delimiters=("=",), strict=True)
+override.optionxform = str
+with open(OVERRIDE, encoding="utf-8") as f:
+    override.read_file(f)
+
+problems = []
+for group in override.sections():
+    schema = group.split(":", 1)[0]  # "[schema:Desktop]" sets it for one desktop only
+    found = subprocess.run(["gsettings", "--schemadir", SCHEMAS, "list-keys", schema],
+                           capture_output=True, text=True)
+    if found.returncode != 0:
+        problems.append(f"zz0-wisp.gschema.override: schema {schema} is not installed")
+        continue
+    keys = set(found.stdout.split())
+    for key in override[group]:
+        if key not in keys:
+            problems.append(f"zz0-wisp.gschema.override: {schema} has no key {key}")
+
+version = subprocess.run(["rpm", "-q", "--qf", "%{VERSION}", "gnome-shell"],
+                         capture_output=True, text=True, check=True).stdout.strip()
+major = version.split(".")[0]
+if not major.isdigit():
+    sys.exit(f"could not read GNOME's version from rpm: {version!r}")
+enabled = override.get("org.gnome.shell", "enabled-extensions", fallback="[]")
+for uuid in re.findall(r"'([^']+)'", enabled):
+    try:
+        with open(f"{EXTENSIONS}/{uuid}/metadata.json", encoding="utf-8") as f:
+            listed = [str(v) for v in json.load(f).get("shell-version", [])]
+    except (OSError, ValueError) as error:
+        problems.append(f"extension {uuid} has no readable metadata.json ({error})")
+        continue
+    if not any(v == major or v.startswith(major + ".") for v in listed):
+        problems.append(f"extension {uuid} does not list GNOME {major} (it lists {', '.join(listed) or 'nothing'})")
+
+for problem in problems:
+    print(problem, file=sys.stderr)
+if problems:
+    sys.exit(1)
+print(f"GNOME {version}: every Wisp default key exists and every default extension lists GNOME {major}")
+PY
+
 # Wallpapers (D-7.03-8): every file the Settings list and the default point to
 # must be in the image (the PNGs come from design/wallpapers/ via the Containerfile)
 test -f /usr/share/gnome-background-properties/wisp.xml
@@ -162,6 +239,21 @@ test -f /usr/share/flatpak/preinstall.d/wisp.preinstall
 test -x /usr/libexec/wisp/wisp-flatpak-apps
 systemctl enable wisp-flatpak-apps.service
 
+# Updates (D-1.02-3, BLD-40): the PC downloads and stages a new Wisp in the
+# background, and it starts at the next restart. The PC never restarts on its
+# own. bootc's timer runs `bootc upgrade --apply`, which would restart it;
+# Wisp's drop-in (system_files, 50-wisp-stage-only.conf) leaves out --apply.
+# rpm-ostreed's own automatic updates and GNOME Software stay as Fedora sets
+# them; the build log shows what that is.
+test -f /usr/lib/systemd/system/bootc-fetch-apply-updates.service
+test -f /usr/lib/systemd/system/bootc-fetch-apply-updates.timer
+test -x /usr/bin/bootc
+grep -qx 'ExecStart=/usr/bin/bootc upgrade --quiet' \
+    /usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/50-wisp-stage-only.conf
+systemctl is-enabled bootc-fetch-apply-updates.timer rpm-ostreed-automatic.timer || true
+grep AutomaticUpdatePolicy /etc/rpm-ostreed.conf || true
+systemctl enable bootc-fetch-apply-updates.timer
+
 # ...and Will's engine (D-7.01-13): Hermes in /usr/lib/wisp/hermes (from the
 # Containerfile's hermes stage), the `hermes` command, and the user service
 # that starts it at login for every user
@@ -201,4 +293,75 @@ if ldd "$cua_bin" | grep 'not found'; then
     exit 1
 fi
 test -f /usr/share/wisp/hermes-plugins/wisp-desktop/plugin.yaml
+
+# The settings format of this Hermes (DEFAULT_CONFIG's _config_version):
+# wisp-engine-setup stamps a new account's first config.yaml with it
+# (GAP1-V02); Hermes's own migration, run by wisp-engine-migrate after a
+# change of engine, brings older configs up to it (GAP1-02).
+hermes_tmp="$(mktemp -d)"
+hermes_config_version="$(env -i HOME="$hermes_tmp" PATH=/usr/bin:/bin HERMES_HOME="$hermes_tmp/.hermes" LANG=C.UTF-8 \
+    /usr/lib/wisp/hermes/.venv/bin/python -I -B -c '
+try:
+    from hermes_cli.config_defaults import DEFAULT_CONFIG
+except ImportError:
+    from hermes_cli.config import DEFAULT_CONFIG
+print(DEFAULT_CONFIG["_config_version"])
+')"
+rm -rf "$hermes_tmp"
+if ! [[ "$hermes_config_version" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Hermes's settings version is not a positive whole number: '$hermes_config_version'" >&2
+    exit 1
+fi
+printf '%s\n' "$hermes_config_version" > /usr/lib/wisp/hermes-config-version
+
+# What Wisp needs from this Hermes (GAP1-V01, BLD-05, GAP1-16, GAP1-02):
+# the tool arguments and plugin hooks Will's safety rules read, that every
+# Wisp plugin loads and that 'approve' still stops a risky step, the Hermes
+# parts the Wisp app and helpers use, and that a Wisp config survives
+# Hermes's settings migration. The list is in build_files/hermes-contract.py;
+# a Hermes bump that breaks any of it stops the build here. It runs in an
+# empty home with no keys, so nothing reaches the network.
+contract_home="$(mktemp -d)"
+timeout 900 env -i HOME="$contract_home" PATH=/usr/bin:/bin HERMES_HOME="$contract_home/.hermes" \
+    XDG_RUNTIME_DIR="$contract_home/run" LANG=C.UTF-8 \
+    /usr/lib/wisp/hermes/.venv/bin/python -I -B /ctx/hermes-contract.py --plugins /usr/share/wisp/hermes-plugins
+rm -rf "$contract_home"
+
+# Updates and going back (D-1.02-4) and Hermes changes (GAP1-01, GAP1-02):
+# wisp-engine-migrate snapshots ~/.hermes and runs Hermes's settings
+# migration when the engine changed; wisp-update-check runs after a new Wisp
+# starts and says if Will's engine or safety rules don't work; wisp-go-back
+# (through polkit) is "Go back to the previous Wisp" in the Wisp app;
+# wisp-extensions-setup turns on extensions Wisp adds later for users who
+# changed their list (BLD-33).
+test -x /usr/libexec/wisp/wisp-engine-migrate
+test -x /usr/libexec/wisp/wisp-update-check
+test -x /usr/libexec/wisp/wisp-go-back
+test -x /usr/libexec/wisp/wisp-extensions-setup
+test -f /usr/share/polkit-1/actions/io.github.dinovlazar.wisp.go-back.policy
+systemctl --global enable wisp-update-ready.timer wisp-after-update.service wisp-extensions.service
+
+# Names users' settings and data point to (GAP1-09, GAP1-14): every entry in
+# build_files/shipped-paths.txt must be in the image. Never delete a line
+# there; see its header.
+{ set +x; } 2>/dev/null
+shipped_missing=0
+while read -r kind value; do
+    case "$kind" in ''|'#'*) continue ;; esac
+    case "$kind" in
+        path) test -e "$value" ;;
+        extension) test -f "/usr/share/gnome-shell/extensions/$value/metadata.json" ;;
+        icon-theme) test -f "/usr/share/icons/$value/index.theme" ;;
+        user-unit) test -f "/usr/lib/systemd/user/$value" ;;
+        system-unit) test -f "/usr/lib/systemd/system/$value" ;;
+        flatpak) grep -qxF "[Flatpak Preinstall $value]" /usr/share/flatpak/preinstall.d/wisp.preinstall ;;
+        *) false ;;
+    esac || {
+        echo "Shipped name gone from the image: $kind $value (build_files/shipped-paths.txt)" >&2
+        shipped_missing=1
+    }
+done < /ctx/shipped-paths.txt
+set -x
+[ "$shipped_missing" = 0 ]
+
 systemctl --global enable wisp-engine.service

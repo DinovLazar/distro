@@ -1,0 +1,212 @@
+---
+# Points :stable, the tag installed PCs follow, at a daily build that passed
+# the VM test (D-1.02-2, BLD-40). Nothing promotes by itself: run this by hand
+# with the build's dated tag or digest. :stable gets that same digest, so the
+# cosign signature build.yml made for it still matches (D-1.02-1).
+name: Promote a build to stable
+
+on:
+  workflow_dispatch:
+    inputs:
+      build:
+        description: 'The dated tag or sha256 digest that passed the VM test'
+        required: true
+        type: string
+
+env:
+  IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"  # lowercased below, as in build.yml
+
+concurrency:
+  group: promote-stable
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote to stable
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # The workflow and cosign.pub come from the branch it runs on, so only
+      # the default branch may move :stable.
+      - name: Check the branch
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/${DEFAULT_BRANCH}" ]; then
+            echo "::error::Run this from the ${DEFAULT_BRANCH} branch."
+            exit 1
+          fi
+
+      # The input reaches the shell only through env. A digest, or a tag that
+      # names one build; latest and stable move, so they can't be promoted.
+      - name: Check the build to promote
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          if [[ "${BUILD}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "BUILD_KIND=digest" >> "${GITHUB_ENV}"
+          elif [[ "${BUILD}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ && "${BUILD}" != latest && "${BUILD}" != stable ]]; then
+            echo "BUILD_KIND=tag" >> "${GITHUB_ENV}"
+          else
+            echo "::error::Give a dated tag (like 20261207-abc1234) or a digest (sha256: and 64 lowercase hex characters). latest and stable move, so they can't be promoted."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            cosign.pub
+            image-template.env
+          sparse-checkout-cone-mode: false
+
+      # The image build.yml pushes: IMAGE_NAME from image-template.env (what
+      # `just image_name` prints), lowercased like the registry. The registry
+      # login goes to this run's own file, which skopeo (REGISTRY_AUTH_FILE)
+      # and cosign (DOCKER_CONFIG) both read.
+      - name: Prepare environment
+        run: |
+          set -euo pipefail
+          name="$(sed -n 's/^IMAGE_NAME=//p' image-template.env | head -n 1 | tr -d "\"' ")"
+          name="${name,,}"
+          if [[ ! "${name}" =~ ^[a-z0-9][a-z0-9._/-]*$ ]]; then
+            echo "::error::Couldn't read IMAGE_NAME from image-template.env."
+            exit 1
+          fi
+          auth="${RUNNER_TEMP}/registry-auth"
+          mkdir -p "${auth}"
+          {
+            echo "IMAGE_REGISTRY=${IMAGE_REGISTRY,,}"
+            echo "IMAGE_NAME=${name}"
+            echo "REGISTRY_AUTH_FILE=${auth}/config.json"
+            echo "DOCKER_CONFIG=${auth}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Log in to GitHub Container Registry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${GH_TOKEN}" | skopeo login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+
+      # One digest for the build, and the one :stable has now, so the summary
+      # can say how to undo.
+      - name: Find the digests
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          image="${IMAGE_REGISTRY}/${IMAGE_NAME}"
+          if [ "${BUILD_KIND}" = digest ]; then
+            ref="docker://${image}@${BUILD}"
+          else
+            ref="docker://${image}:${BUILD}"
+          fi
+          if ! digest="$(skopeo inspect --no-tags --format '{{.Digest}}' "${ref}")"; then
+            echo "::error::Couldn't find that build in ${image}."
+            exit 1
+          fi
+          if [[ ! "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The registry gave an unexpected digest for that build."
+            exit 1
+          fi
+          if [ "${BUILD_KIND}" = digest ] && [ "${digest}" != "${BUILD}" ]; then
+            echo "::error::The registry gave ${digest} for ${BUILD}."
+            exit 1
+          fi
+          if [ "${BUILD_KIND}" = tag ]; then
+            echo "::notice::${BUILD} points to ${digest}. A dated tag can move when a day has more than one build: check this is the digest you tested (bootc status on the VM shows it)."
+          fi
+
+          # A multi-arch list needs --all to copy; the daily build is one image
+          skopeo inspect --raw "docker://${image}@${digest}" > "${RUNNER_TEMP}/manifest.json"
+          kind="$(jq -r 'if has("manifests") then "list" else "image" end' "${RUNNER_TEMP}/manifest.json")"
+
+          if ! tags="$(skopeo list-tags "docker://${image}")"; then
+            echo "::error::Couldn't read the tags of ${image}."
+            exit 1
+          fi
+          previous=""
+          if jq -e '(.Tags // []) | any(. == "stable")' <<< "${tags}" > /dev/null; then
+            previous="$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://${image}:stable")"
+            if [[ ! "${previous}" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::Couldn't read the digest :stable has now."
+              exit 1
+            fi
+          fi
+
+          {
+            echo "DIGEST=${digest}"
+            echo "MANIFEST_KIND=${kind}"
+            echo "PREVIOUS=${previous}"
+          } >> "${GITHUB_ENV}"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          # be careful when upgrading major versions
+          cosign-release: 'v3.1.5'
+
+      # Installed PCs accept only images signed with Wisp's key (D-1.02-1), so
+      # a build without a good signature never becomes :stable. The same
+      # bundle option as build.yml's sign and check steps.
+      - name: Verify the signature
+        run: |
+          set -euo pipefail
+          if ! cosign verify --key cosign.pub --new-bundle-format=false "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}"; then
+            echo "::error::${DIGEST} isn't signed with the key in cosign.pub, so it wasn't promoted."
+            exit 1
+          fi
+
+      - name: Point stable at the build
+        run: |
+          set -euo pipefail
+          image="${IMAGE_REGISTRY}/${IMAGE_NAME}"
+          if [ "${PREVIOUS}" = "${DIGEST}" ]; then
+            echo "::notice::${DIGEST} is already stable."
+          else
+            all=()
+            if [ "${MANIFEST_KIND}" = list ]; then all=(--all); fi
+            skopeo copy --preserve-digests "${all[@]}" "docker://${image}@${DIGEST}" "docker://${image}:stable"
+          fi
+          now="$(skopeo inspect --no-tags --format '{{.Digest}}' "docker://${image}:stable")"
+          if [ "${now}" != "${DIGEST}" ]; then
+            echo "::error::The stable tag points to ${now}, not ${DIGEST}."
+            exit 1
+          fi
+
+      - name: Summary
+        env:
+          BUILD: ${{ inputs.build }}
+        run: |
+          set -euo pipefail
+          {
+            echo "## Promoted to stable"
+            echo
+            echo "- Asked for: \`${BUILD}\`"
+            echo "- Promoted digest: \`${DIGEST}\`"
+            if [ -n "${PREVIOUS}" ]; then
+              echo "- Previous stable: \`${PREVIOUS}\`"
+            else
+              echo "- Previous stable: none, this is the first"
+            fi
+            echo
+            if [ "${PREVIOUS}" = "${DIGEST}" ]; then
+              echo "This build was already stable, so nothing changed."
+            else
+              echo "PCs that follow :stable download it at their next update check and start it after a restart."
+              echo
+              if [ -z "${PREVIOUS}" ]; then
+                echo "There was no stable build before, so there is nothing to undo to."
+              else
+                echo "To undo, run this workflow again with \`${PREVIOUS}\`."
+              fi
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"

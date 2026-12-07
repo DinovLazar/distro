@@ -3,6 +3,9 @@
 # anything it could not get, and on apps added to the list later. The work is
 # done by /usr/libexec/wisp/wisp-flatpak-apps. Without internet it fails and
 # tries again five minutes later.
+# It also uninstalls an app it preinstalled once that app's entry is gone
+# from wisp.preinstall, on every PC at the next boot, so the list only grows
+# (GAP1-07, still to be checked in the VM; see wisp.preinstall).
 [Unit]
 Description=Install Wisp's preinstalled apps from Flathub
 Documentation=man:flatpak-preinstall(1)

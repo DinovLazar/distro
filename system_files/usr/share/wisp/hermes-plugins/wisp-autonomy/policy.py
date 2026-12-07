@@ -207,6 +207,9 @@ SECRET_PLACES = (
     ".netrc", ".git-credentials", ".docker/config.json",
     # Will's engine keys (BLD-03, SEC-04): provider API keys and logins.
     ".hermes/.env",
+    # Copies of those keys and logins (GAP1-01): Hermes's snapshots, taken
+    # before a change of Will's engine, and its settings backups.
+    ".hermes/state-snapshots", ".hermes/backups",
     ".config/gh", ".config/rclone", ".aws", ".kube", ".config/Bitwarden", ".local/share/kwalletd",
     ".config/microsoft-edge", ".config/vivaldi", ".config/opera", ".local/share/epiphany",
     ".var/app/org.mozilla.firefox", ".var/app/com.google.Chrome", ".var/app/org.chromium.Chromium",
@@ -248,7 +251,7 @@ _ENV_SELF = {
     "XDG_STATE_HOME": ("wisp",),
 }
 _ENV_SECRET = {
-    "HERMES_HOME": (".env",),
+    "HERMES_HOME": (".env", "state-snapshots", "backups"),
     "XDG_CONFIG_HOME": ("gh", "rclone", "Bitwarden", "google-chrome", "chromium", "BraveSoftware",
                         "microsoft-edge", "vivaldi", "opera", "gcloud", "hub", "Signal", "discord", "goa-1.0"),
     "XDG_DATA_HOME": ("keyrings", "kwalletd", "epiphany", "TelegramDesktop"),
@@ -986,6 +989,19 @@ def _task_cwds(task_id, terminal: bool = False) -> list:
 
 def _classify(name: str, args: dict, settings: Settings, cwds=None) -> Verdict | None:
     cwds = cwds if cwds is not None else [_cwd()]
+    # GAP1-V01: the argument a rule reads is missing (a newer Will's engine
+    # may have renamed it), so Wisp cannot check the step: it always asks,
+    # on every level, instead of letting it through. An empty command or
+    # code next to other text counts too (a renamed argument beside a
+    # default-filled one). search_files without a path searches ".".
+    if name == "terminal" and _renamed(args, "command", ("workdir",)):
+        return _unchecked(_short(args))
+    if name == "execute_code" and _renamed(args, "code"):
+        return _unchecked(_short(args))
+    if name in ("read_file", "write_file") and not _named(args, "path"):
+        return _unchecked(_short(args))
+    if name == "patch" and not (_named(args, "path") or _named(args, "patch")):
+        return _unchecked(_short(args))
     if name == "read_file" or name == "search_files":
         # BLD-03, SEC-04: reading passwords or keys always asks.
         path = str(args.get("path") or "")
@@ -1207,6 +1223,24 @@ def _start_dir(workdir: str):
     return os.path.normpath(s)
 
 
+def _named(args: dict, key: str) -> bool:
+    """The tool call carries a non-empty text under this argument name."""
+    value = args.get(key)
+    return isinstance(value, str) and value != ""
+
+
+def _renamed(args: dict, key: str, also=()) -> bool:
+    """GAP1-V01: the text a rule reads is not under this argument name: it
+    is missing or not text, or it is empty while another argument (other
+    than the ones in also) carries text."""
+    value = args.get(key)
+    if not isinstance(value, str):
+        return True
+    if value.strip():
+        return False
+    return any(isinstance(v, str) and v.strip() for k, v in args.items() if k != key and k not in also)
+
+
 def _short(args: dict) -> str:
     try:
         text = json.dumps(args, ensure_ascii=False)
@@ -1279,7 +1313,8 @@ _SECRET_NAMES = (r"\.ssh(?![A-Za-z0-9_-])|\.gnupg|\.password-store|\.local/share
                  r"org\.gnome\.Epiphany|com\.microsoft\.Edge|com\.vivaldi\.Vivaldi|com\.opera\.Opera|"
                  r"org\.mozilla\.Thunderbird|org\.signal\.Signal|com\.discordapp\.Discord|org\.telegram\.desktop)"
                  r"|\.config/(?:gcloud|hub\b|Signal|discord\b|goa-1\.0)|\.azure(?![A-Za-z0-9_-])|\.npmrc|\.pypirc"
-                 r"|\.cargo/credentials|\.thunderbird|\.local/share/TelegramDesktop")
+                 r"|\.cargo/credentials|\.thunderbird|\.local/share/TelegramDesktop"
+                 r"|\.hermes/(?:state-snapshots|backups)(?![A-Za-z0-9_-])")
 # BLD-01, SEC-01: when Wisp cannot tell the folder a path is in, these names
 # alone count. Only used for such paths.
 _BARE_SECRET = re.compile(
@@ -1298,7 +1333,8 @@ APPROVAL_GUARD = re.compile(
     r"(?:\b127(?:\.\d{1,3}){1,3}|\blocalhost|\[[0-9a-fA-F:.]*\]|\b0\.0\.0\.0|\b0):8642\b"
     r"|/v1/runs/[^\s'\"]*/approval|approval\.key|/run/user/\d+/wisp\b|\$\{?XDG_RUNTIME_DIR\}?[\"']?/wisp\b")
 CODE_SELF = re.compile(
-    _DOT + "(?:" + _SELF_NAMES + r")|\bwisp-workshop\b|\bwisp-engine-(?:setup|check)\b|\bwisp-agent-folder\b"
+    _DOT + "(?:" + _SELF_NAMES + r")|\bwisp-workshop\b|\bwisp-engine-(?:setup|check|migrate)\b|\bwisp-agent-folder\b"
+    r"|\bwisp-(?:update-check|go-back|extensions-setup)\b"
     r"|\bhermes_cli\b|\bhermes\s+(?:config|plugins|setup|update|uninstall|auth|login|profile|gateway|mcp|tools|"
     r"skills|model|cron)\b|\b(?:set|unset|import)-environment\b|\bdbus-update-activation-environment\b"
     r"|\b(?:UnsetAndSet|Set|Unset)Environment\b|\b(?:enabled|disabled)-extensions\b|\bdisable-user-extensions\b"
@@ -3206,6 +3242,18 @@ def _wisp_self_tool(c, name, prog, args):
         if not pos or pos[0] in ("help",) or any(a.s in ("-h", "--help") for a in args):
             return  # prints its help
     c.me()
+
+
+def _wisp_go_back(c, name, prog, args):
+    """Settings > Updates' Go back to the previous Wisp (D-1.02-4): what going
+    back would forget is a look; going back is a system change (bootc
+    rollback through pkexec), like bootc itself."""
+    sub = next((a for a in args if not a.s.startswith("-")), None)
+    if sub is not None and sub.s == "info" and not sub.unres:
+        return
+    if sub is None and any(a.s in ("--help", "-h") for a in args):
+        return
+    c.admin()
 
 
 def _rpm(c, name, prog, args):
@@ -5333,8 +5381,11 @@ def _interpreter(c, name, prog, args):
         base = os.path.basename(script.s)
         if base == "wisp-workshop":
             _wisp_workshop(c, base, script, pos[1:])
-        elif base in ("wisp-engine-setup", "wisp-engine-check", "wisp-agent-folder"):
+        elif base in ("wisp-engine-setup", "wisp-engine-check", "wisp-engine-migrate", "wisp-agent-folder",
+                      "wisp-update-check", "wisp-extensions-setup"):
             _wisp_self_tool(c, base, script, pos[1:])
+        elif base == "wisp-go-back":
+            _wisp_go_back(c, base, script, pos[1:])
         elif base == "hermes":
             _hermes(c, base, script, pos[1:])
         c.run_rule(prog=prog, script=script, args=pos[1:], title="Run a script")
@@ -5579,6 +5630,8 @@ def _grep(c, name, prog, args):
 _HANDLERS = {
     "wisp-workshop": _wisp_workshop, "hermes": _hermes,
     "wisp-engine-setup": _wisp_self_tool, "wisp-engine-check": _wisp_self_tool, "wisp-agent-folder": _wisp_self_tool,
+    "wisp-engine-migrate": _wisp_self_tool, "wisp-update-check": _wisp_self_tool,
+    "wisp-extensions-setup": _wisp_self_tool, "wisp-go-back": _wisp_go_back,
     "rpm": _rpm, "dnf": _dnf, "dnf5": _dnf, "yum": _dnf, "rpm-ostree": _rpm_ostree,
     "systemctl": _systemctl, "loginctl": _loginctl, "flatpak": _flatpak,
     "gsettings": _gsettings, "dconf": _dconf, "gnome-extensions": _gnome_extensions,

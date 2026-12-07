@@ -33,6 +33,7 @@ mod selfbuild;
 mod settings;
 mod skills;
 mod taught;
+mod updates;
 mod usage;
 mod voice;
 
@@ -233,6 +234,10 @@ pub fn run() {
             selfbuild::open_workshop,
             safety::safety_status,
             safety::fix_safety_rules,
+            updates::wisp_build,
+            updates::go_back_preview,
+            updates::go_back,
+            updates::restart_now,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

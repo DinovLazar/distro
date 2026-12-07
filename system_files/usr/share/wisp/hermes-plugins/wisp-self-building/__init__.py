@@ -17,7 +17,9 @@ a running engine's tool list until its config changes), but applying
 refuses while self-building is off; listing and undoing still work, since
 what Will built stays when it is switched off (D-4.06-2). Once per chat,
 and again whenever the switch has changed, the plugin tells Will whether
-self-building is on and how the workshop works.
+self-building is on and how the workshop works, and what a GNOME update
+left for him to look at: his desktop add-ons that may not load on it, and
+settings he changed that it took away or changed (GAP1-13).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import threading
 # (BLD-V03, SEC-06). Tests patch the module's values.
 WORKSHOP_BIN = "/usr/libexec/wisp/wisp-workshop"
 SWITCH = "~/.config/wisp/self-building.json"
+STATE = "~/.local/state/wisp/workshop.json"
 
 ON_NOTE = """[Wisp] Self-building is ON: you may improve Wisp and yourself.
 To build something for Wisp (a desktop add-on, an app, a command, a background job, a desktop setting, or a tool for yourself), draft it in ~/.local/share/wisp/workshop (read its README.md first). Layout: extensions/<uuid>/ (GNOME Shell extension, folder named after its uuid), apps/<name>.desktop, bin/<name>, services/<unit>.service|.timer, autostart/<name>.desktop, will-tools/<name>/ (a Hermes plugin), settings.ini (lines "schema key = value", applied with gsettings). Check your work, then call wisp_build_apply with a short plain title and why. The user approves each change and sees every file it adds, changes or removes; nothing in the workshop is live before that, and a draft changed after the yes is refused (ask again). Never edit Wisp's own files in /usr or ~/.local/share/wisp/workshop-live. You can't replace Wisp's own parts or the system's commands, apps and background jobs: build alongside them with another name (not wisp-...). Keep links inside the workshop, and don't change its .git settings. A new desktop add-on loads after the user logs out and back in, and a new tool for you after your engine restarts: say so. wisp_build_list shows past changes, wisp_build_undo takes one back.
@@ -47,9 +50,9 @@ def is_on() -> bool:
         return False
 
 
-def _workshop(*args: str) -> str:
+def _workshop(*args: str, timeout: float = 120) -> str:
     try:
-        p = subprocess.run([WORKSHOP_BIN, *args, "--json"], capture_output=True, text=True, timeout=120)
+        p = subprocess.run([WORKSHOP_BIN, *args, "--json"], capture_output=True, text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
         return json.dumps({"error": f"wisp-workshop could not run: {e}"})
     out = p.stdout.strip() or json.dumps({"error": (p.stderr or "wisp-workshop failed").strip()})
@@ -62,6 +65,49 @@ NOTE_WORDS = {
 }
 
 
+def _compat_lines(data: dict) -> list[str]:
+    """What a GNOME update left for Will (GAP1-13), from the workshop's
+    status: add-ons that don't list the running GNOME, settings it took away."""
+    def listed(name: str) -> list:
+        value = data.get(name)
+        return value if isinstance(value, list) else []
+
+    lines = []
+    outdated = [u for u in listed("outdated_extensions") if isinstance(u, str)]
+    if outdated:
+        gnome = data.get("gnome")
+        where = f"GNOME {gnome}" if isinstance(gnome, int) else "this version of GNOME"
+        lines.append(f"These desktop add-ons you built may not work on {where}: {', '.join(outdated)}. "
+                     "Offer to update them.")
+    skipped = [s["key"] for s in listed("skipped") if isinstance(s, dict) and isinstance(s.get("key"), str)]
+    if skipped:
+        lines.append(f"Some settings you changed are gone or work differently on this GNOME and were skipped: "
+                     f"{', '.join(skipped)}.")
+    return lines
+
+
+def _compat_now() -> list[str]:
+    """The GAP1-13 lines for a chat's note. The workshop is asked only when
+    its state holds a skipped setting or one of Will's add-ons, so most
+    chats start without running it."""
+    try:
+        with open(os.path.expanduser(STATE), encoding="utf-8") as f:
+            state = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(state, dict):
+        return []
+    links = state.get("links") if isinstance(state.get("links"), list) else []
+    if not state.get("skipped") and not any(isinstance(l, dict) and l.get("kind") == "extensions" for l in links):
+        return []
+    try:
+        # Short: the chat waits for this note.
+        data = json.loads(_workshop("status", timeout=10))
+    except ValueError:
+        return []
+    return _compat_lines(data) if isinstance(data, dict) else []
+
+
 def _with_notes(raw: str) -> str:
     try:
         data = json.loads(raw)
@@ -69,6 +115,8 @@ def _with_notes(raw: str) -> str:
         return raw
     if isinstance(data, dict) and data.get("notes"):
         data["tell_user"] = [NOTE_WORDS[n] for n in data["notes"] if n in NOTE_WORDS]
+    if isinstance(data, dict) and (lines := _compat_lines(data)):
+        data["heads_up"] = lines
     return json.dumps(data, ensure_ascii=False)
 
 
@@ -83,7 +131,7 @@ def build_undo(args: dict, **_) -> str:
 
 
 def build_list(args: dict, **_) -> str:
-    return _workshop("status")
+    return _with_notes(_workshop("status"))
 
 
 TOOLS = {
@@ -125,7 +173,7 @@ def _on_pre_llm_call(session_id: str = "", **_kwargs):
         _told[key] = on
         if len(_told) > 500:
             _told.pop(next(iter(_told)))
-    return {"context": ON_NOTE if on else OFF_NOTE}
+    return {"context": "\n".join([ON_NOTE if on else OFF_NOTE, *_compat_now()])}
 
 
 def register(ctx):

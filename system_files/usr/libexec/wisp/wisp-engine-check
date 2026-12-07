@@ -23,6 +23,10 @@ Readers warn only when safety is off; a missing file means no warning.
 wisp-engine-setup removes the marker and this file at every start, so each
 start proves itself again.
 
+Once the engine has answered (on or off, not unknown), it runs
+`wisp-engine-migrate commit`: a change of Hermes that wisp-engine-setup
+recorded is then done, and ~/.hermes's stamp names this Hermes (GAP1-01).
+
 It never fails the engine: any error ends it quietly with exit code 0.
 Options, for the tests only: --runtime-dir DIR (instead of /run/user/<uid>),
 --timeout SECONDS (90) and --port PORT (instead of API_SERVER_PORT).
@@ -45,6 +49,9 @@ from pathlib import Path
 HOME = Path(os.path.expanduser("~"))
 ENV_FILE = HOME / ".hermes/.env"
 HERMES_FALLBACK = "/usr/lib/wisp/hermes/libexec/hermes"
+# Beside this script, in the image and in the tests.
+MIGRATE = Path(__file__).resolve().with_name("wisp-engine-migrate")
+COMMIT_TIMEOUT = 20
 DEFAULT_PORT = 8642
 # Once the engine answers, how long its marker may still take.
 MARKER_GRACE = 5.0
@@ -233,6 +240,16 @@ def write_status(runtime: Path, status: dict) -> None:
         raise
 
 
+def commit_engine_change() -> None:
+    """The engine answered on this Hermes, so a recorded change is done
+    (GAP1-01). A failure only means the change is checked again next time."""
+    try:
+        subprocess.run([sys.executable, str(MIGRATE), "commit"], timeout=COMMIT_TIMEOUT,
+                       stdin=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"wisp-engine-check: wisp-engine-migrate commit: {e}", file=sys.stderr)
+
+
 def main(argv: list[str]) -> int:
     opts = parse_args(argv)
     runtime = Path(opts["runtime_dir"]) / "wisp"
@@ -254,7 +271,9 @@ def main(argv: list[str]) -> int:
               "engine_pid": engine_pid, **result}
     write_status(runtime, status)
     print(f"wisp-engine-check: Will's safety rules: {status['safety']}"
-          + (f" ({', '.join(status['problems'])})" if status["problems"] else ""))
+          + (f" ({', '.join(status['problems'])})" if status["problems"] else ""), flush=True)
+    if status["safety"] in ("on", "off"):
+        commit_engine_change()
     return 0
 
 

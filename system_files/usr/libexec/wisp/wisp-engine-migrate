@@ -1,0 +1,413 @@
+#!/usr/bin/python3
+"""Keeps Will's files safe when the Hermes in the image changes (GAP1-01, GAP1-02).
+
+~/.hermes is in the home folder, which every Wisp image on this PC shares, so
+an update, or going back to the previous Wisp (`bootc rollback`), can start a
+newer or older Hermes on files the last one wrote. Hermes guards its own
+`hermes update` with a snapshot; on Wisp that path is off (Hermes updates with
+the image, D-7.01-13), so this does the same job for image changes.
+
+  prepare   wisp-engine-setup runs it before the engine starts. When the
+            Hermes in this image is not the one that last ran here (newer,
+            older or another build), it takes a snapshot of Will's chats,
+            settings and other stores with Hermes's own quick snapshot, runs
+            Hermes's settings migration (the step Hermes's Docker image runs at
+            every start, which leaves settings a newer Hermes wrote alone),
+            checks that the settings Wisp turns off still exist, and records
+            the change as pending. A new account is recorded with no snapshot.
+  commit    wisp-engine-check runs it once the engine has answered: the change
+            is done, and the stamp names this Hermes.
+  defaults  prints how many of Wisp's numbered default steps already ran
+            (wisp-engine-setup, GAP1-06); `defaults --set N` records N.
+
+Files (written whole: a temp file, then a rename):
+
+  ~/.hermes/.wisp-engine-stamp.json
+    {"version": 1, "hermes_version": "0.23.6", "hermes_revision": "<commit>",
+     "stamped_at": "<UTC ISO 8601>", "wisp_defaults": 1}
+
+  ~/.local/state/wisp/engine-change.json (wisp-update-check reads it and sets
+  noticed once it has told the user)
+    {"version": 1,
+     "from": {"hermes_version": ..., "hermes_revision": ...} or null,
+     "to": {"hermes_version": ..., "hermes_revision": ...},
+     "direction": "up" | "down" | "revision" | "unknown",
+     "snapshot": "<id in ~/.hermes/state-snapshots>" or null,
+     "at": "<UTC ISO 8601>", "state": "pending" | "done", "noticed": false,
+     "first_start": true,            (only for a new account)
+     "settings_failed": true,        (only when Hermes's settings migration
+                                      failed or was stopped, GAP1-02)
+     "missing_keys": ["curator.enabled"]}  (only when the engine no longer
+                                      has a setting Wisp turns off)
+    wisp-update-check tells the user about the last three once, then sets
+    noticed.
+
+Nothing is put back on its own: a snapshot is restored by hand, in a
+terminal, with `hermes` and then `/backup snapshot restore <id>`.
+
+It never stops the engine: errors are logged and it exits 0 (only
+`defaults --set` exits 1 when it could not record).
+
+Options: --home, --hermes-home, --provenance, --hermes-python,
+--migrate-script and --state-dir replace the defaults below (the tests use
+them; wisp-engine-setup passes --hermes-home and --hermes-python).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+PROVENANCE = "/etc/hermes/image-provenance.json"
+HERMES_PYTHON = "/usr/lib/wisp/hermes/.venv/bin/python"
+MIGRATE_SCRIPT = "/usr/lib/wisp/hermes/scripts/docker_config_migrate.py"
+STAMP = ".wisp-engine-stamp.json"
+CHANGE = "engine-change.json"
+SNAPSHOTS = "state-snapshots"  # Hermes's quick snapshots, under HERMES_HOME
+
+# Hermes's snapshot of state.db, config.yaml, .env, auth.json, cron, kanban
+# and the other stores (hermes_cli/backup.py, v0.23.6). A file over 1 GiB is
+# skipped, as Hermes's own pre-update snapshot does. No small `keep`: Hermes
+# prunes every quick snapshot past it, the user's own ones too.
+SNAPSHOT_CODE = ("import sys; from hermes_cli.backup import create_quick_snapshot; "
+                 "print(create_quick_snapshot(label=sys.argv[1], max_file_size=1<<30))")
+SNAPSHOT_TIMEOUT = 120
+MIGRATE_TIMEOUT = 60
+CHECK_TIMEOUT = 20
+
+# Settings Wisp turns off (D-4.05-4, D-4.06-1), which Hermes must still know.
+# Most are in Hermes's defaults; the ones Hermes reads with a default of its
+# own are looked for in the file that reads them (as build_files/
+# hermes-contract.py does at build time).
+WISP_OFF_KEYS = ("memory.memory_enabled", "memory.user_profile_enabled",
+                 "skills.creation_nudge_interval", "curator.enabled")
+DEFAULTS_CODE = r'''
+import sys
+from pathlib import Path
+import hermes_cli
+from hermes_cli.config_defaults import DEFAULT_CONFIG
+READERS = {"skills.creation_nudge_interval": "agent/agent_init.py"}
+root = Path(hermes_cli.__file__).resolve().parent.parent
+def known(key):
+    node = DEFAULT_CONFIG
+    for part in key.split("."):
+        if not isinstance(node, dict) or part not in node:
+            break
+        node = node[part]
+    else:
+        return True
+    reader = READERS.get(key)
+    if not reader:
+        return False
+    try:
+        text = (root / reader).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return '"' + key.rsplit(".", 1)[-1] + '"' in text
+for key in sys.argv[1:]:
+    if not known(key):
+        print(key)
+'''
+
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
+_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+
+
+def log(message: str) -> None:
+    print(f"wisp-engine-migrate: {message}", file=sys.stderr, flush=True)
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog="wisp-engine-migrate")
+    p.add_argument("command", choices=("prepare", "commit", "defaults"))
+    p.add_argument("--set", dest="set_to", type=int, default=None)
+    p.add_argument("--home", default=None)
+    p.add_argument("--hermes-home", default=None)
+    p.add_argument("--provenance", default=PROVENANCE)
+    p.add_argument("--hermes-python", default=HERMES_PYTHON)
+    p.add_argument("--migrate-script", default=MIGRATE_SCRIPT)
+    p.add_argument("--state-dir", default=None)
+    opts = p.parse_args(argv)
+    opts.home = Path(opts.home or os.path.expanduser("~"))
+    opts.hermes_home = Path(opts.hermes_home or os.environ.get("HERMES_HOME") or opts.home / ".hermes")
+    opts.state_dir = Path(opts.state_dir or opts.home / ".local/state/wisp")
+    return opts
+
+
+def read_json(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_json(path: Path, data: dict) -> None:
+    """Whole or not at all: a temp file beside it, then a rename."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=1)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def engine(data) -> dict | None:
+    """{"hermes_version", "hermes_revision"} from a stamp or a change record."""
+    if not isinstance(data, dict):
+        return None
+    version, revision = data.get("hermes_version"), data.get("hermes_revision")
+    if not isinstance(version, str) or not version or not isinstance(revision, str):
+        return None
+    return {"hermes_version": version, "hermes_revision": revision}
+
+
+def read_provenance(path: str) -> dict | None:
+    """The Hermes in this image, from the marker hermes-build.sh writes."""
+    data = read_json(Path(path))
+    if data is None:
+        return None
+    return engine({"hermes_version": data.get("version"), "hermes_revision": data.get("revision")})
+
+
+def direction(old: dict | None, new: dict) -> str:
+    if old is None:
+        return "unknown"
+    a = _VERSION.fullmatch(old["hermes_version"])
+    b = _VERSION.fullmatch(new["hermes_version"])
+    if a and b:
+        x, y = tuple(map(int, a.groups())), tuple(map(int, b.groups()))
+        if x != y:
+            return "up" if y > x else "down"
+    if old["hermes_version"] == new["hermes_version"]:
+        return "revision"
+    return "unknown"
+
+
+def tag(e: dict | None, other: dict | None) -> str:
+    if e is None:
+        return "unknown"
+    t = "v" + e["hermes_version"].lstrip("v")
+    if other is not None and other["hermes_version"] == e["hermes_version"]:
+        t += "-" + e["hermes_revision"][:7]  # the same release, another build
+    return t
+
+
+def label(old: dict | None, new: dict) -> str:
+    """wisp-v0.23.6-to-v0.24.0: only letters, digits, dots, dashes and underscores."""
+    return _SAFE.sub("-", f"wisp-{tag(old, new)}-to-{tag(new, old)}")[:100]
+
+
+def hermes_env(opts) -> dict:
+    env = dict(os.environ)
+    env["HOME"] = str(opts.home)
+    env["HERMES_HOME"] = str(opts.hermes_home)
+    return env
+
+
+def take_snapshot(opts, name: str) -> str | None:
+    try:
+        p = subprocess.run([opts.hermes_python, "-I", "-B", "-c", SNAPSHOT_CODE, name], env=hermes_env(opts),
+                           stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
+                           timeout=SNAPSHOT_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        log(f"the snapshot took longer than {SNAPSHOT_TIMEOUT} s and was stopped; going on without one")
+        return None
+    except OSError as e:
+        log(f"no snapshot ({e}); going on without one")
+        return None
+    lines = [line.strip() for line in (p.stdout or "").splitlines() if line.strip()]
+    for line in lines[:-1]:
+        print(line, flush=True)  # Hermes's own notes, such as a file too big to copy
+    snap = lines[-1] if lines else ""
+    if p.returncode != 0:
+        log(f"the snapshot failed (exit {p.returncode}); going on without one")
+        return None
+    if snap == "None":
+        log("nothing to snapshot yet")
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", snap) or not (opts.hermes_home / SNAPSHOTS / snap).is_dir():
+        log(f"the snapshot did not say where it went ({snap[:80]!r}); going on without one")
+        return None
+    return snap
+
+
+def migrate_settings(opts) -> bool:
+    """Hermes's settings migration (GAP1-02), as its Docker image runs it:
+    it does nothing when config.yaml is current or newer, backs it up first,
+    and honours HERMES_SKIP_CONFIG_MIGRATION. False when it failed or was
+    stopped: the engine still starts, and the user is told once."""
+    if not (opts.hermes_home / "config.yaml").is_file():
+        return True
+    if not Path(opts.migrate_script).is_file():
+        log(f"Will's engine has no settings migration at {opts.migrate_script}; skipped")
+        return True
+    try:
+        p = subprocess.run([opts.hermes_python, "-I", "-B", opts.migrate_script], env=hermes_env(opts),
+                           stdin=subprocess.DEVNULL, timeout=MIGRATE_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        log(f"the settings migration took longer than {MIGRATE_TIMEOUT} s and was stopped")
+        return False
+    except OSError as e:
+        log(f"the settings migration did not run ({e})")
+        return False
+    if p.returncode != 0:
+        log(f"the settings migration failed (exit {p.returncode}); Will's engine starts with config.yaml as it is")
+        return False
+    return True
+
+
+def check_wisp_keys(opts) -> list[str]:
+    """Wisp off-defaults whose key Hermes no longer has: they would quietly
+    take Hermes's own default (on). Logged, and recorded so the user is told."""
+    try:
+        p = subprocess.run([opts.hermes_python, "-I", "-B", "-c", DEFAULTS_CODE, *WISP_OFF_KEYS],
+                           env=hermes_env(opts), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True,
+                           timeout=CHECK_TIMEOUT)
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"could not check Wisp's settings against Will's engine ({e})")
+        return []
+    if p.returncode != 0:
+        log(f"could not check Wisp's settings against Will's engine (exit {p.returncode})")
+        return []
+    missing = []
+    for key in (p.stdout or "").split():
+        if key in WISP_OFF_KEYS and key not in missing:
+            missing.append(key)
+            print(f"wisp: Will's engine no longer has {key}; Wisp's default for it is not applied",
+                  file=sys.stderr, flush=True)
+    return missing
+
+
+def record_results(change_path: Path, change: dict, migrated: bool, missing: list[str]) -> None:
+    """Adds what the migration and the key check found to the change record
+    (GAP1-02), or takes it away when a retried start found it fixed."""
+    latest = read_json(change_path) or change
+    if latest.get("from") != change["from"] or latest.get("to") != change["to"]:
+        return
+    out = {k: v for k, v in latest.items() if k not in ("settings_failed", "missing_keys")}
+    if not migrated:
+        out["settings_failed"] = True
+    if missing:
+        out["missing_keys"] = missing
+    if out != latest:
+        before = latest.get("missing_keys") if isinstance(latest.get("missing_keys"), list) else []
+        if (not migrated and latest.get("settings_failed") is not True) or set(missing) - set(before):
+            out["noticed"] = False  # something new to tell
+        write_json(change_path, out)
+
+
+def prepare(opts) -> int:
+    new = read_provenance(opts.provenance)
+    if new is None:
+        log(f"cannot read {opts.provenance}; no check for a change of Will's engine")
+        return 0
+    stamp_path, change_path = opts.hermes_home / STAMP, opts.state_dir / CHANGE
+    old = engine(read_json(stamp_path))
+    if old == new:
+        return 0
+    record = read_json(change_path) or {}
+    same = record.get("state") == "pending" and record.get("from") == old and record.get("to") == new
+    snap = record.get("snapshot") if same and isinstance(record.get("snapshot"), str) else None
+    first_start = old is None and not (opts.hermes_home / "state.db").exists()
+    if same and record.get("first_start") is True:
+        first_start = True  # still the new account's first start, retried
+    python_ok = os.access(opts.hermes_python, os.X_OK)
+    if not python_ok:
+        log(f"Will's engine has no Python at {opts.hermes_python}; no snapshot or settings migration")
+    elif not first_start and snap is None:
+        # Restart= retries a failing start; the same change keeps its one snapshot.
+        snap = take_snapshot(opts, label(old, new))
+    change = {"version": 1, "from": old, "to": new, "direction": direction(old, new), "snapshot": snap,
+              "at": record.get("at") if same and isinstance(record.get("at"), str) else now(),
+              "state": "pending", "noticed": record.get("noticed") is True if same else False}
+    if first_start:
+        change["first_start"] = True
+    write_json(change_path, change)
+    if first_start:
+        print(f"wisp-engine-migrate: Will's engine {tag(new, None)} starts for the first time here", flush=True)
+    else:
+        print(f"wisp-engine-migrate: Will's engine changed, {tag(old, new)} to {tag(new, old)} "
+              f"({change['direction']}); snapshot: {snap or 'none'}", flush=True)
+    if python_ok:
+        migrated = migrate_settings(opts)
+        record_results(change_path, change, migrated, check_wisp_keys(opts))
+    return 0
+
+
+def commit(opts) -> int:
+    change_path = opts.state_dir / CHANGE
+    change = read_json(change_path)
+    if not change or change.get("state") != "pending":
+        return 0
+    new = read_provenance(opts.provenance)
+    if new is None or change.get("to") != new:
+        return 0
+    stamp_path = opts.hermes_home / STAMP
+    stamp = read_json(stamp_path) or {}
+    # Unknown fields and wisp_defaults stay.
+    write_json(stamp_path, {**stamp, "version": 1, **new, "stamped_at": now()})
+    # Read again: wisp-update-check may have set noticed in the meantime.
+    latest = read_json(change_path) or change
+    if latest.get("state") == "pending" and latest.get("to") == new:
+        write_json(change_path, {**latest, "state": "done"})
+    print(f"wisp-engine-migrate: Will's engine {tag(new, None)} answered; stamped", flush=True)
+    return 0
+
+
+def defaults(opts) -> int:
+    stamp_path = opts.hermes_home / STAMP
+    stamp = read_json(stamp_path)
+    if opts.set_to is None:
+        done = (stamp or {}).get("wisp_defaults")
+        ok = isinstance(done, int) and not isinstance(done, bool) and 0 <= done <= 10000
+        print(done if ok else 0)
+        return 0
+    if not 0 <= opts.set_to <= 10000:
+        log(f"no such default step: {opts.set_to}")
+        return 1
+    try:
+        write_json(stamp_path, {**(stamp or {"version": 1}), "wisp_defaults": opts.set_to})
+    except OSError as e:
+        log(f"could not record Wisp's default step {opts.set_to} ({e})")
+        return 1
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    opts = parse_args(argv)
+    return {"prepare": prepare, "commit": commit, "defaults": defaults}[opts.command](opts)
+
+
+if __name__ == "__main__":
+    code = 0
+    try:
+        code = main(sys.argv[1:])
+    except SystemExit as e:  # a wrong option: argparse said what
+        code = e.code if isinstance(e.code, int) else 1
+    except BaseException as e:  # never fail the engine's start
+        if not isinstance(e, KeyboardInterrupt):
+            log(str(e) or type(e).__name__)
+        code = 0
+    sys.exit(code)

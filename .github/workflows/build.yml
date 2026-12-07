@@ -27,15 +27,23 @@ jobs:
     name: Build and push image
     runs-on: ubuntu-26.04
 
+    # No id-token: the image is signed with Wisp's key (SIGNING_SECRET), not
+    # with a GitHub identity, so this job needs no OIDC token.
     permissions:
       contents: read
       packages: write
-      id-token: write
 
     steps:
-      # These stage versions are pinned by https://github.com/renovatebot/renovate
+      # Every action below is pinned to a commit. The pins are updated by hand
+      # for now: there is no Renovate or Dependabot set up for this repo yet.
+      # The whole history, without old file contents (fetched when needed):
+      # tests/test_shipped_paths.py checks that no app was ever deleted from
+      # wisp.preinstall, which deleting would uninstall from every PC (GAP1-07).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
 
       - name: Maximize build space
         uses: ublue-os/remove-unwanted-software@695eb75bc387dbcd9685a8e72d23439d8686cba6
@@ -171,4 +179,15 @@ jobs:
           # https://github.com/coreos/rpm-ostree/issues/5509
           # use old bundle format, so we can use newer cosign 3.X.X instead of 2.X.X
           cosign sign -y --new-bundle-format=false --use-signing-config=false --key env://COSIGN_PRIVATE_KEY ${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}
+
+      # Installed PCs accept only images signed with this key (D-1.02-1). The
+      # image is already pushed as :latest here, so this can't stop that;
+      # it fails the run, so a badly signed build is seen before anyone
+      # promotes it (promote-stable.yml checks the signature again).
+      - name: Check the signature
+        if: github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          DIGEST: ${{ steps.push-image.outputs.digest }}
+        run: |
+          cosign verify --key cosign.pub --new-bundle-format=false "${IMAGE_REGISTRY}/${IMAGE_NAME}@${DIGEST}" >/dev/null
 
