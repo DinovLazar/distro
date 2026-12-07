@@ -30,7 +30,7 @@ Phase 2.05. Decides which of Will's steps need your yes, from the level you pick
 - JSON that isn't an object (a list, a number, text): Careful.
 - An object with no `level`: Balanced. `level` is not case-sensitive (`"Balanced"` works); any other value, or one that isn't text, counts as Careful.
 - `free_folders` counts only when it is a list of text; otherwise no extra folders are free.
-- `~/Projects` and `~/Will` are always free folders on Balanced (D-2.05-7), even with an empty list. The projects folder moves with Q23 when it is placed.
+- `~/Projects` and `~/Will` are always free folders on Balanced (D-2.05-7, D-6.02-1), even with an empty list, and so is the folder of every project in the Wisp app's list (`~/.config/wisp/projects.json`, strictly inside the home folder), since a project can use a folder you pick (D-6.02-3, D-6.02-4). Making a project for a chat (`wisp_project`, the wisp-projects plugin) counts as changing files in `~/Projects`, or in the folder named for it.
 
 ## How it works
 

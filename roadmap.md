@@ -65,7 +65,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | # | Name | What it delivers |
 |---|---|---|
 | 6.01 | Agent folder | Built 2026-12-06 (D-6.01-1 to 4), waiting for the VM test: `~/Will`, pinned in Files, with Will's personality, instructions, how you use Wisp, notebooks, skills, recordings and lists of his crons and MCP apps; the files are live; keys stay hidden |
-| 6.02 | Projects folder | There from first boot; every new agent project gets its own folder here unless the user opts out |
+| 6.02 | Projects folder | Built 2026-12-07 (D-6.02-1 to 4), waiting for the VM test: `~/Projects`, pinned in Files, there from first boot; when a chat turns into new work Will makes a project with its own folder there and says so; opt out with another folder per project or a Settings switch |
 
 ## Part 7 — The distro look and onboarding
 

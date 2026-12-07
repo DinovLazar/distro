@@ -1,10 +1,16 @@
 //! Projects (Phase 4.02): a project is a folder with its chats (D-4.02-1).
 //!
-//! Each project has a name, its own folder (a new one in `~/Projects` for
-//! now, until the projects folder of Phase 6.02 is settled, Q23), the
-//! user's notes for Will, and the chats in it. Hermes keeps the chats
-//! themselves; this file only says which chats belong to which project.
-//! The list lives in `~/.config/wisp/projects.json`.
+//! Each project has a name, its own folder (a new one in the projects
+//! folder, `~/Projects`, or one the user picks: Phase 6.02, D-6.02-1 and
+//! D-6.02-3), the user's notes for Will, and the chats in it. Hermes keeps
+//! the chats themselves; this file only says which chats belong to which
+//! project. The list lives in `~/.config/wisp/projects.json`.
+//!
+//! Will can make a project too (the `wisp-projects` Hermes plugin, D-6.02-2)
+//! when a chat turns into new work, unless the user switched that off in
+//! Settings (`~/.config/wisp/projects-folder.json`). The plugin writes the
+//! same file under the same `projects.json.lock`, with the same version, and
+//! marks its projects `"made_by": "will"` (kept here in `extra`).
 //!
 //! When a chat in a project talks to Will, `instructions_for` tells Will
 //! the project's name, folder and notes (`engine::send_message`).
@@ -232,20 +238,63 @@ pub fn list_projects() -> Result<Vec<Project>, String> {
     Ok(projects)
 }
 
-/// A new project with a new, empty folder of its own: `~/Projects/<name>`,
-/// or `<name> 2` and so on if that folder is already there.
-#[tauri::command(async)]
-pub fn create_project(name: String) -> Result<Project, String> {
-    let name = clean_name(&name)?;
-    change(|store| {
-        let root = projects_root();
-        let base = folder_name(&name);
-        let mut folder = root.join(&base);
-        let mut n = 2;
-        while folder.exists() {
-            folder = root.join(format!("{base} {n}"));
-            n += 1;
+/// The projects folder, as the app shows it ("~/Projects").
+#[tauri::command]
+pub fn projects_folder() -> String {
+    short(&projects_root())
+}
+
+fn short(path: &Path) -> String {
+    let home = home();
+    match path.strip_prefix(&home) {
+        Ok(rest) if !home.as_os_str().is_empty() => {
+            if rest.as_os_str().is_empty() { "~".into() } else { format!("~/{}", rest.display()) }
         }
+        _ => path.display().to_string(),
+    }
+}
+
+/// A folder the user picked for a project instead of a new one in the
+/// projects folder (D-6.02-3). Not the whole home folder or `/`.
+fn chosen_folder(text: &str) -> Result<PathBuf, String> {
+    let p = PathBuf::from(text.trim());
+    if !p.is_absolute() {
+        return Err("Pick a folder for the project.".into());
+    }
+    if p == Path::new("/") || p == home() {
+        return Err("Pick a folder for the project, not the whole home folder.".into());
+    }
+    if p.exists() && !p.is_dir() {
+        return Err("That is a file, not a folder.".into());
+    }
+    Ok(p)
+}
+
+/// A new project with a new, empty folder of its own in the projects folder,
+/// `~/Projects/<name>` (or `<name> 2` and so on if that is taken), or with a
+/// folder the user picked (`folder`, D-6.02-3).
+#[tauri::command(async)]
+pub fn create_project(name: String, folder: Option<String>) -> Result<Project, String> {
+    let name = clean_name(&name)?;
+    let chosen = match folder.as_deref().map(str::trim) {
+        Some(f) if !f.is_empty() => Some(chosen_folder(f)?),
+        _ => None,
+    };
+    change(|store| {
+        let folder = match chosen {
+            Some(f) => f,
+            None => {
+                let root = projects_root();
+                let base = folder_name(&name);
+                let mut folder = root.join(&base);
+                let mut n = 2;
+                while folder.exists() {
+                    folder = root.join(format!("{base} {n}"));
+                    n += 1;
+                }
+                folder
+            }
+        };
         std::fs::create_dir_all(&folder)
             .map_err(|e| format!("Couldn’t make the project’s folder ({e})."))?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
@@ -260,6 +309,36 @@ pub fn create_project(name: String) -> Result<Project, String> {
         };
         store.projects.push(project.clone());
         Ok(project)
+    })
+}
+
+fn switch_path() -> PathBuf {
+    store_path().with_file_name("projects-folder.json")
+}
+
+/// Whether Will makes a project on his own when a chat turns into new work
+/// (D-6.02-2, D-6.02-3). On unless the user switched it off.
+#[tauri::command]
+pub fn will_makes_projects() -> bool {
+    std::fs::read_to_string(switch_path())
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v.get("on").and_then(|o| o.as_bool()))
+        .unwrap_or(true)
+}
+
+#[tauri::command]
+pub fn set_will_makes_projects(on: bool) -> Result<(), String> {
+    let path = switch_path();
+    let fail = |e: std::io::Error| format!("Couldn’t save that ({e}).");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(fail)?;
+    }
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, serde_json::json!({ "on": on }).to_string() + "\n").map_err(fail)?;
+    std::fs::rename(&tmp, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        fail(e)
     })
 }
 
@@ -376,8 +455,8 @@ mod tests {
         std::env::set_var("XDG_CONFIG_HOME", dir.join("config"));
         std::env::set_var("WISP_PROJECTS_DIR", dir.join("Projects"));
 
-        let a = create_project("Garden".into()).unwrap();
-        let b = create_project("Garden".into()).unwrap();
+        let a = create_project("Garden".into(), None).unwrap();
+        let b = create_project("Garden".into(), None).unwrap();
         assert!(a.folder.ends_with("Projects/Garden"));
         assert!(b.folder.ends_with("Projects/Garden 2"));
         assert!(std::path::Path::new(&b.folder).is_dir());
@@ -424,7 +503,7 @@ mod tests {
         let damaged = "{ \"projects\": [ oops";
         std::fs::write(&file, damaged).unwrap();
         assert!(list_projects().err().unwrap().contains("left it as it is"));
-        assert!(create_project("Lost".into()).is_err());
+        assert!(create_project("Lost".into(), None).is_err());
         assert!(!dir.join("Projects/Lost").exists(), "no folder for a project that couldn't be saved");
         assert!(set_project_notes(b.id.clone(), "x".into()).is_err());
         assert!(move_chat("chat-1".into(), Some(b.id.clone())).is_err());
@@ -466,7 +545,7 @@ mod tests {
         let shown = list_projects().unwrap();
         assert_eq!((shown.len(), shown[0].name.as_str()), (1, "New"));
         assert!(instructions_for("chat-3").is_some());
-        let err = create_project("Later".into()).err().unwrap();
+        let err = create_project("Later".into(), None).err().unwrap();
         assert!(err.contains("newer Wisp"), "{err}");
         assert!(!dir.join("Projects/Later").exists(), "no folder for a project that couldn't be saved");
         assert!(rename_project("new".into(), "x".into()).is_err());
@@ -482,6 +561,26 @@ mod tests {
         assert!(set_project_notes("new".into(), "x".into()).is_err());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), unreadable);
         assert_eq!(names().iter().filter(|n| n.starts_with("projects.json.broken-")).count(), 1);
+
+        // Phase 6.02: a folder of the user's choosing, never the home folder.
+        std::fs::remove_file(&file).unwrap();
+        let own = dir.join("code/site");
+        let c = create_project("Site".into(), Some(own.display().to_string())).unwrap();
+        assert_eq!(c.folder, own.display().to_string());
+        assert!(own.is_dir());
+        assert!(create_project("All".into(), Some(home().display().to_string())).is_err());
+        assert!(create_project("Rel".into(), Some("relative/path".into())).is_err());
+        // A project Will made keeps its mark when the app changes the list.
+        let text = std::fs::read_to_string(&file).unwrap().replacen("\"notes\"", "\"made_by\": \"will\", \"notes\"", 1);
+        std::fs::write(&file, text).unwrap();
+        rename_project(c.id.clone(), "Site 2".into()).unwrap();
+        assert_eq!(saved()["projects"][0]["made_by"], "will");
+        // The switch: on until switched off.
+        assert!(will_makes_projects());
+        set_will_makes_projects(false).unwrap();
+        assert!(!will_makes_projects());
+        set_will_makes_projects(true).unwrap();
+        assert!(will_makes_projects());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

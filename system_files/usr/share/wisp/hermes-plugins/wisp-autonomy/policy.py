@@ -58,9 +58,34 @@ SELF_BUILDING_SWITCH = HOME / ".config/wisp/self-building.json"
 WORKSHOP_BIN = "/usr/libexec/wisp/wisp-workshop"
 
 # Free on Balanced for everyone, before the user's own list (D-2.05-7, D-2.01-4):
-# the projects folder and Will's agent folder. If Q23 moves the projects
-# folder, move this with it.
+# the projects folder (D-6.02-1) and Will's agent folder.
 BUILTIN_FREE_FOLDERS = ("~/Projects", "~/Will")
+# The Wisp app's project list (D-4.02-5): each project's folder is free too,
+# since a project can use a folder of the user's choosing (D-6.02-3, D-6.02-4).
+# It sits in ~/.config/wisp, one of Will's own places, so only the app, or
+# Will's wisp_project tool after these rules checked the folder, adds to it.
+PROJECTS_LIST = ".config/wisp/projects.json"
+
+
+def project_folders() -> tuple[str, ...]:
+    """The folders of the user's projects, strictly inside the home folder."""
+    try:
+        with open(HOME / PROJECTS_LIST, encoding="utf-8") as f:
+            projects = json.load(f).get("projects")
+    except (OSError, ValueError, AttributeError):
+        return ()
+    if not isinstance(projects, list):
+        return ()
+    home = os.path.normpath(str(HOME))
+    out = []
+    for p in projects:
+        folder = p.get("folder") if isinstance(p, dict) else None
+        if not isinstance(folder, str) or not folder.startswith("/"):
+            continue
+        folder = os.path.normpath(folder)
+        if folder.startswith(home + "/"):
+            out.append(folder)
+    return tuple(out)
 
 
 @dataclass(frozen=True)
@@ -352,7 +377,7 @@ class _Bases:
         # ~/.hermes/auth*.json holds the logins Hermes made.
         self.auth = sorted(set(auth))
         free = []
-        for folder in BUILTIN_FREE_FOLDERS + tuple(settings.free_folders):
+        for folder in BUILTIN_FREE_FOLDERS + project_folders() + tuple(settings.free_folders):
             free.extend(_forms(_home_path(folder)))
         if self_building:
             free.extend(_forms(os.path.join(home, WORKSHOP)))
@@ -1074,6 +1099,20 @@ def _classify(name: str, args: dict, settings: Settings, cwds=None) -> Verdict |
         title = " ".join(str(args.get("title", "")).split())[:120] or "A change"
         why = " ".join(str(args.get("why", "")).split())[:300]
         return Verdict("always", "build", f"Change Wisp: {title}", "\n".join(x for x in (why, draft_summary()) if x))
+    if name == "wisp_project":
+        # Making a project's folder (D-6.02-2): free like the projects folder
+        # itself, unless the user named a folder elsewhere.
+        action = str(args.get("action") or "start").strip().lower()
+        title = " ".join(str(args.get("name", "")).split())[:80]
+        if action == "undo":
+            return Verdict("careful", "files", "Take back the project Will made", "", "projects")
+        folder = str(args.get("folder") or "").strip()
+        if folder:
+            if not (folder.startswith("/") or folder.startswith("~")):
+                folder = "~/" + folder
+            ctx = _Ctx(settings)
+            return _path_verdict(ctx, cwds, [_tool_word(folder)], f"Make the project “{title}” in {folder}", "write_file")
+        return Verdict("careful", "files", "Make a project", f"“{title}” in ~/Projects", "projects")
     if name == "wisp_build_undo":
         return Verdict("always", "build", "Undo a change Will made to Wisp", str(args.get("id", "")))
     if name in ("memory", "skill_manage"):

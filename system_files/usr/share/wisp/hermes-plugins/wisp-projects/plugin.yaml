@@ -1,0 +1,8 @@
+name: wisp-projects
+version: 0.1.0
+description: Wisp's projects folder for Will (Phase 6.02). When a chat turns into new work with files of its own, Will makes a project for it with its own folder in ~/Projects and moves the chat in, unless the user switched that off.
+author: Wisp
+provides_hooks:
+  - pre_llm_call
+provides_tools:
+  - wisp_project

@@ -14,6 +14,7 @@ const NAMES: Record<string, string> = {
   delegate_task: "Asking a helper",
   execute_code: "Running code",
   clarify: "Asking you something",
+  wisp_project: "Making a project",
 };
 
 export function toolLabel(tool: string): string {

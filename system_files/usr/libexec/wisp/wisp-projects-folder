@@ -1,0 +1,79 @@
+#!/usr/bin/python3
+"""The projects folder (Phase 6.02, Q23): ~/Projects.
+
+Every project you or Will start gets its own folder in here (the Wisp app's
+New project, or Will when a chat turns into new work: the wisp-projects
+Hermes plugin). It is there and empty from the first log-in, and pinned once
+in the Files sidebar, next to Will's folder.
+
+Commands:
+  setup   make the folder and pin it in Files (once: if you unpin it, it
+          stays unpinned). Run at every log-in by wisp-engine-setup.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+FOLDER = Path(os.environ.get("WISP_PROJECTS_DIR") or HOME / "Projects")
+STATE = CONFIG / "wisp/projects-folder-state.json"
+
+
+def load_state() -> dict:
+    try:
+        data = json.loads(STATE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    os.replace(tmp, STATE)
+
+
+def pin_in_files(state: dict) -> None:
+    """Add the folder to the Files sidebar once, after Will's folder if it is there."""
+    if state.get("pinned"):
+        return
+    uri = FOLDER.as_uri()
+    path = CONFIG / "gtk-3.0/bookmarks"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    if not any(line.split(" ", 1)[0] == uri for line in lines):
+        lines.append(f"{uri} Projects")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name("bookmarks.wisp-tmp")
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        os.replace(tmp, path)
+    state["pinned"] = True
+
+
+def setup() -> None:
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    state = load_state()
+    before = dict(state)
+    pin_in_files(state)
+    if state != before:
+        save_state(state)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1 and argv[1] == "setup":
+        setup()
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

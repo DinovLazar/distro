@@ -15,10 +15,19 @@ export type Project = {
   /** Its chats (Hermes ids), the newest added first. */
   chats: string[];
   created: number;
+  /** "will" when Will made it for a chat (Phase 6.02). */
+  made_by?: string;
 };
 
 export const listProjects = () => invoke<Project[]>("list_projects");
-export const createProject = (name: string) => invoke<Project>("create_project", { name });
+/** A new folder in the projects folder, or (`folder`) one the user picked (Phase 6.02). */
+export const createProject = (name: string, folder: string | null = null) =>
+  invoke<Project>("create_project", { name, folder });
+/** The projects folder, "~/Projects" (Phase 6.02). */
+export const projectsFolder = () => invoke<string>("projects_folder");
+/** Whether Will makes a project on his own when a chat turns into new work (Phase 6.02). */
+export const willMakesProjects = () => invoke<boolean>("will_makes_projects");
+export const setWillMakesProjects = (on: boolean) => invoke<void>("set_will_makes_projects", { on });
 export const renameProject = (id: string, name: string) => invoke<Project>("rename_project", { id, name });
 export const setProjectNotes = (id: string, notes: string) => invoke<void>("set_project_notes", { id, notes });
 /** The project goes; its chats and its folder stay. */

@@ -146,7 +146,7 @@ The only home for the stack: base system, build tooling, components and their ex
 | What | Choice | Decision |
 |---|---|---|
 | Project list | Wisp's own JSON file, `~/.config/wisp/projects.json` (`$XDG_CONFIG_HOME` honoured): name, folder, notes, chat ids. No new dependencies | D-4.02-5 |
-| Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
+| Project folders | `~/Projects/<name>` (`<name> 2` if taken) or a folder the user picks; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1, D-6.02-1, D-6.02-3 |
 | Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
 | Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |
 
@@ -437,3 +437,13 @@ Recorded when batch F was merged with main, which by then held batches A to E (D
 | Engine defaults | `WISP_DEFAULTS_LATEST=2` (was 1 in batch F's entry). Step 2, `wisp_defaults_2`, appends a top-level `unauthorized_dm_behavior: ignore` to `config.yaml` unless the key is already set at the top level or under `gateway:`. Batch D's line ran at every start; as a step it runs once per account, so a line the user takes out stays out. All steps run again when `config.yaml` is written new (a new account, or the file deleted). `GATEWAY_ALLOW_ALL_USERS=false` in `~/.hermes/.env` is still added at every start when missing | D-4.04-8, GAP1-06 |
 | Hermes contract | `build_files/hermes-contract.py` also checks `unauthorized_dm_behavior`: in its key list, read by `gateway.config`, in Wisp's config and in the migrate check | D-4.04-8 |
 | Tested against | On the Mac, 2026-12-07, the merged tree: `python3 -m unittest discover -s tests` 330 tests OK (1 skipped); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on every script in `/usr/libexec/wisp` | — |
+
+
+## 2026-12-07 · Phase 6.02 projects folder
+
+| What | Value | Decision |
+|---|---|---|
+| Projects folder | `~/Projects`, made and pinned (gtk-3.0 bookmarks, once; state `~/.config/wisp/projects-folder-state.json`) by `/usr/libexec/wisp/wisp-projects-folder setup` from `wisp-engine-setup` | D-6.02-1 |
+| Will's projects | Hermes plugin `wisp-projects`: tool `wisp_project` (`start` name [folder], `undo`) gets the chat's `session_id` from Hermes's dispatcher; writes `~/.config/wisp/projects.json` under `flock` on `projects.json.lock` (the app's `projects.rs` too, `std::fs::File::lock`); switch `~/.config/wisp/projects-folder.json` (`{"on": false}`, on when missing) | D-6.02-2 to 4 |
+| Autonomy free folders | `BUILTIN_FREE_FOLDERS` (`~/Projects`, `~/Will`, D-2.05-7) plus the folder of every project in `$HOME/.config/wisp/projects.json` strictly inside the home folder (`project_folders()` in `policy.py`), plus `free_folders` in `~/.config/wisp/autonomy.json` | D-6.02-4 |
+| Tested against (6.02) | After merging main with audit batches A to F: 346 Python tests (17 new), `cargo test --lib` (65 run, 3 ignored), vitest, `svelte-check`; a real Hermes Agent v0.23.6 with a stand-in model calling `wisp_project` (folder made, chat moved, note reached the model); app screens in a browser with the Tauri side mocked. Not tested: the VM (Files sidebar pin on GNOME 51, a real model choosing to make a project) | — |
