@@ -166,6 +166,10 @@ test -x /usr/libexec/wisp/wisp-recording
 test -x /usr/libexec/wisp/wisp-agent-folder
 test -f /usr/share/wisp/hermes-plugins/wisp-agent-folder/plugin.yaml
 systemctl --global enable wisp-agent-folder.path
+# The projects folder, ~/Projects (Phase 6.02): made and pinned by
+# wisp-engine-setup; the wisp-projects Hermes plugin lets Will make projects.
+test -x /usr/libexec/wisp/wisp-projects-folder
+test -f /usr/share/wisp/hermes-plugins/wisp-projects/plugin.yaml
 # Will's hands (Phase 2.06): his Chromium (D-2.06-2) must find every library
 # it needs in this image, cua-driver (D-2.06-3) must be in Hermes's tree, and
 # the wisp-desktop Hermes plugin drives the screen through the Wisp extension.
