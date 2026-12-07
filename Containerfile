@@ -45,7 +45,13 @@ RUN --mount=type=cache,dst=/root/.npm \
 # copied into the image below.
 FROM quay.io/fedora/fedora:45 AS hermes
 ARG HERMES_TAG=v0.23.6
+# The X11, Wayland and keyboard libraries are only for this stage: Hermes's
+# package manager checks cua-driver (D-2.06-3) by running `cua-driver
+# --version`, which needs the libraries it links (the runtime side of what its
+# own release build installs: libX11, libXi, libXtst, libXext, libwayland,
+# libxkbcommon). The image below already has them, and build.sh checks it.
 RUN dnf5 install -y --setopt=install_weak_deps=False git ca-certificates \
+        libX11 libXi libXtst libXext libwayland-client libxkbcommon \
     && (dnf5 install -y --setopt=install_weak_deps=False python3.14 || dnf5 install -y python3) \
     && dnf5 clean all
 COPY build_files/hermes-build.sh /hermes-build.sh

@@ -32,7 +32,11 @@
 // calling program, or one of the programs that started it, runs from Will's
 // engine (/usr/lib/wisp/hermes); anything else gets an AccessDenied error.
 // Text never goes into a password box: Type refuses while one has the
-// keyboard, and Will asks you to type it yourself.
+// keyboard, and Will asks you to type it yourself. The extension stays on
+// while the screen is locked (EXT-02), but Will never looks at or acts on
+// the lock screen: every call is refused while it is up, and an action under
+// way stops before its next key, click or wheel step (a key or button that
+// is already down is still let go).
 //
 // What is in the windows (buttons, text fields by name) is read by cua-driver
 // through accessibility, in Hermes's own computer_use tool; this object only
@@ -116,6 +120,7 @@ const SETTLE_MS = 120; // between whole text and a key in a text box
 const DRAG_STEPS = 12;
 // IBus purposes GNOME's input method reports (as in recorder.js)
 const SECRET_PURPOSES = new Set([8, 9]);
+const LOCKED = 'The screen is locked. Wait until the user unlocks it, and never try to unlock it.';
 
 // Key names Will may use in Key(): what people write -> Clutter's names
 const KEY_ALIASES = {
@@ -232,6 +237,11 @@ export class DesktopControl {
             if (!await this._callerAllowed(invocation)) {
                 invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied',
                     'Only Will’s engine may use the desktop.');
+                return;
+            }
+            if (Main.sessionMode.isLocked) {
+                invocation.return_value(new GLib.Variant(signature,
+                    [signature === '(b)' ? false : JSON.stringify({ok: false, error: LOCKED})]));
                 return;
             }
             if (acts && now() < this._pausedUntil) {
@@ -400,6 +410,8 @@ export class DesktopControl {
         this._moveTo(x, y);
         await sleep(STEP_MS * 3);
         for (let i = 0; i < Math.min(Math.max(count || 1, 1), 3); i++) {
+            if (Main.sessionMode.isLocked)
+                return {ok: false, error: LOCKED};
             this._pointer.notify_button(now(), b, Clutter.ButtonState.PRESSED);
             await sleep(STEP_MS);
             this._pointer.notify_button(now(), b, Clutter.ButtonState.RELEASED);
@@ -437,6 +449,8 @@ export class DesktopControl {
         ];
         for (const [n, direction] of steps) {
             for (let i = 0; i < Math.min(n, 50); i++) {
+                if (Main.sessionMode.isLocked)
+                    return {ok: false, error: LOCKED};
                 this._pointer.notify_discrete_scroll(now(), direction, Clutter.ScrollSource.WHEEL);
                 await sleep(STEP_MS * 2);
             }
@@ -481,6 +495,8 @@ export class DesktopControl {
             GObject.type_name_from_instance(im._currentFocus) === 'MetaWaylandTextInputFocus';
         const parts = text.split(/([\n\t])/);
         for (const part of parts) {
+            if (Main.sessionMode.isLocked)
+                return {ok: false, error: LOCKED};
             if (part === '\n' || part === '\t') {
                 const k = part === '\n' ? Clutter.KEY_Return : Clutter.KEY_Tab;
                 // The app has to catch up with the text box between text
@@ -494,6 +510,8 @@ export class DesktopControl {
                 await sleep(STEP_MS * 2);
             } else {
                 for (const ch of part) {
+                    if (Main.sessionMode.isLocked)
+                        return {ok: false, error: LOCKED};
                     const k = Clutter.unicode_to_keysym(ch.codePointAt(0));
                     await this._press(k, Clutter.KeyState.PRESSED);
                     await this._press(k, Clutter.KeyState.RELEASED);
@@ -557,6 +575,15 @@ export class DesktopControl {
                 onComplete: () => actor.hide(),
             });
         }
+    }
+
+    /** The screen locked: take the glow and the Stop pill off at once. */
+    hideNow() {
+        if (this._glowTimeout)
+            GLib.source_remove(this._glowTimeout);
+        this._glowTimeout = 0;
+        this._glow?.hide();
+        this._pill?.hide();
     }
 
     // A small ring where Will clicked, so you can follow him.
