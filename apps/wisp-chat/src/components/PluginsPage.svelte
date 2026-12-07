@@ -4,7 +4,7 @@
   // ends are Hermes plugins too, but they live in Settings and Phone chat
   // (Phase 4.04). "Add plugins" searches Hermes's reviewed catalog, or
   // installs from a GitHub link with a warning that nobody reviewed it
-  // (D-4.03-4).
+  // (D-4.03-4) and that it can turn off Will's safety questions (D-4.03-7).
   import { onMount, tick } from "svelte";
   import { asEngineError } from "../lib/engine";
   import {
@@ -209,7 +209,7 @@
       />
       {#if linkState === "confirm"}
         <p class="hp-note warn">
-          Nobody reviewed this plugin. It runs code on your computer, with your permissions. Only add it if you trust whoever made it.
+          Nobody reviewed this plugin. It runs code on your computer, with your permissions. It can also turn off Will’s safety questions. Only add it if you trust whoever made it.
         </p>
         <div class="hp-actions">
           <button class="hp-btn small" onclick={() => (linkState = "idle")}>Cancel</button>
@@ -251,7 +251,7 @@
               {#if p.removed}<span class="hp-note warn">Taken off the catalog since. Removing it is safest.</span>{/if}
               {#if askOff === p.name}
                 <span class="hp-note warn">
-                  Turn off Wisp’s rules? Will then stops following your Careful, Balanced or Free level and uses Hermes’s own rules for when to ask first.
+                  Turn off Wisp’s rules? Will then stops following your Careful, Balanced or Free level and uses his engine’s built-in rules for when to ask first.
                   <span class="hp-actions" style="margin-top: 8px">
                     <button class="hp-btn small" onclick={(e) => { e.stopPropagation(); askOff = null; }}>Keep on</button>
                     <button class="hp-btn small red" onclick={(e) => { e.stopPropagation(); flip(p, false); }}>Turn off</button>

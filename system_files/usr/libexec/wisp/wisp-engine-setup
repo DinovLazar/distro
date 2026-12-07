@@ -1,14 +1,15 @@
 #!/bin/bash
 # Prepares Will's engine (Hermes Agent, D-7.01-13) for this user, before
 # wisp-engine.service starts it. Safe to run every time: it only adds what is
-# missing and never changes a setting the user already has.
+# missing. It enables Wisp's safety plugin once (a marker remembers that), then
+# leaves the user's own choice alone.
 #  - ~/.hermes/.env: turns on Hermes's local API server, which the spotlight,
 #    the dots and the Wisp app talk to, with a long random key (Hermes refuses
 #    a short one).
 #  - Wisp's autonomy plugin (D-2.05-3) and self-building plugin (D-4.06-1),
 #    linked into ~/.hermes/plugins.
 #  - ~/.hermes/config.yaml, only if there is none yet: manual approvals, a one
-#    hour answer window and both plugins on (see their READMEs).
+#    hour answer window and Wisp's plugins on (see their READMEs).
 #  - Memory off (D-0.00-6; Hermes's own default is on). A config without a
 #    memory section gets one saying off; one that has it is the user's
 #    choice (the Wisp app's Memory page, Phase 4.05) and is left alone.
@@ -26,7 +27,27 @@
 #    computer_use section lets Hermes's cua-driver read windows through
 #    accessibility on GNOME's Wayland (D-2.06-3). His browser (Chromium,
 #    D-2.06-2) and web search (no key, D-2.06-1) need nothing here.
+#  - The approval key (D-2.05-5, SEC-05): a new random key at every start in
+#    /run/user/<uid>/wisp/approval.key (0600, folder 0700). Only answers to
+#    Will's questions that carry it are accepted (wisp-autonomy's guard.py);
+#    Wisp's popup and the Wisp app read it, Will's tools may not. The old
+#    marker and health status go, so each start proves itself again
+#    (wisp-engine-check, D-4.03-7).
+#  - Will's safety rules on in an older config too (BLD-04): wisp-autonomy is
+#    enabled once, like self-building, and a warning is logged when
+#    approvals.mode is not manual. The mode itself stays the user's choice;
+#    the health check shows it.
+# --runtime-dir DIR replaces /run/user/<uid>, for the tests only.
 set -eu
+
+runtime_base="/run/user/$(id -u)"
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --runtime-dir) runtime_base="${2:-}"; shift 2 || shift ;;
+        --runtime-dir=*) runtime_base="${1#*=}"; shift ;;
+        *) shift ;;
+    esac
+done
 
 HERMES_BIN="$(command -v hermes || echo /usr/lib/wisp/hermes/libexec/hermes)"
 
@@ -46,6 +67,25 @@ fi
 if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
     printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
+fi
+
+# The approval key: new at every start, written whole (a temp file, then a
+# rename) so a reader never sees half of it.
+if [ -n "$runtime_base" ] && [ -d "$runtime_base" ]; then
+    (
+        umask 077
+        dir="$runtime_base/wisp"
+        if [ -L "$dir" ]; then rm -f "$dir"; fi
+        mkdir -p "$dir"
+        chmod 700 "$dir"
+        tmp="$(mktemp "$dir/.approval.key.XXXXXX")"
+        printf '%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$tmp"
+        chmod 600 "$tmp"
+        mv -f "$tmp" "$dir/approval.key"
+        rm -f "$dir/autonomy-loaded.json" "$dir/engine-status.json"
+    )
+else
+    echo "wisp: $runtime_base is missing; no approval key was made, so answers to Will's questions will be refused" >&2
 fi
 
 for name in wisp-autonomy wisp-self-building wisp-agent-folder wisp-desktop; do
@@ -76,6 +116,26 @@ if ! grep -q 'wisp-agent-folder' "$HERMES_HOME/config.yaml"; then
 fi
 if ! grep -q 'wisp-desktop' "$HERMES_HOME/config.yaml"; then
     "$HERMES_BIN" plugins enable wisp-desktop >/dev/null 2>&1 || true
+fi
+
+# Will's safety rules (BLD-04): an older config (one Wisp didn't write, or
+# one rewritten by `hermes setup`) may not name wisp-autonomy. Enable it
+# once; after that the user's own choice, on or off, stands.
+# The marker is set only once that worked, so a failed first try is tried
+# again at the next start (BLD-04).
+mark="$HOME/.config/wisp/.autonomy-enabled"
+if [ ! -e "$mark" ]; then
+    if ! grep -q 'wisp-autonomy' "$HERMES_HOME/config.yaml"; then
+        "$HERMES_BIN" plugins enable wisp-autonomy --no-allow-tool-override </dev/null >/dev/null 2>&1 || true
+    fi
+    if grep -q 'wisp-autonomy' "$HERMES_HOME/config.yaml"; then
+        mkdir -p "$(dirname "$mark")"
+        touch "$mark"
+    fi
+fi
+mode="$("$HERMES_BIN" config get approvals.mode 2>/dev/null </dev/null || true)"
+if [ "$mode" != manual ]; then
+    echo 'wisp: approvals.mode is not manual; Will’s safety questions are off' >&2
 fi
 
 if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
@@ -128,8 +188,9 @@ YAML
 fi
 
 # Hermes's computer_use also asks its own question before every click or key,
-# on every level. Wisp's autonomy rules already decide those (Careful asks,
-# Balanced and Free don't), so the two questions would be one too many: once,
+# on every level. Wisp's autonomy rules already decide those (Careful asks for
+# all of them, Balanced for typing and keys, D-2.05-4; Free for none), so the
+# two questions would be one too many: once,
 # Hermes is told to leave its background clicks, keys and typing to Wisp's
 # rules. Removing the lines from command_allowlist later is the user's choice
 # and sticks.

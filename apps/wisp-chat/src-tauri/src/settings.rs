@@ -515,11 +515,14 @@ pub async fn add_mcp(name: String, address: String) -> Result<(), EngineError> {
 
 // --- How careful Will is -----------------------------------------------------
 
+/// The file the `wisp-autonomy` plugin reads: always `~/.config/wisp`,
+/// whatever XDG_CONFIG_HOME says, so the app never saves a level where the
+/// plugin doesn't look (CHB-20, SEC-22).
 fn autonomy_file() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME")
+    std::env::var_os("HOME")
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(".config"));
-    config.join("wisp/autonomy.json")
+        .unwrap_or_default()
+        .join(".config/wisp/autonomy.json")
 }
 
 /// "careful", "balanced" (the default) or "free".
@@ -528,15 +531,27 @@ pub fn autonomy_level() -> String {
     level_in(&autonomy_file())
 }
 
+/// Read the file exactly as the plugin does (policy.py `load_settings`), so
+/// Settings shows the level Will really follows (CHB-20).
 fn level_in(path: &std::path::Path) -> String {
-    let level = std::fs::read_to_string(path)
+    let Some(doc) = std::fs::read_to_string(path)
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.get("level").and_then(Value::as_str).map(str::to_string));
-    match level.as_deref() {
+    else {
+        // No file, an unreadable one or not JSON: the plugin's default.
+        return "balanced".into();
+    };
+    let Some(settings) = doc.as_object() else {
+        return "careful".into();
+    };
+    match settings.get("level") {
         None => "balanced".into(),
-        Some(l @ ("careful" | "balanced" | "free")) => l.into(),
-        // The plugin treats an unknown level as Careful.
+        Some(Value::String(level)) => match level.to_lowercase().as_str() {
+            l @ ("careful" | "balanced" | "free") => l.into(),
+            // The plugin treats an unknown level as Careful.
+            _ => "careful".into(),
+        },
+        // A number, true or null is no level either.
         Some(_) => "careful".into(),
     }
 }
@@ -552,11 +567,18 @@ fn save_level(path: &std::path::Path, level: &str) -> Result<(), EngineError> {
         return Err(EngineError::Failed(format!("Unknown level {level}.")));
     }
     let path = path.to_path_buf();
-    let mut doc = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({"free_folders": []}));
+    let mut doc = match std::fs::read_to_string(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => json!({"free_folders": []}),
+        read => match read.ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).filter(Value::is_object) {
+            Some(doc) => doc,
+            None => {
+                // A file Wisp can't read is set aside, not lost: the free
+                // folders in it can still be copied back by hand (CHB-20).
+                std::fs::rename(&path, path.with_extension("json.broken")).map_err(EngineError::failed)?;
+                json!({"free_folders": []})
+            }
+        },
+    };
     doc["level"] = json!(level);
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(EngineError::failed)?;
@@ -601,6 +623,53 @@ mod tests {
         assert!(save_level(&file, "reckless").is_err());
         std::fs::write(&file, r#"{"level": "wild"}"#).unwrap();
         assert_eq!(level_in(&file), "careful", "an unknown level counts as Careful");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_the_level_as_the_plugin_does() {
+        let dir = std::env::temp_dir().join(format!("wisp-settings-read-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("autonomy.json");
+        for (text, level) in [
+            (r#"{"level": 3}"#, "careful"),
+            (r#"{"level": null}"#, "careful"),
+            (r#"{"level": "Balanced"}"#, "balanced"),
+            (r#"{"level": "FREE"}"#, "free"),
+            (r#"["free"]"#, "careful"),
+            (r#""free""#, "careful"),
+            (r#"{"free_folders": []}"#, "balanced"),
+            ("{not json", "balanced"),
+        ] {
+            std::fs::write(&file, text).unwrap();
+            assert_eq!(level_in(&file), level, "{text}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sets_a_broken_file_aside() {
+        let dir = std::env::temp_dir().join(format!("wisp-settings-broken-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("autonomy.json");
+        let broken = dir.join("autonomy.json.broken");
+        std::fs::write(&broken, "an older one").unwrap();
+        std::fs::write(&file, r#"{"level": "free", "free_folders": ["/home/me/Pro"#).unwrap();
+        save_level(&file, "careful").unwrap();
+        assert_eq!(std::fs::read_to_string(&broken).unwrap(), r#"{"level": "free", "free_folders": ["/home/me/Pro"#);
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(saved, json!({"level": "careful", "free_folders": []}));
+        // Not an object: set aside too.
+        std::fs::write(&file, "[1, 2]").unwrap();
+        save_level(&file, "free").unwrap();
+        assert_eq!(std::fs::read_to_string(&broken).unwrap(), "[1, 2]");
+        assert_eq!(level_in(&file), "free");
+        // No file at all: nothing to set aside.
+        std::fs::remove_file(&broken).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        save_level(&file, "balanced").unwrap();
+        assert!(!broken.exists());
+        assert_eq!(level_in(&file), "balanced");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

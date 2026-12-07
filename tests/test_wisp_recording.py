@@ -147,6 +147,7 @@ class RecordingTests(unittest.TestCase):
         out = rec_mod.teach(self.dir, [3])
         self.assertEqual(sorted(p.name for p in (self.dir / "teach").iterdir()), ["step-003.jpg"])
 
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it): thumbs imports it first")
     def test_command_line_reports_a_missing_recording(self):
         import io
         import contextlib

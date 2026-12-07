@@ -36,7 +36,9 @@
 // while the screen is locked (EXT-02), but Will never looks at or acts on
 // the lock screen: every call is refused while it is up, and an action under
 // way stops before its next key, click or wheel step (a key or button that
-// is already down is still let go).
+// is already down is still let go). While one of Will's questions waits for
+// your answer, his clicks and keys are refused, so he can never answer his
+// own question by clicking Allow (D-2.05-5).
 //
 // What is in the windows (buttons, text fields by name) is read by cua-driver
 // through accessibility, in Hermes's own computer_use tool; this object only
@@ -121,6 +123,8 @@ const DRAG_STEPS = 12;
 // IBus purposes GNOME's input method reports (as in recorder.js)
 const SECRET_PURPOSES = new Set([8, 9]);
 const LOCKED = 'The screen is locked. Wait until the user unlocks it, and never try to unlock it.';
+const QUESTION_WAITING = 'One of your questions is waiting for the user’s answer. ' +
+    'Don’t use the mouse or keyboard until they have answered it.';
 
 // Key names Will may use in Key(): what people write -> Clutter's names
 const KEY_ALIASES = {
@@ -247,6 +251,11 @@ export class DesktopControl {
             if (acts && now() < this._pausedUntil) {
                 invocation.return_value(new GLib.Variant(signature, [JSON.stringify(
                     {ok: false, error: 'The user pressed Stop. Don’t use the mouse or keyboard again until they ask.'})]));
+                return;
+            }
+            if (acts && this._host.questionWaiting?.()) {
+                invocation.return_value(new GLib.Variant(signature,
+                    [signature === '(b)' ? false : JSON.stringify({ok: false, error: QUESTION_WAITING})]));
                 return;
             }
             if (acts)

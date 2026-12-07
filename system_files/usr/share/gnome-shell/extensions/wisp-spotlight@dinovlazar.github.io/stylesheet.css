@@ -334,6 +334,49 @@
   color: #5C5E66;
 }
 
+/* "Will's safety rules are off" (D-4.03-7): a calm note at the top of the
+   list in the approval popup's warm tones, not a red alarm. The hint is a
+   shade darker than #9A6400 so it stays readable (4.5:1) on the hover fill. */
+.wisp-widget .wisp-widget-safety {
+  spacing: 12px;
+  padding: 10px 10px;
+  margin: 0 0 4px;
+  border-radius: 12px;
+  color: #111214;
+  background-color: #FFF6E3;
+  transition-duration: 120ms;
+}
+
+.wisp-widget .wisp-widget-safety:hover,
+.wisp-widget .wisp-widget-safety:focus {
+  background-color: #FCEBC6;
+  color: #111214;
+}
+
+.wisp-widget .wisp-widget-safety:active {
+  background-color: #F9E2B0;
+  color: #111214;
+}
+
+.wisp-widget-safety-icon {
+  icon-size: 16px;
+  margin: 0 1px;
+  color: #9A6400;
+}
+
+.wisp-widget-safety-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111214;
+}
+
+.wisp-widget-safety-hint {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8A5A00;
+  padding-top: 2px;
+}
+
 /* ------------------------------------------------------------------------
    Allow/deny popup (Phase 2.05). Hangs under the dots like the widget, same
    white card; a yellow edge ties it to the blinking dot. */
@@ -485,6 +528,19 @@
 
 .wisp-approval-button:focus {
   box-shadow: inset 0 0 0 2px rgba(79, 107, 255, 0.45);
+}
+
+/* Not armed yet (EXT-03, D-2.05-6): for 700 ms after a question appears the
+   buttons are muted and take no clicks, then fade in to their colours. */
+.wisp-approval-deny:insensitive,
+.wisp-approval-always:insensitive {
+  color: #9A9CA3;
+  background-color: #F2F1ED;
+}
+
+.wisp-approval-allow:insensitive {
+  color: rgba(255, 255, 255, 0.85);
+  background-color: #A7B5FF;
 }
 
 .wisp-approval-footer {

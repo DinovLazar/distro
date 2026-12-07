@@ -18,11 +18,15 @@ fn executable(p: &Path) -> bool {
     std::fs::metadata(p).map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false)
 }
 
-/// Where `hermes` is: `$WISP_HERMES_BIN`, then `$PATH`, then the places
-/// Hermes's own installer and the Wisp image put it.
+/// Where `hermes` is: `$WISP_HERMES_BIN` (development builds only), then
+/// `$PATH`, then the places Hermes's own installer and the Wisp image put it.
 pub fn binary() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("WISP_HERMES_BIN") {
-        return Some(PathBuf::from(p));
+    // A release build never takes the override: Will could set it and point
+    // Wisp at a program he wrote (SEC-06). Tests run as debug builds.
+    if cfg!(debug_assertions) {
+        if let Some(p) = std::env::var_os("WISP_HERMES_BIN") {
+            return Some(PathBuf::from(p));
+        }
     }
     if let Some(path) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path) {

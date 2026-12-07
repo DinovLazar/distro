@@ -9,6 +9,67 @@
     $props();
   const open = $derived(approval.state === "open" || approval.state === "answering");
   const busy = $derived(approval.state === "answering");
+
+  // The buttons arm a moment after a question appears, like the popup over
+  // the dots, so a double-click or a stray click can't answer a question
+  // nobody has read yet (D-2.05-6, EXT-03, UX-04). Keyed on the question
+  // itself, so a change of state on the same question doesn't re-arm it.
+  // They arm again when the window comes back, or when the card moves
+  // because a card above it closed, so a click aimed elsewhere can't land.
+  const ARM_MS = 700;
+  let armed = $state(false);
+  let card: HTMLElement | undefined = $state();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastTop: number | undefined;
+  function disarm() {
+    armed = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => (armed = true), ARM_MS);
+  }
+  // Where the card sits in the page, scrolling aside.
+  function layoutTop(): number | undefined {
+    let y = 0;
+    for (let n: HTMLElement | null = card ?? null; n; n = n.offsetParent as HTMLElement | null) y += n.offsetTop;
+    return card ? y : undefined;
+  }
+  function moved(): boolean {
+    const now = layoutTop();
+    const shifted = now !== undefined && lastTop !== undefined && Math.abs(now - lastTop) > 2;
+    lastTop = now;
+    return shifted;
+  }
+  const question = $derived(`${approval.runId}|${approval.requestId ?? ""}|${approval.generation ?? ""}`);
+  $effect(() => {
+    void question;
+    disarm();
+    return () => clearTimeout(timer);
+  });
+  $effect(() => {
+    if (!open) return;
+    const onFocus = () => disarm();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") disarm();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
+    lastTop = layoutTop();
+    const poll = setInterval(() => {
+      if (moved()) disarm();
+    }, 150);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(poll);
+    };
+  });
+  function answer(choice: "once" | "always" | "deny") {
+    if (moved()) {
+      disarm();
+      return;
+    }
+    if (armed && !busy) onAnswer(choice);
+  }
+
   const OUTCOME: Record<string, string> = {
     allowed: "You allowed this.",
     always: "You allowed this, and Will won’t ask again for this kind of step.",
@@ -17,18 +78,18 @@
   };
 </script>
 
-<section class="card" class:done={!open} aria-live="polite">
+<section class="card" class:done={!open} aria-live="polite" bind:this={card}>
   <p class="title">{approval.title}</p>
   {#if approval.detail}<pre class="detail">{approval.detail}</pre>{/if}
   {#if approval.note && open}<p class="note">{approval.note}</p>{/if}
   {#if open}
     <div class="buttons">
-      <button class="pill" disabled={busy} onclick={() => onAnswer("deny")}>Deny</button>
-      <button class="pill allow" disabled={busy} onclick={() => onAnswer("once")}>
+      <button class="pill" disabled={busy || !armed} onclick={() => answer("deny")}>Deny</button>
+      <button class="pill allow" disabled={busy || !armed} onclick={() => answer("once")}>
         {approval.canAlwaysAllow ? "Allow" : "Allow once"}
       </button>
       {#if approval.canAlwaysAllow}
-        <button class="pill" disabled={busy} onclick={() => onAnswer("always")}>Always allow</button>
+        <button class="pill" disabled={busy || !armed} onclick={() => answer("always")}>Always allow</button>
       {/if}
     </div>
   {:else}

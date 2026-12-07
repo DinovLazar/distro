@@ -2,6 +2,11 @@
 # 127.0.0.1:8642, which the spotlight, the taskbar dots and the Wisp app use
 # (D-7.01-13). Starts at login for every user; Hermes itself is in
 # /usr/lib/wisp/hermes and updates with the image.
+# wisp-engine-setup prepares it (and makes a new approval key, D-2.05-5);
+# once it runs, wisp-engine-check waits up to about 90 seconds for proof
+# that Will's safety rules loaded and writes what it found to
+# /run/user/<uid>/wisp/engine-status.json (D-4.03-7). The check never fails
+# the engine ("-"), and TimeoutStartSec leaves room for its wait.
 [Unit]
 Description=Will, Wisp's AI agent
 Documentation=file:///usr/lib/wisp/hermes/README.md
@@ -24,6 +29,8 @@ Environment=BH_UPDATE_CHECK=0
 ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
 ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
 ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
+ExecStartPost=-/usr/libexec/wisp/wisp-engine-check
+TimeoutStartSec=150
 Restart=on-failure
 RestartSec=10
 
