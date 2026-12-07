@@ -5,7 +5,8 @@
   // WhatsApp get a guided QR setup, Signal, Discord and Slack a short form
   // (D-4.04-2). Telegram offers the quick QR first, where Hermes's setup
   // service (Nous Research) makes the bot, and a bot you make yourself
-  // with BotFather (D-4.04-3).
+  // with BotFather (D-4.04-3). Every app needs someone on its allow list
+  // before it can be turned on (D-4.04-8).
   import { onDestroy, onMount } from "svelte";
   import { wispSlide } from "../lib/motion";
   import { openUrl } from "@tauri-apps/plugin-opener";
@@ -67,6 +68,7 @@
   let quickBot = $state<string | null>(null);
   let wa = $state<WhatsAppState | null>(null);
   let waMode = $state<"self-chat" | "bot">("self-chat");
+  let waAllowed = $state("");
   let waSince = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -104,6 +106,7 @@
     manual = false;
     confirmForget = false;
     quickBot = null;
+    waAllowed = "";
     onSub(app.name);
   }
 
@@ -158,7 +161,12 @@
     try {
       const wait = await phoneForget(app.id);
       confirmForget = false;
-      note = { tone: "", text: wait ? `${app.name}’s settings are gone. ${wait}` : `${app.name} is off and its settings are gone.` };
+      const gone = wait ? `${app.name}’s settings are gone. ${wait}` : `${app.name} is off and its settings are gone.`;
+      // Wisp can't log the linked device out; only the phone can (CHB-27).
+      note = {
+        tone: "",
+        text: app.id === "whatsapp" ? `${gone} On your phone, open WhatsApp › Settings › Linked devices and log out the device linked for Will.` : gone,
+      };
       await load();
     } catch (e) {
       note = { tone: "bad", text: asEngineError(e).message };
@@ -203,11 +211,18 @@
   }
 
   // --- WhatsApp ---
-  async function startWhatsApp(again: boolean) {
+  // A number just for Will answers only the numbers you add (D-4.04-8);
+  // a list saved before counts. Your own number needs none.
+  async function startWhatsApp() {
+    const saved = open?.fields.some((f) => f.key === "WHATSAPP_ALLOWED_USERS" && f.set) ?? false;
+    if (waMode === "bot" && !waAllowed.trim() && !saved) {
+      note = { tone: "bad", text: `Fill in “${words("WHATSAPP_ALLOWED_USERS", "").label}”.` };
+      return;
+    }
     note = null;
     saving = true;
     try {
-      wa = await whatsappStart(waMode, again);
+      wa = await whatsappStart(waMode, waMode === "bot" ? waAllowed : "");
       waSince = Date.now();
       pollWhatsApp();
     } catch (e) {
@@ -234,6 +249,7 @@
                   : `${linked} Message that number to talk to Will.`,
             };
         wa = null;
+        waAllowed = "";
         await load();
       } catch (e) {
         note = { tone: "bad", text: asEngineError(e).message };
@@ -269,6 +285,30 @@
 
   function setUp(app: PhoneApp) {
     return app.state !== "not-set-up";
+  }
+
+  // An app with nobody on its allow list says so, in gray, whatever its
+  // state (D-4.04-8).
+  function stateWords(app: PhoneApp) {
+    return app.needs_allow_list ? "No one allowed yet" : PHONE_STATE[app.state];
+  }
+
+  // What to do about it, by what the page offers here. WhatsApp that is off
+  // comes back only by linking again, with a new QR code (CHB-27); on your
+  // own number, a new link adds that number.
+  function allowNote(app: PhoneApp) {
+    if (app.id === "whatsapp") {
+      if (app.state === "off") return "Link again to turn it on.";
+      if (app.mode === "self-chat") return "Link again so Will knows your number.";
+      return `Nobody can message Will here until you add numbers under “${words("WHATSAPP_ALLOWED_USERS", "").label}”.`;
+    }
+    return app.state === "off" ? "Add who may talk to Will to turn it on." : "Nobody can talk to Will here until you add who may.";
+  }
+
+  // An app nobody may talk to can't be turned on, so it has no switch
+  // while it's off; turning off is never held back (D-4.04-8).
+  function canFlip(app: PhoneApp) {
+    return setUp(app) && !(app.needs_allow_list && app.state === "off");
   }
 </script>
 
@@ -312,12 +352,13 @@
       <span class="tile big" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
       <span class="hp-row-text">
         <span class="hp-name">{app.name}</span>
-        <span class="state {app.state}"><span class="dot"></span>{PHONE_STATE[app.state]}</span>
+        <span class="state {app.needs_allow_list ? 'off' : app.state}"><span class="dot"></span>{stateWords(app)}</span>
       </span>
-      {#if setUp(app)}
+      {#if canFlip(app)}
         <Switch on={app.state !== "off"} busy={busy[app.id]} label="Use {app.name}" onChange={(on) => flip(app, on)} />
       {/if}
     </div>
+    {#if app.needs_allow_list}<p class="hp-note">{allowNote(app)}</p>{/if}
     {#if app.problem}<p class="hp-note bad">{app.problem}</p>{/if}
     {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
 
@@ -361,6 +402,11 @@
           <div class="hp-actions"><button class="hp-btn" onclick={stopSetups}>Cancel</button></div>
         </div>
       {:else}
+        <!-- Only while it's on: saving never turns WhatsApp on, and one
+             that is off links again (CHB-27). -->
+        {#if setUp(app) && app.needs_allow_list && app.mode !== "self-chat" && app.state !== "off"}
+          {@render form(app)}
+        {/if}
         <div class="hp-card">
           <span class="hp-name">{setUp(app) ? "Link again" : "Link WhatsApp"}</span>
           <div class="choices" role="radiogroup" aria-label="Which number">
@@ -370,10 +416,26 @@
             </button>
             <button role="radio" aria-checked={waMode === "bot"} class="choice" class:on={waMode === "bot"} onclick={() => (waMode = "bot")}>
               <span class="hp-name">A number just for Will</span>
-              <span class="hp-sub">Use a second phone number. People you allow message it.</span>
+              <span class="hp-sub">Use a second phone number. Only the numbers you add can message Will.</span>
             </button>
           </div>
-          <button class="hp-btn blue" disabled={saving} onclick={() => startWhatsApp(setUp(app))}>{saving ? "Starting…" : "Show the QR code"}</button>
+          {#if waMode === "bot"}
+            {@const w = words("WHATSAPP_ALLOWED_USERS", "")}
+            {@const saved = app.fields.find((f) => f.key === "WHATSAPP_ALLOWED_USERS" && f.set)}
+            <label class="hp-field">
+              <span class="hp-label">{w.label}</span>
+              <input
+                class="hp-input"
+                type="text"
+                bind:value={waAllowed}
+                placeholder={saved ? `Saved${saved.preview ? `: ${saved.preview}` : ""}. Type to change` : (w.placeholder ?? "")}
+                autocomplete="off"
+                spellcheck="false"
+              />
+              <span class="hp-sub help">{w.help}</span>
+            </label>
+          {/if}
+          <button class="hp-btn blue" disabled={saving} onclick={() => startWhatsApp()}>{saving ? "Starting…" : "Show the QR code"}</button>
         </div>
       {/if}
     {:else}
@@ -410,12 +472,12 @@
             <span class="hp-row-text">
               <span class="hp-name">{app.name}</span>
               {#if setUp(app)}
-                <span class="state {app.state}"><span class="dot"></span>{PHONE_STATE[app.state]}</span>
+                <span class="state {app.needs_allow_list ? 'off' : app.state}"><span class="dot"></span>{stateWords(app)}</span>
               {:else}
                 <span class="hp-sub">{ABOUT[app.id]}</span>
               {/if}
             </span>
-            {#if setUp(app)}
+            {#if canFlip(app)}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <span class="hp-switch" onclick={(e) => e.stopPropagation()}>
                 <Switch on={app.state !== "off"} busy={busy[app.id]} label="Use {app.name}" onChange={(on) => flip(app, on)} />

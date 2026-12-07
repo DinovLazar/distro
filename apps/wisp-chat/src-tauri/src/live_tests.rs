@@ -47,7 +47,7 @@ fn live_hermes() {
         show("mcp_servers after", &settings::mcp_servers().await.unwrap());
         settings::remove_mcp("my-notes".into()).await.unwrap();
         show("telegram_quick_start", &phone::telegram_quick_start().await.map(|q| q.pairing_id_len()).map_err(|e| format!("{e:?}")));
-        match phone::whatsapp_start("self-chat".into(), false).await {
+        match phone::whatsapp_start("self-chat".into(), String::new()).await {
             Ok(mut wa) => {
                 for _ in 0..60 {
                     if wa.has_qr() || matches!(wa.status(), "connected" | "error" | "expired") {

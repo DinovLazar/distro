@@ -1,0 +1,96 @@
+---
+# Checks that need no image build (D-0.00-14): the chat app's unit tests,
+# with the answer sanitizer test (GAP3-10), and the supply-chain checks of
+# both apps' locked dependencies (GAP3-07). The image build is build.yml.
+name: checks
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  schedule:
+    # Weekly, so new advisories show up without a code change.
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  chat-tests:
+    name: Chat app unit tests
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Exactly the locked versions; no package needs an install script here.
+      - name: Install from the lockfile
+        working-directory: apps/wisp-chat
+        run: npm ci --ignore-scripts
+
+      # vitest + happy-dom: markdown.test.ts keeps hostile HTML in answers
+      # from coming back after a library or config change (GAP3-10). Every
+      # test is listed, so the ones happy-dom can't run show as skipped.
+      - name: Run the tests
+        working-directory: apps/wisp-chat
+        run: npm test -- --reporter=verbose
+
+  npm-audit:
+    name: npm audit (${{ matrix.app }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wisp-chat, wisp-store]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # Known high or critical advisories in what ships in the app (GAP3-07).
+      # npm audit reads the lockfile only, so nothing is installed.
+      - name: Audit the shipped packages
+        working-directory: apps/${{ matrix.app }}
+        run: npm audit --omit=dev --audit-level=high
+
+  cargo-deny:
+    name: cargo-deny (${{ matrix.app }})
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [wisp-chat, wisp-store]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # Advisories, licences, duplicate crates and crate sources of the
+      # app's Cargo.lock, by the rules in deny.toml (GAP3-07).
+      - name: Check the Rust crates
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: apps/${{ matrix.app }}/src-tauri/Cargo.toml
+          command-arguments: --config deny.toml advisories licenses bans sources

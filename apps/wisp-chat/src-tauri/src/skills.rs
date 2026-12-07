@@ -201,6 +201,34 @@ pub async fn set_skill_enabled(name: String, enabled: bool) -> Result<(), Engine
     }
 }
 
+/// The skill identifiers the hubs gave in this window's searches (CHB-17).
+/// Only those can be added, so a link or a made-up identifier never
+/// reaches `hermes skills install` (D-4.03-3: no box to paste any link).
+/// Hermes's identifiers come in many shapes (`official/...`, `skills-sh/...`,
+/// `@owner/slug`, GitHub paths), so this is a list of what was offered
+/// rather than a pattern.
+static SEEN: std::sync::OnceLock<std::sync::Mutex<HashSet<String>>> = std::sync::OnceLock::new();
+const MAX_SEEN: usize = 500;
+
+fn seen() -> std::sync::MutexGuard<'static, HashSet<String>> {
+    SEEN.get_or_init(|| std::sync::Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Does this point at a web address rather than a hub? Hermes treats a
+/// search for `https://site` as "read that site's skill list" (its
+/// `well-known` source) and installs a bare `https://…/SKILL.md` (its `url`
+/// source): any website, not a hub (CHB-17, D-4.03-3).
+/// A search for "http requests" is still fine.
+fn is_link(s: &str) -> bool {
+    let s = s.trim().to_ascii_lowercase();
+    s.contains("://") || ["http:", "https:", "well-known:"].iter().any(|p| s.starts_with(p))
+}
+
+/// Hermes sources that read any website instead of a hub.
+const LINK_SOURCES: [&str; 2] = ["well-known", "url"];
+
 #[derive(Serialize)]
 pub struct HubSkill {
     name: String,
@@ -217,6 +245,11 @@ pub struct HubSkill {
 #[tauri::command]
 pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> {
     let query = safe_arg(&query)?.to_string();
+    if is_link(&query) {
+        return Err(EngineError::Failed(
+            "Search by name or topic. Wisp adds skills from the skill hubs, not from links.".into(),
+        ));
+    }
     let out = hermes::run(
         &["skills", "search", &query, "--source", "all", "--limit", "20", "--json"],
         Duration::from_secs(90),
@@ -230,7 +263,7 @@ pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> 
         }));
     };
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    Ok(rows
+    let found: Vec<HubSkill> = rows
         .iter()
         .map(|r| HubSkill {
             name: text(r, "name"),
@@ -240,7 +273,16 @@ pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> 
             trust: text(r, "trust_level"),
         })
         .filter(|s| !s.identifier.is_empty())
-        .collect())
+        // A hub's own listing only: nothing that reads some website (CHB-17).
+        .filter(|s| !LINK_SOURCES.contains(&s.source.as_str()) && !is_link(&s.identifier))
+        .collect();
+    let mut offered = seen();
+    if offered.len() + found.len() > MAX_SEEN {
+        offered.clear();
+    }
+    offered.extend(found.iter().map(|s| s.identifier.trim().to_string()));
+    drop(offered);
+    Ok(found)
 }
 
 /// How adding a skill went.
@@ -259,6 +301,17 @@ pub enum Added {
 #[tauri::command]
 pub async fn install_skill(identifier: String, anyway: bool) -> Result<Added, EngineError> {
     let id = safe_arg(&identifier)?.to_string();
+    // Only what a hub search offered (CHB-17, D-4.03-3). The "add it anyway"
+    // after a scan warning uses an identifier from the same search.
+    let offered = !id.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !is_link(&id)
+        && !id.contains("..")
+        && seen().contains(&id);
+    if !offered {
+        return Err(EngineError::Failed(
+            "Wisp only adds skills from the skill hubs. Search for it on the Skills page.".into(),
+        ));
+    }
     let mut args = vec!["skills", "install", id.as_str(), "--yes"];
     if anyway {
         args.push("--force");

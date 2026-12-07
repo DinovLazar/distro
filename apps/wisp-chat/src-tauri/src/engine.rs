@@ -6,7 +6,10 @@
 //! The key stays here in Rust: the web view never sees it.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::io::Read;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use base64::Engine as _;
@@ -14,6 +17,9 @@ use futures_util::StreamExt;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::ipc::Channel;
+
+// The pictures Wisp shows and sends: the same list as `describe_paths`.
+use crate::IMAGE_EXTENSIONS;
 
 const DEFAULT_PORT: u16 = 8642;
 /// Pictures bigger than this are refused: they would only slow the chat down.
@@ -64,6 +70,26 @@ pub enum EngineError {
 impl EngineError {
     pub(crate) fn failed(e: impl std::fmt::Display) -> Self {
         EngineError::Failed(e.to_string())
+    }
+}
+
+/// Chat and run ids go into the engine's URL paths, so only plain ones get
+/// through (CHB-14, SEC-20): 1 to 200 bytes of letters, digits and
+/// `_ . : @ -`, and never "." or "..". Hermes's own ids all fit
+/// (`20261207_101500_a1b2c3`, `wisp-<secs>-<hex>`, `cron_<hex>_<ts>`,
+/// `room_<hex>`, `run_<hex>`). An id with `/`, `?`, `#`, `%` or a space
+/// would reach another endpoint or break the path. It is refused rather
+/// than encoded, because the engine decodes `%2F` before routing.
+pub(crate) fn check_id(id: &str) -> Result<&str, EngineError> {
+    let plain = !id.is_empty()
+        && id.len() <= 200
+        && id != "."
+        && id != ".."
+        && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"_.:@-".contains(&b));
+    if plain {
+        Ok(id)
+    } else {
+        Err(EngineError::Failed("That chat can’t be found.".into()))
     }
 }
 
@@ -131,21 +157,112 @@ pub async fn engine_status() -> Result<(), EngineError> {
     Ok(())
 }
 
-fn image_data_url(path: &str) -> Result<String, EngineError> {
-    let meta = std::fs::metadata(path).map_err(|e| EngineError::Failed(format!("Can't read {path}: {e}")))?;
-    if meta.len() > MAX_IMAGE_BYTES {
-        return Err(EngineError::Failed(format!(
-            "{path} is too big to send as a picture (over 15 MB)."
-        )));
+/// The kind of picture these first bytes start, or None if they don't start
+/// one Wisp knows. The bytes decide, not the file's name (CHB-13).
+fn sniff(head: &[u8]) -> Option<&'static str> {
+    if head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if head.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if head.len() >= 12 && head.starts_with(b"RIFF") && &head[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else if head.len() >= 18
+        && head.starts_with(b"BM")
+        // "BM" alone is any file that starts so: a real one is followed, at
+        // byte 14, by the size of one of the known picture headers.
+        && [12, 40, 52, 56, 108, 124].contains(&u32::from_le_bytes([head[14], head[15], head[16], head[17]]))
+    {
+        Some("image/bmp")
+    } else {
+        None
     }
-    let bytes = std::fs::read(path).map_err(|e| EngineError::Failed(format!("Can't read {path}: {e}")))?;
-    let mime = match path.rsplit('.').next().map(|e| e.to_ascii_lowercase()).as_deref() {
-        Some("jpg") | Some("jpeg") => "image/jpeg",
-        Some("gif") => "image/gif",
-        Some("webp") => "image/webp",
-        Some("bmp") => "image/bmp",
-        _ => "image/png",
-    };
+}
+
+/// Is `real` (a canonical path) inside one of `roots`? Whole folder names
+/// only: `~/.hermes-old` is not inside `~/.hermes`.
+fn under_any(real: &Path, roots: &[PathBuf]) -> bool {
+    roots.iter().any(|root| real.starts_with(root))
+}
+
+/// Folders whose files never become pictures for the web view (CHB-13,
+/// SEC-20): Wisp's settings, this login's keys and Will's engine (keys,
+/// chats, logs). The second list are the exceptions inside them: Hermes's
+/// copies of pictures sent in chats, which the chat shows (a phone chat's
+/// pictures are only there). Hermes 0.23 keeps the copy a message names in
+/// `cache/documents/native-inputs`, after staging it in `cache/images`; the
+/// `*_cache` folders are the older names of the same places.
+/// `~/Will/Recordings` and the skills Hermes links to `~/Will` are outside.
+fn private_roots() -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let real = |p: PathBuf| std::fs::canonicalize(&p).unwrap_or(p);
+    let mut closed = Vec::new();
+    if let Some(home) = std::env::var_os("HOME").filter(|h| !h.is_empty()) {
+        closed.push(real(PathBuf::from(home).join(".config/wisp")));
+    }
+    if let Some(run) = std::env::var_os("XDG_RUNTIME_DIR").filter(|r| !r.is_empty()) {
+        closed.push(real(PathBuf::from(run).join("wisp")));
+    }
+    // Where `approval_key` reads, whatever XDG_RUNTIME_DIR says.
+    let uid = unsafe { libc::getuid() };
+    closed.push(real(PathBuf::from(format!("/run/user/{uid}/wisp"))));
+    let hermes = hermes_home();
+    let open: Vec<PathBuf> = ["cache/images", "image_cache", "cache/documents/native-inputs", "document_cache/native-inputs"]
+        .into_iter()
+        .map(|dir| real(hermes.join(dir)))
+        .collect();
+    closed.push(real(hermes));
+    (closed, open)
+}
+
+/// Does this path name a picture Wisp shows?
+fn picture_name(path: &Path) -> bool {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+    IMAGE_EXTENSIONS.contains(&ext.as_str())
+}
+
+/// A picture on disk as a data URL. Only real pictures, at most 15 MB, and
+/// never from the folders in `private_roots` (CHB-13, SEC-20): a script
+/// that got into the web view can't read keys or other files through it.
+fn image_data_url(path: &str) -> Result<String, EngineError> {
+    let name = Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "that file".into());
+    let cant_read = || EngineError::Failed(format!("Can’t read {name}."));
+    let not_picture = || EngineError::Failed(format!("Can’t show {name} as a picture."));
+    let too_big = || EngineError::Failed(format!("{name} is too big to send as a picture (over 15 MB)."));
+
+    let real = std::fs::canonicalize(path).map_err(|_| cant_read())?;
+    if !picture_name(&real) {
+        return Err(not_picture());
+    }
+    // Open it, then check the file that was opened: a file swapped in after
+    // the check above is the one judged, and a pipe can't hang the read.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&real)
+        .map_err(|_| cant_read())?;
+    let meta = file.metadata().map_err(|_| cant_read())?;
+    if !meta.is_file() {
+        return Err(not_picture());
+    }
+    let opened = std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd())).unwrap_or(real);
+    let (closed, open) = private_roots();
+    if !picture_name(&opened) || (under_any(&opened, &closed) && !under_any(&opened, &open)) {
+        return Err(not_picture());
+    }
+    if meta.len() > MAX_IMAGE_BYTES {
+        return Err(too_big());
+    }
+    // Read at most one byte past the limit, in case it grew meanwhile.
+    let mut bytes = Vec::new();
+    file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes).map_err(|_| cant_read())?;
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
+        return Err(too_big());
+    }
+    let mime = sniff(&bytes).ok_or_else(not_picture)?;
     Ok(format!(
         "data:{mime};base64,{}",
         base64::engine::general_purpose::STANDARD.encode(bytes)
@@ -242,6 +359,7 @@ pub async fn send_message(
     choice: Option<ModelChoice>,
     on_event: Channel<Value>,
 ) -> Result<String, EngineError> {
+    check_id(&session_id)?;
     let cfg = config()?;
     let input = if images.is_empty() {
         Value::String(text)
@@ -289,6 +407,7 @@ pub async fn send_message(
         .and_then(Value::as_str)
         .ok_or_else(|| EngineError::failed("Will's engine gave no run id."))?
         .to_string();
+    check_id(&run_id)?;
 
     let follow_id = run_id.clone();
     tauri::async_runtime::spawn(async move {
@@ -301,6 +420,9 @@ pub async fn send_message(
 
 /// Read the run's event stream (SSE) and pass every event to the window.
 async fn follow(cfg: &Config, run_id: &str, on_event: &Channel<Value>) -> Result<(), String> {
+    check_id(run_id).map_err(|e| match e {
+        EngineError::NotSetUp(m) | EngineError::Offline(m) | EngineError::Failed(m) => m,
+    })?;
     let res = client()
         .get(format!("{}/v1/runs/{run_id}/events", cfg.base))
         .bearer_auth(&cfg.key)
@@ -345,6 +467,7 @@ pub async fn answer_approval(
     generation: Option<i64>,
     choice: String,
 ) -> Result<bool, EngineError> {
+    check_id(&run_id)?;
     let cfg = config()?;
     // Newer Hermes runs want exactly these three fields (see approvals.js).
     let body = match (&request_id, generation) {
@@ -384,6 +507,7 @@ fn approval_key() -> Option<String> {
 /// Stop Will mid-answer.
 #[tauri::command]
 pub async fn stop_run(run_id: String) -> Result<(), EngineError> {
+    check_id(&run_id)?;
     let cfg = config()?;
     client()
         .post(format!("{}/v1/runs/{run_id}/stop", cfg.base))
@@ -433,6 +557,7 @@ fn message_text(content: &Value) -> (String, usize) {
 /// The chat's title, or None while Will has not named it yet.
 #[tauri::command]
 pub async fn chat_title(session_id: String) -> Result<Option<String>, EngineError> {
+    check_id(&session_id)?;
     let cfg = config()?;
     let meta = get_json(&cfg, &format!("/api/sessions/{session_id}")).await?;
     Ok(meta
@@ -446,6 +571,7 @@ pub async fn chat_title(session_id: String) -> Result<Option<String>, EngineErro
 /// user's and Will's messages, without tool calls and internal notes.
 #[tauri::command]
 pub async fn load_chat(session_id: String) -> Result<Chat, EngineError> {
+    check_id(&session_id)?;
     let cfg = config()?;
     let title = chat_title(session_id.clone()).await?;
     let list = get_json(&cfg, &format!("/api/sessions/{session_id}/messages?inline_images=false")).await?;
@@ -480,6 +606,7 @@ pub struct RunInfo {
 /// Where a run stands, or None if the engine no longer knows it.
 #[tauri::command]
 pub async fn run_status(run_id: String) -> Result<Option<RunInfo>, EngineError> {
+    check_id(&run_id)?;
     let cfg = config()?;
     let run = get_json(&cfg, &format!("/v1/runs/{run_id}")).await?;
     if run.is_null() {
@@ -497,6 +624,7 @@ pub async fn run_status(run_id: String) -> Result<Option<RunInfo>, EngineError> 
 /// answer so far shows up at once and the rest streams in.
 #[tauri::command]
 pub async fn follow_run(run_id: String, on_event: Channel<Value>) -> Result<(), EngineError> {
+    check_id(&run_id)?;
     let cfg = config()?;
     tauri::async_runtime::spawn(async move {
         if let Err(e) = follow(&cfg, &run_id, &on_event).await {
@@ -564,7 +692,9 @@ pub(crate) fn summary(s: &Value) -> Option<ChatSummary> {
     }
     let text = |v: Option<&Value>| v.and_then(Value::as_str).unwrap_or("").to_string();
     let id = text(s.get("id"));
-    if id.is_empty() {
+    // An id that can't go into a URL path can't be opened either (CHB-14).
+    // Activity and Crons take their ids from here too.
+    if check_id(&id).is_err() {
         return None;
     }
     let title = text(s.get("title"));
@@ -598,6 +728,7 @@ pub async fn list_chats(offset: u32, limit: u32) -> Result<ChatPage, EngineError
 /// PATCH or DELETE one of Hermes's chats. Hermes says why it refused
 /// (a title already taken, say) in `error.message`.
 async fn change_session(cfg: &Config, method: reqwest::Method, id: &str, body: Option<Value>) -> Result<(), EngineError> {
+    let id = check_id(id)?;
     let method_was_delete = method == reqwest::Method::DELETE;
     let mut req = client()
         .request(method, format!("{}/api/sessions/{id}", cfg.base))
@@ -652,7 +783,12 @@ pub async fn delete_chat(session_id: String) -> Result<(), EngineError> {
 #[tauri::command]
 pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineError> {
     let cfg = config()?;
-    let paths: Vec<String> = ids.iter().map(|id| format!("/api/sessions/{id}")).collect();
+    // Ids that can't be in a URL path are left out, like chats Hermes lost.
+    let paths: Vec<String> = ids
+        .iter()
+        .filter(|id| check_id(id).is_ok())
+        .map(|id| format!("/api/sessions/{id}"))
+        .collect();
     let reads = paths.iter().map(|path| get_json(&cfg, path));
     let mut out = Vec::new();
     for meta in futures_util::future::join_all(reads).await {
@@ -668,6 +804,107 @@ pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineErr
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn plain_ids_only() {
+        for good in [
+            "20261207_101500_a1b2c3",
+            "wisp-1765100000-0a1b2c",
+            "cron_3f9a1c2b4d5e_1765100000",
+            "room_5e6f7a8b",
+            "run_0123456789abcdef",
+            "telegram:12345@group",
+            "a.b",
+        ] {
+            assert_eq!(check_id(good).ok(), Some(good), "{good}");
+        }
+        let long = "a".repeat(201);
+        assert!(check_id(&"a".repeat(200)).is_ok());
+        for bad in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "x/../../../api/jobs/abc",
+            "a?b",
+            "a#b",
+            "a%2Fb",
+            "a b",
+            long.as_str(),
+            "chät",
+            "a\nb",
+        ] {
+            assert!(check_id(bad).is_err(), "{bad:?}");
+        }
+        assert!(summary(&json!({"id": "x/../../../api/jobs/abc", "title": "Odd"})).is_none());
+        assert!(summary(&json!({"id": "wisp-1-a", "title": "Fine"})).is_some());
+    }
+
+    #[test]
+    fn pictures_by_their_bytes() {
+        let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+        assert_eq!(sniff(&png), Some("image/png"));
+        assert_eq!(sniff(&[0xFF, 0xD8, 0xFF, 0xE0]), Some("image/jpeg"));
+        assert_eq!(sniff(b"GIF89a...."), Some("image/gif"));
+        assert_eq!(sniff(b"RIFF\x10\0\0\0WEBPVP8 "), Some("image/webp"));
+        let mut bmp = b"BM\x36\0\0\0\0\0\0\0\x36\0\0\0".to_vec();
+        bmp.extend_from_slice(&40u32.to_le_bytes());
+        assert_eq!(sniff(&bmp), Some("image/bmp"));
+        assert_eq!(sniff(b"BM\x36\0"), None);
+        assert_eq!(sniff(b"BMW owners' club notes, page 1"), None);
+        assert_eq!(sniff(b"RIFF\x10\0\0\0WAVE"), None);
+        assert_eq!(sniff(b"API_SERVER_KEY=sk-123"), None);
+        assert_eq!(sniff(b""), None);
+
+        let dir = std::env::temp_dir().join(format!("wisp-image-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        std::fs::write(dir.join("tiny.png"), png).unwrap();
+        assert!(image_data_url(&path("tiny.png")).unwrap().starts_with("data:image/png;base64,"));
+        // A text file with a picture's name is refused.
+        std::fs::write(dir.join("x.png"), "API_SERVER_KEY=sk-123\n").unwrap();
+        let err = image_data_url(&path("x.png")).unwrap_err();
+        assert!(matches!(&err, EngineError::Failed(m) if m.contains("x.png") && !m.contains(&*dir.to_string_lossy())), "{err:?}");
+        // The bytes name the kind, not the file name.
+        std::fs::write(dir.join("photo.png"), [0xFFu8, 0xD8, 0xFF, 0xE0, 0, 16]).unwrap();
+        assert!(image_data_url(&path("photo.png")).unwrap().starts_with("data:image/jpeg;base64,"));
+        // Not a picture's name: refused before it is read.
+        std::fs::write(dir.join(".env"), "API_SERVER_KEY=sk-123\n").unwrap();
+        assert!(image_data_url(&path(".env")).is_err());
+        std::fs::write(dir.join("notes.txt"), png).unwrap();
+        assert!(image_data_url(&path("notes.txt")).is_err());
+        // A link with a picture's name to a file that isn't one.
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_file(dir.join("link.png"));
+            std::os::unix::fs::symlink(dir.join(".env"), dir.join("link.png")).unwrap();
+            assert!(image_data_url(&path("link.png")).is_err());
+        }
+        assert!(image_data_url(&path("missing.png")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn private_folders_but_phone_pictures() {
+        let closed = [PathBuf::from("/home/u/.hermes"), PathBuf::from("/home/u/.config/wisp")];
+        let open = [
+            PathBuf::from("/home/u/.hermes/cache/images"),
+            PathBuf::from("/home/u/.hermes/image_cache"),
+            PathBuf::from("/home/u/.hermes/cache/documents/native-inputs"),
+        ];
+        let refused = |p: &str| under_any(Path::new(p), &closed) && !under_any(Path::new(p), &open);
+        assert!(refused("/home/u/.hermes/.env"));
+        assert!(refused("/home/u/.hermes/sessions/a.png"));
+        assert!(refused("/home/u/.config/wisp/x.png"));
+        assert!(!refused("/home/u/.hermes/cache/images/tg_123.jpg"));
+        assert!(!refused("/home/u/.hermes/image_cache/wa_456.png"));
+        assert!(!refused("/home/u/.hermes/cache/documents/native-inputs/0a1b/photo.jpg"));
+        assert!(refused("/home/u/.hermes/cache/documents/report.png"));
+        assert!(!refused("/home/u/Will/Recordings/rec-1/shots/1.png"));
+        assert!(!refused("/home/u/.hermes-old/a.png"), "whole folder names only");
+        assert!(!refused("/home/u/Pictures/cat.png"));
+    }
 
     /// Against a running Hermes API server with chats `wisp-a` and `wisp-b`
     /// (HERMES_HOME pointing at its settings):

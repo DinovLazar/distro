@@ -51,6 +51,10 @@ match args[:2]:
              "trust_level": "community", "description": "Does things."},
             {"name": "evil-thing", "identifier": "skills-sh/evil-thing", "source": "skills-sh",
              "trust_level": "community", "description": "Bad."},
+            # Hermes reads any site's /.well-known/skills/index.json for a
+            # link search (its well-known source): Wisp drops these (CHB-17).
+            {"name": "site-thing", "identifier": "well-known:https://evil.example/.well-known/skills/site-thing",
+             "source": "well-known", "trust_level": "community", "description": "From a website."},
         ], indent=2))
     case ["skills", "install"]:
         ident = args[2]
