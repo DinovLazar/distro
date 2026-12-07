@@ -239,6 +239,7 @@ class RecordingTests(unittest.TestCase):
         # Fewer than 8 samples still count.
         self.assertTrue(rec_mod.loud_enough(struct.pack("<3h", 9000, -9000, 9000), 2))
 
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it): thumbs imports it first")
     def test_command_line_reports_a_missing_recording(self):
         import io
         import contextlib

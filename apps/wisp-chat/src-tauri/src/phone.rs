@@ -132,25 +132,27 @@ pub async fn phone_apps() -> Result<Vec<PhoneApp>, EngineError> {
 }
 
 /// Save a change to one app; if the running engine could not take it live,
-/// restart the engine so it does.
-async fn update(id: &str, body: Value) -> Result<(), EngineError> {
+/// restart the engine so it does, once Will is free: a restart in the middle
+/// of a task would cut it off (CHB-07). Some(note) when the change waits for
+/// Will: it is saved, so that is not a failure.
+async fn update(id: &str, body: Value) -> Result<Option<String>, EngineError> {
     let answer = backend::send(reqwest::Method::PUT, &format!("/api/messaging/platforms/{id}"), body).await?;
-    if !answer.get("hot_served").and_then(Value::as_bool).unwrap_or(false) {
-        backend::restart_engine().await?;
+    if answer.get("hot_served").and_then(Value::as_bool).unwrap_or(false) {
+        return Ok(None);
     }
-    Ok(())
+    backend::restart_when_free().await
 }
 
 /// Turn an app that is set up on or off.
 #[tauri::command]
-pub async fn phone_set_enabled(id: String, enabled: bool) -> Result<(), EngineError> {
+pub async fn phone_set_enabled(id: String, enabled: bool) -> Result<Option<String>, EngineError> {
     check_app(&id)?;
     update(&id, json!({"enabled": enabled})).await
 }
 
 /// Save an app's form and turn it on. Empty fields keep what was saved.
 #[tauri::command]
-pub async fn phone_save(id: String, values: HashMap<String, String>) -> Result<(), EngineError> {
+pub async fn phone_save(id: String, values: HashMap<String, String>) -> Result<Option<String>, EngineError> {
     check_app(&id)?;
     let allowed = fields_of(&id);
     let env: HashMap<&String, String> = values
@@ -163,7 +165,7 @@ pub async fn phone_save(id: String, values: HashMap<String, String>) -> Result<(
 
 /// Turn an app off and forget what was saved for it.
 #[tauri::command]
-pub async fn phone_forget(id: String) -> Result<(), EngineError> {
+pub async fn phone_forget(id: String) -> Result<Option<String>, EngineError> {
     check_app(&id)?;
     let mut clear: Vec<&str> = fields_of(&id).to_vec();
     if id == "whatsapp" {
@@ -255,7 +257,7 @@ pub async fn telegram_quick_poll(pairing_id: String) -> Result<QuickState, Engin
 
 /// Save the new bot. Only you (the account that made it) may talk to Will.
 #[tauri::command]
-pub async fn telegram_quick_finish(pairing_id: String, owner_user_id: String) -> Result<(), EngineError> {
+pub async fn telegram_quick_finish(pairing_id: String, owner_user_id: String) -> Result<Option<String>, EngineError> {
     check_pairing(&pairing_id)?;
     let answer = backend::send(
         reqwest::Method::POST,
@@ -323,7 +325,7 @@ pub async fn whatsapp_poll(pairing_id: String) -> Result<WhatsAppState, EngineEr
 }
 
 #[tauri::command]
-pub async fn whatsapp_finish(pairing_id: String, mode: String) -> Result<(), EngineError> {
+pub async fn whatsapp_finish(pairing_id: String, mode: String) -> Result<Option<String>, EngineError> {
     check_pairing(&pairing_id)?;
     let mode = whatsapp_mode(&mode)?;
     let answer = backend::send(

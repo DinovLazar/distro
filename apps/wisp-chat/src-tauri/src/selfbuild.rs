@@ -24,12 +24,16 @@ use tokio::process::Command;
 
 use crate::backend;
 use crate::engine::EngineError;
+use crate::hermes;
 
 /// Hermes's own value when its config says nothing (agent_init.py).
 const LEARNING_INTERVAL: u64 = 10;
 
 fn workshop_bin() -> PathBuf {
+    // `WISP_WORKSHOP_BIN` counts in development builds only: in a release,
+    // Will could set it and point the app at a program he wrote (SEC-06).
     std::env::var_os("WISP_WORKSHOP_BIN")
+        .filter(|_| cfg!(debug_assertions))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/usr/libexec/wisp/wisp-workshop"))
 }
@@ -72,13 +76,45 @@ pub async fn self_building() -> Result<Value, EngineError> {
     workshop(&["status"]).await
 }
 
-/// Self-building on or off. Learning goes first: if Hermes can't take it,
-/// nothing has changed. Then the workshop switch, which gives Will his build
-/// tools. Off keeps what Will already built (D-4.06-2).
+/// Self-building on or off. Off keeps what Will already built (D-4.06-2).
+///
+/// On: learning goes first: if Hermes can't take it, nothing has changed.
+/// Then the workshop switch, which gives Will his build tools.
+///
+/// Off goes the other way round (CHB-08): the workshop switch first, so the
+/// build tools refuse at once, even when Hermes's settings backend can't
+/// start. Learning follows, through the backend or else Hermes's own command
+/// line; a failure there is logged and doesn't undo the Off.
 #[tauri::command]
 pub async fn set_self_building(on: bool) -> Result<Value, EngineError> {
-    backend::send(reqwest::Method::PUT, "/api/config", learning(on)).await?;
-    workshop(&[if on { "on" } else { "off" }]).await
+    if on {
+        backend::send(reqwest::Method::PUT, "/api/config", learning(true)).await?;
+        return workshop(&["on"]).await;
+    }
+    let status = workshop(&["off"]).await;
+    if let Err(e) = backend::send(reqwest::Method::PUT, "/api/config", learning(false)).await {
+        eprintln!("wisp: self-building off: Will's settings didn't answer ({e:?}); using Hermes's command line");
+        learning_off_by_command_line().await;
+    }
+    status
+}
+
+/// Learning off through `hermes config set`, then an engine restart so it
+/// counts. Only logs what fails: the Off has already happened.
+async fn learning_off_by_command_line() {
+    let mut changed = false;
+    for (key, value) in [("skills.creation_nudge_interval", "0"), ("curator.enabled", "false")] {
+        match hermes::run(&["config", "set", key, value], Duration::from_secs(60)).await {
+            Ok(out) if out.ok => changed = true,
+            Ok(out) => eprintln!("wisp: couldn't set {key}: {}", hermes::gist(&out.text)),
+            Err(e) => eprintln!("wisp: couldn't set {key}: {e:?}"),
+        }
+    }
+    if changed {
+        if let Err(e) = backend::restart_engine().await {
+            eprintln!("wisp: couldn't restart Will's engine: {e:?}");
+        }
+    }
 }
 
 /// Take one change back.

@@ -99,17 +99,32 @@ fn hub_names(dir: &Path) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// The skills that are switched off, from Hermes's config.
+/// One read-change-write of `skills.disabled` at a time (CHB-06). Each
+/// `hermes config` call takes a second or more, so two quick switches of
+/// different skills would both read the old list and the second write
+/// would turn the first skill back on.
+static SKILLS_RMW: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The skills that are switched off, from Hermes's config. Only a key that
+/// was never set counts as "none off": anything else Hermes says that isn't
+/// a list is an error, so a switch never writes over a list it couldn't read.
 async fn disabled() -> Result<Vec<String>, EngineError> {
     let out = hermes::run(&["config", "get", "skills.disabled", "--json"], Duration::from_secs(30)).await?;
-    let list = hermes::json(&out.text).unwrap_or(Value::Null);
-    Ok(list
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect())
+    if !out.ok {
+        return if out.text.contains("Config key not set") {
+            Ok(Vec::new())
+        } else {
+            Err(EngineError::Failed(hermes::gist(&out.text)))
+        };
+    }
+    // `hermes::json` only looks at lines that start with '[' or '{', so a
+    // key set to null is found here.
+    let null = || out.text.lines().any(|l| l.trim() == "null");
+    match hermes::json(&out.text) {
+        Some(Value::Array(list)) => Ok(list.iter().filter_map(Value::as_str).map(str::to_string).collect()),
+        None if null() => Ok(Vec::new()),
+        _ => Err(EngineError::Failed(hermes::gist(&out.text))),
+    }
 }
 
 /// Every skill Will has, on or off, by folder.
@@ -170,6 +185,7 @@ fn safe_arg(s: &str) -> Result<&str, EngineError> {
 #[tauri::command]
 pub async fn set_skill_enabled(name: String, enabled: bool) -> Result<(), EngineError> {
     let name = safe_arg(&name)?.to_string();
+    let _rmw = SKILLS_RMW.lock().await;
     let mut off = disabled().await?;
     off.retain(|n| n != &name);
     if !enabled {

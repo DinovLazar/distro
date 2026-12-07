@@ -18,6 +18,9 @@
 //
 // The popup drops down by itself but does not take the keyboard: a stray
 // Enter typed into another app can never answer it (the user, 5 Dec).
+// Its buttons arm a moment after it opens or shows a different question
+// (D-2.05-6), so a double-click or a click meant for the app underneath
+// cannot answer a question nobody has read.
 
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
@@ -42,9 +45,15 @@ const TICK_MS = 15 * 1000;
 // CSS px, multiplied by the display scale where they are used (EXT-13).
 const GAP = 8; // px between the top bar and the popup, and from screen edges
 const MIN_WIDTH = 360;
+// The command's box is at most 240px tall (the stylesheet); on a short
+// screen it gets shorter still, down to this (EXT-17).
+const MIN_DETAIL_PX = 60;
 const SHOW_MS = 200;
 const HIDE_MS = 150;
 const NEXT_MS = 180; // the next question slides in when one is answered
+// The buttons take no clicks for this long after the popup opens or shows a
+// different question (EXT-03, D-2.05-6). Escape still denies.
+const ARM_MS = 700;
 
 // The plugin ends its text with a tag line, "[wisp-ask]" or
 // "[wisp-always:delete]": Hermes's run API does not pass the rule key on.
@@ -129,7 +138,10 @@ export class ApprovalRequest {
 
 export class ApprovalPopups {
     // anchor: the dots' top-bar button; the popup hangs under it.
-    // onAnswer(request, choice) -> Promise; choice is 'once', 'always' or 'deny'.
+    // onAnswer(request, choice) -> Promise; choice is 'once', 'always' or
+    // 'deny'. It resolves once Will has the answer, or the question had
+    // already gone, and the request has been resolved by then; it rejects if
+    // the answer didn't reach Will (EXT-08).
     constructor(anchor, iconFile, onAnswer) {
         this._anchor = anchor;
         this._onAnswer = onAnswer;
@@ -138,10 +150,13 @@ export class ApprovalPopups {
         this._held = false; // true while the widget is open over the same spot
         this._tickId = 0;
         this._busy = false;
+        this._destroyed = false;
+        this._armId = 0;
+        this._armedUntil = 0; // monotonic µs; clicks before this are ignored
 
         this.actor = new St.BoxLayout({
             style_class: 'wisp-approval',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
             can_focus: true,
             track_hover: true,
@@ -161,7 +176,7 @@ export class ApprovalPopups {
         }));
         header.add_child(avatar);
         const heading = new St.BoxLayout({
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             y_align: Clutter.ActorAlign.CENTER,
         });
@@ -181,18 +196,40 @@ export class ApprovalPopups {
         this.actor.add_child(header);
 
         // What Will wants to do.
-        const body = this._body = new St.BoxLayout({style_class: 'wisp-approval-body', vertical: true});
+        const body = this._body = new St.BoxLayout({
+            style_class: 'wisp-approval-body',
+            orientation: Clutter.Orientation.VERTICAL,
+        });
         this._title = new St.Label({style_class: 'wisp-approval-title'});
         this._title.clutter_text.line_wrap = true;
         body.add_child(this._title);
+        // The command or the files, in full: the person approving must see
+        // all of it, so nothing is cut. A long one (every file of a change to
+        // Wisp, or a long command) scrolls inside its box, which keeps Deny
+        // and Allow on screen (EXT-17, PERF-22).
         this._detail = new St.Label({style_class: 'wisp-approval-detail'});
         this._detail.clutter_text.line_wrap = true;
         this._detail.clutter_text.line_wrap_mode = Pango.WrapMode.WORD_CHAR;
-        this._detail.clutter_text.ellipsize = Pango.EllipsizeMode.END;
-        body.add_child(this._detail);
+        this._detail.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+        const detailBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
+        detailBox.add_child(this._detail);
+        this._detailScroll = new St.ScrollView({
+            style_class: 'wisp-approval-detail-scroll',
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
+            child: detailBox,
+        });
+        body.add_child(this._detailScroll);
         this._note = new St.Label({style_class: 'wisp-approval-note'});
         this._note.clutter_text.line_wrap = true;
         body.add_child(this._note);
+        // Shown when an answer didn't reach Will, so it can be sent again
+        // (EXT-08, UX-05).
+        this._error = new St.Label({style_class: 'wisp-approval-error', visible: false});
+        this._error.clutter_text.line_wrap = true;
+        body.add_child(this._error);
+        this._errorFor = null;
         this.actor.add_child(body);
 
         // Deny, Allow and Always allow in a row; Allow, the blue one, sits in
@@ -222,10 +259,18 @@ export class ApprovalPopups {
 
         this.actor.connect('key-press-event', (_a, event) => this._onKeyPress(event));
 
-        Main.layoutManager.addTopChrome(this.actor);
-
         // Never answerable from the lock screen.
         this._sessionId = Main.sessionMode.connect('updated', () => this._sync());
+
+        // Onto the stage last, and off again if that fails: disable() never
+        // gets a half-built popup to tidy away (EXT-27).
+        try {
+            Main.layoutManager.addTopChrome(this.actor);
+        } catch (e) {
+            Main.sessionMode.disconnect(this._sessionId);
+            this.actor.destroy();
+            throw e;
+        }
 
         // A screen plugged in, unplugged or rescaled: show, hide or move the
         // popup to match. With no screen at all it waits (GAP2-03, GAP2-06).
@@ -252,6 +297,8 @@ export class ApprovalPopups {
     }
 
     add(chat, event) {
+        if (this._destroyed)
+            return null;
         const request = new ApprovalRequest(chat, event);
         // The same request can come twice if the event stream reconnects.
         if (request.requestId && this._queue.some(r => r.requestId === request.requestId))
@@ -310,6 +357,8 @@ export class ApprovalPopups {
     }
 
     _showNext() {
+        if (this._destroyed)
+            return;
         if (!this._current || !this._queue.includes(this._current))
             this._current = this._queue.find(r => !this.quiet?.(r.chat)) ?? null;
         this._render();
@@ -317,6 +366,8 @@ export class ApprovalPopups {
     }
 
     _drop(request) {
+        if (this._destroyed)
+            return;
         if (request.expireId) {
             GLib.source_remove(request.expireId);
             request.expireId = 0;
@@ -336,28 +387,113 @@ export class ApprovalPopups {
 
     async _answer(choice) {
         const request = this._current;
-        if (!request || this._busy)
+        if (!request || this._busy || this._destroyed)
+            return;
+        // Not armed yet: this click cannot have been meant for this question
+        // (EXT-03). It also covers Enter on Allow in the 'keyboard' mode.
+        // Deny (Escape) always works at once.
+        if (choice !== 'deny' && GLib.get_monotonic_time() < this._armedUntil)
             return;
         this._busy = true;
+        this._showError(null);
         this.actor.add_style_pseudo_class('insensitive');
+        let sent = false;
+        let failure = null;
         try {
             await this._onAnswer(request, choice);
+            sent = true;
         } catch (e) {
+            failure = e;
             logError(e, 'Wisp: could not send the answer');
         } finally {
             this._busy = false;
-            this.actor.remove_style_pseudo_class('insensitive');
+            if (!this._destroyed) {
+                this.actor.remove_style_pseudo_class('insensitive');
+                // The next question may have come in meanwhile: its own delay
+                // decides when the buttons arm.
+                this._arm();
+            }
         }
-        this._drop(request);
+        // Turned off meanwhile (log-out, or the extension switched off): its
+        // actors are gone (EXT-23). A screen lock no longer turns it off.
+        if (this._destroyed)
+            return;
+        if (sent) {
+            // Normally the extension has dropped it already.
+            if (this._queue.includes(request))
+                this._drop(request);
+        } else if (this._current === request) {
+            // Will is still waiting: keep the question up and say so, so it
+            // can be answered again. Dropping it here left the dot white
+            // while the run sat blocked (EXT-08, UX-05).
+            this._showError(request, failure);
+        }
+    }
+
+    // The "couldn't send" line, for this request, or hidden (null). A key
+    // the engine refused says so (D-2.05-5).
+    _showError(request, error = null) {
+        this._errorFor = request;
+        const text = error?.kind === 'refused' ? error.message : 'Couldn’t send your answer. Try again.';
+        this._error.text = request ? text : '';
+        this._error.visible = request !== null;
+        if (request)
+            this._sync(); // one more line: keep it on screen
+    }
+
+    get _buttons() {
+        return [this._deny, this._allow, this._always];
+    }
+
+    // The buttons look insensitive and take no clicks for ARM_MS (EXT-03,
+    // D-2.05-6). Called when the popup opens and when it shows a different
+    // question.
+    _disarm() {
+        if (this._destroyed)
+            return;
+        this._armedUntil = GLib.get_monotonic_time() + ARM_MS * 1000;
+        for (const b of this._buttons) {
+            // A press that started on the last question must not finish
+            // as a click on this one.
+            b.fake_release();
+            b.reactive = false;
+            b.add_style_pseudo_class('insensitive');
+        }
+        if (this._armId)
+            GLib.source_remove(this._armId);
+        this._armId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ARM_MS, () => {
+            this._armId = 0;
+            this._arm();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // Once the delay is over, and no answer is still on its way.
+    _arm() {
+        // An answer that came back after destroy() must not touch the buttons.
+        if (this._armId || this._busy || this._destroyed)
+            return;
+        for (const b of this._buttons) {
+            b.reactive = true;
+            b.remove_style_pseudo_class('insensitive');
+        }
     }
 
     _render() {
+        if (this._destroyed)
+            return;
         const r = this._current;
         if (!r)
             return;
+        const fresh = r !== this._rendered;
+        // A different question: the buttons wait again before they take
+        // clicks. The same question re-rendered ("1 of 2" changing) keeps
+        // them armed. Requests are made once per event, so identity is enough.
+        if (fresh)
+            this._disarm();
         // Another question in the popup that is already showing: it slides
         // in from the right instead of the text just changing.
-        if (r !== this._rendered && this.actor.visible && !this._closing) {
+        if (fresh && this.actor.visible && !this._closing) {
             this._body.remove_all_transitions();
             this._body.opacity = 0;
             this._body.translation_x = 16 * scaleFactor();
@@ -376,9 +512,14 @@ export class ApprovalPopups {
 
         this._title.text = r.title;
         this._detail.text = r.detail;
-        this._detail.visible = r.detail.length > 0;
+        this._detailScroll.visible = r.detail.length > 0;
+        if (fresh)
+            this._detailScroll.vadjustment.value = 0; // a new command starts at its top
         this._note.text = r.note;
         this._note.visible = r.note.length > 0;
+        // The "couldn't send" line belongs to the question it was about.
+        if (this._errorFor && this._errorFor !== r)
+            this._showError(null);
         this._always.visible = r.canAlwaysAllow;
         this._allow.label = r.alwaysAsks ? 'Allow once' : 'Allow';
         this.actor.accessible_name = `Will needs your yes: ${r.title}`;
@@ -393,6 +534,8 @@ export class ApprovalPopups {
 
     // Show or hide the popup to match the queue, the widget and the lock screen.
     _sync(animate = false) {
+        if (this._destroyed)
+            return;
         const want = this._current !== null && !this._held && !Main.sessionMode.isLocked;
         const shown = this.actor.visible && !this._closing;
         if (want === shown) {
@@ -415,31 +558,72 @@ export class ApprovalPopups {
         const layout = Main.layoutManager;
         const monitor = layout.primaryMonitor;
         if (!monitor)
-            return false;
+            return false; // no screen for a moment (monitors changing)
         const s = scaleFactor();
         const gap = GAP * s;
         const area = layout.getWorkAreaForMonitor(layout.primaryIndex);
         const [, natWidth] = this.actor.get_preferred_width(-1);
         const width = Math.max(natWidth, MIN_WIDTH * s);
-        const [, natHeight] = this.actor.get_preferred_height(width);
-        let x, y;
+        let x, top;
         if (this._anchor.mapped && this._anchor.has_allocation()) {
             // Centred under the dots like the widget.
             const [ax, ay] = this._anchor.get_transformed_position();
             const [aw, ah] = this._anchor.get_transformed_size();
             x = ax + aw / 2 - width / 2;
-            y = ay + ah + gap;
+            top = ay + ah + gap;
         } else {
             // The dots are not laid out yet, or the top bar is hidden: the
             // top-right corner, just under the top bar (EXT-28).
             x = area.x + area.width - width - gap;
-            y = monitor.y + Main.panel.height + gap;
+            top = monitor.y + Main.panel.height + gap;
         }
-        // Always kept inside the work area.
+        // Always kept inside the work area. Its bottom stays a gap above the
+        // work area's, so Deny and Allow are always there to press (EXT-17).
         x = Math.max(area.x + gap, Math.min(x, area.x + area.width - width - gap));
-        y = Math.max(area.y, Math.min(y, area.y + area.height - natHeight - gap));
+        const bottom = area.y + area.height - gap;
+        const height = this._fitDetail(width, bottom - top);
+        const y = Math.max(area.y, Math.min(top, bottom - height));
         this.actor.set_position(Math.round(x), Math.round(y));
         return true;
+    }
+
+    // When even the command's 240px box doesn't fit under the dots, make the
+    // box shorter (down to MIN_DETAIL_PX) so the rest of the popup fits in
+    // `room`. Returns the popup's height. Measuring takes up to three
+    // layouts of a long command, so the answer is kept for the same
+    // question, width, room and error line (UX-14).
+    _fitDetail(width, room) {
+        const scroll = this._detailScroll;
+        const error = this._error.visible;
+        const last = this._fit;
+        if (last && last.request === this._rendered && last.width === width &&
+            last.room === room && last.error === error && last.style === scroll.style)
+            return last.height;
+        const height = this._measureDetail(width, room);
+        this._fit = {request: this._rendered, width, room, error, style: scroll.style, height};
+        return height;
+    }
+
+    // Heights are in stage pixels; the max-height in the style is in CSS px,
+    // which St multiplies by the display scale (EXT-13).
+    _measureDetail(width, room) {
+        const scroll = this._detailScroll;
+        const s = scaleFactor();
+        const heightWith = style => {
+            if (scroll.style !== style) {
+                scroll.style = style;
+                // Measure afresh, hidden or not.
+                scroll.queue_relayout();
+            }
+            return this.actor.get_preferred_height(width)[1];
+        };
+        const height = heightWith(null);
+        if (height <= room || !scroll.visible)
+            return height;
+        // Everything but the command, then the room left for it.
+        const rest = heightWith('max-height: 0px;');
+        const fit = Math.max(MIN_DETAIL_PX, Math.floor((room - rest) / s));
+        return heightWith(`max-height: ${fit}px;`);
     }
 
     _open(animate) {
@@ -451,6 +635,9 @@ export class ApprovalPopups {
         this.actor.remove_all_transitions();
         this.actor.show();
         this._startTick();
+        // Shown again or for the first time: the buttons wait before they
+        // take clicks, as the popup may land under a moving pointer.
+        this._disarm();
         if (OPEN_MODE === 'keyboard')
             this._allow.grab_key_focus();
         if (animate) {
@@ -470,8 +657,14 @@ export class ApprovalPopups {
 
     _close(animate = false) {
         this._stopTick();
+        // A hidden popup needs no arming; _open() starts a new delay.
+        if (this._armId) {
+            GLib.source_remove(this._armId);
+            this._armId = 0;
+        }
         this.actor.remove_all_transitions();
         this._rendered = null;
+        this._fit = null; // measured afresh when it shows again
         if (!animate) {
             this.actor.hide();
             return;
@@ -522,7 +715,13 @@ export class ApprovalPopups {
     }
 
     destroy() {
+        // First: an answer still on its way must not touch the actors (EXT-23).
+        this._destroyed = true;
         this._stopTick();
+        if (this._armId) {
+            GLib.source_remove(this._armId);
+            this._armId = 0;
+        }
         for (const r of this._queue) {
             if (r.expireId)
                 GLib.source_remove(r.expireId);

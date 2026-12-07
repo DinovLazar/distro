@@ -29,18 +29,30 @@ import {ApprovalPopups} from './approvals.js';
 import {CronWatch} from './crons.js';
 import {DesktopControl} from './desktop.js';
 import {Chat, ChatState, Dots} from './dots.js';
-import {Engine} from './engine.js';
+import {Engine, runtimePath} from './engine.js';
 import {ChatLink} from './link.js';
-import {Recorder} from './recorder.js';
+import {Recorder, inputMethodFieldsMissing} from './recorder.js';
 import {Searcher} from './search.js';
 
 const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
+const ENTER_WAIT_MS = 400; // the longest Enter waits for file results (EXT-15)
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
 const FLY_MS = 480;
 // The bar opens a little slower than it closes, like GNOME's menus.
 const OPEN_MS = 180;
 const CLOSE_MS = 120;
+// Will's safety rules (D-4.03-7): read again on every change to the status
+// file, or this often when the file can't be watched.
+const SAFETY_POLL_S = 60;
+const SAFETY_EVENTS = [
+    Gio.FileMonitorEvent.CHANGED,
+    Gio.FileMonitorEvent.CHANGES_DONE_HINT, // the end of a write in place
+    Gio.FileMonitorEvent.CREATED, // also a new file renamed into place
+    Gio.FileMonitorEvent.DELETED,
+];
+
+Gio._promisify(Gio.File.prototype, 'load_contents_async');
 // Sizes in CSS px, multiplied by the display scale where they are used.
 const BAR_WIDTH = 680;
 const EDGE = 16; // the bar keeps this far from the top and bottom of the screen
@@ -51,6 +63,16 @@ const MAX_ROWS = 11; // "Record a skill", 5 apps, 4 files (search.js) and "Ask W
 function newSessionId() {
     const rand = GLib.random_int_range(0, 0x1000000).toString(16).padStart(6, '0');
     return `wisp-${Math.floor(Date.now() / 1000)}-${rand}`;
+}
+
+// The extension reads a few of GNOME's private fields. Say so once if a new
+// GNOME renamed one, so the journal explains what stopped working; the
+// parts that use them cope without (EXT-27).
+function warnIfInternalsChanged() {
+    const missing = Main.panel?._rightBox ? [] : ['Main.panel._rightBox'];
+    missing.push(...inputMethodFieldsMissing().map(f => `Main.inputMethod.${f}`));
+    if (missing.length > 0)
+        console.warn(`Wisp: GNOME internals changed (${missing.join(', ')})`);
 }
 
 // Stage pixels per CSS px. St scales the stylesheet by it, so sizes set from
@@ -105,7 +127,12 @@ class ResultRow extends St.Button {
             iconBin.set_child(icon);
         box.add_child(iconBin);
 
-        const text = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
+        // St.BoxLayout's `vertical` is gone in GNOME 51 (EXT-11).
+        const text = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
         const title = new St.Label({style_class: 'wisp-row-title', text: result.title});
         title.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
         text.add_child(title);
@@ -149,23 +176,41 @@ class Spotlight {
         this._fileCancellable = null;
         this._fileTimeoutId = 0;
         this._fileResults = [];
+        this._filesPending = false; // a file search for the current text is on its way
+        this._enterWaitId = 0; // Enter waits for it (see _onKeyPress)
 
-        // Full-screen catcher: a click outside the bar closes it.
+        // Full-screen catcher: a click or tap outside the bar closes it.
+        // Presses in the bar's padding, footer or the gaps between rows
+        // bubble up here too, so only one aimed at the backdrop counts (EXT-14).
         this._backdrop = new St.Widget({
             style_class: 'wisp-spotlight-backdrop',
             reactive: true,
             visible: false,
         });
-        this._backdrop.connect('button-press-event', () => {
+        this._backdrop.connect('button-press-event', (_a, event) => {
+            if (global.stage.get_event_actor(event) !== this._backdrop)
+                return Clutter.EVENT_PROPAGATE;
             this.close();
             return Clutter.EVENT_STOP;
+        });
+        this._backdrop.connect('touch-event', (_a, event) => {
+            if (event.type() === Clutter.EventType.TOUCH_BEGIN &&
+                global.stage.get_event_actor(event) === this._backdrop)
+                this.close();
+            return Clutter.EVENT_PROPAGATE;
         });
 
         this._bar = new St.BoxLayout({
             style_class: 'wisp-spotlight',
-            vertical: true,
+            orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
         });
+        // A press on the bar's own background stops here. Only that one: on
+        // GNOME 51 an actor that stops a press cancels the click gestures
+        // under it, so a blanket stop would break clicks on the rows.
+        this._bar.connect('button-press-event', (_a, event) =>
+            global.stage.get_event_actor(event) === this._bar
+                ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE);
         this._backdrop.add_child(this._bar);
 
         const inputRow = new St.BoxLayout({style_class: 'wisp-input-row'});
@@ -195,7 +240,10 @@ class Spotlight {
         inputRow.add_child(field);
         this._bar.add_child(inputRow);
 
-        this._list = new St.BoxLayout({style_class: 'wisp-results', vertical: true});
+        this._list = new St.BoxLayout({
+            style_class: 'wisp-results',
+            orientation: Clutter.Orientation.VERTICAL,
+        });
         // On a short screen the rows scroll, so the bar never runs off the
         // bottom and "Ask Will" stays reachable (GAP2-08). open() caps it.
         this._scroll = new St.ScrollView({
@@ -215,8 +263,16 @@ class Spotlight {
         this._entry.clutter_text.connect('text-changed', () => this._onTextChanged());
         this._entry.clutter_text.connect('key-press-event', (_a, event) => this._onKeyPress(event));
 
-        Main.uiGroup.add_child(this._backdrop);
         this._overviewId = Main.overview.connect('showing', () => this.close(false));
+        // Onto the stage last, and off again if that fails: disable() never
+        // gets a half-built spotlight to tidy away (EXT-27).
+        try {
+            Main.uiGroup.add_child(this._backdrop);
+        } catch (e) {
+            Main.overview.disconnect(this._overviewId);
+            this._backdrop.destroy();
+            throw e;
+        }
         // A screen plugged in, unplugged or rescaled while the bar is open:
         // close it, so it never sits off screen holding the keyboard (GAP2-02).
         this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.close(false));
@@ -227,7 +283,8 @@ class Spotlight {
     }
 
     open() {
-        if (this.isOpen)
+        // Never over the lock screen (EXT-02).
+        if (this.isOpen || Main.sessionMode.isLocked)
             return;
         // No screen at all (the only monitor is off or unplugged) (GAP2-06).
         const layout = Main.layoutManager;
@@ -263,6 +320,19 @@ class Spotlight {
         this._backdrop.show();
 
         this._grab = Main.pushModal(this._backdrop, {actionMode: Shell.ActionMode.NORMAL});
+        // A bar that didn't get the keyboard and pointer would show while
+        // keys go to the app below (EXT-14), so give up, like GNOME's own
+        // dialogs did. GNOME 51's Clutter has no seat state any more: there
+        // a stage grab always holds, and this check does nothing. Its
+        // is_revoked() is no stand-in: a fresh grab is never revoked, only
+        // one a newer grab covers.
+        if (typeof this._grab.get_seat_state === 'function' &&
+            this._grab.get_seat_state() !== Clutter.GrabState.ALL) {
+            Main.popModal(this._grab);
+            this._grab = null;
+            this._backdrop.hide();
+            return;
+        }
         this._entry.grab_key_focus();
 
         // The dimmed backdrop fades in while the bar drops a little into
@@ -290,6 +360,7 @@ class Spotlight {
     close(animate = true) {
         if (!this.isOpen)
             return;
+        this._cancelEnterWait();
         this._cancelFileSearch();
         if (this._grab) {
             Main.popModal(this._grab);
@@ -332,21 +403,32 @@ class Spotlight {
     _onTextChanged() {
         this._picked = null;
         this._fileResults = [];
+        this._cancelEnterWait();
         this._render();
         this._cancelFileSearch();
         const query = this._entry.text;
         if (query.trim().length < 2)
             return;
+        this._filesPending = true;
         this._fileTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FILE_SEARCH_DELAY_MS, () => {
             this._fileTimeoutId = 0;
             const cancellable = new Gio.Cancellable();
             this._fileCancellable = cancellable;
+            const current = () => !cancellable.is_cancelled() && this._entry.text === query;
             this._searcher.searchFiles(query, cancellable).then(files => {
-                if (cancellable.is_cancelled() || this._entry.text !== query)
+                if (!current())
                     return;
+                this._filesPending = false;
                 this._fileResults = files;
                 this._render();
-            }).catch(e => console.warn(`Wisp spotlight: file search failed: ${e.message}`));
+                this._finishEnterWait();
+            }).catch(e => {
+                if (!current())
+                    return;
+                console.warn(`Wisp spotlight: file search failed: ${e.message}`);
+                this._filesPending = false;
+                this._finishEnterWait();
+            });
             return GLib.SOURCE_REMOVE;
         });
     }
@@ -358,6 +440,33 @@ class Spotlight {
         }
         this._fileCancellable?.cancel();
         this._fileCancellable = null;
+        this._filesPending = false;
+    }
+
+    // Enter pressed before the file results for the text came back: wait a
+    // moment for them (EXT-15), so a name that is really a file isn't sent
+    // to Will. They arrive, or ENTER_WAIT_MS passes, and Enter goes ahead.
+    _waitForFilesThenEnter() {
+        if (this._enterWaitId)
+            return;
+        this._enterWaitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ENTER_WAIT_MS, () => {
+            this._enterWaitId = 0;
+            this._activate(this._selected);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _finishEnterWait() {
+        if (!this._enterWaitId)
+            return;
+        this._cancelEnterWait();
+        this._activate(this._selected);
+    }
+
+    _cancelEnterWait() {
+        if (this._enterWaitId)
+            GLib.source_remove(this._enterWaitId);
+        this._enterWaitId = 0;
     }
 
     _willRow(query) {
@@ -416,9 +525,8 @@ class Spotlight {
         };
     }
 
-    // Q17 (app/file vs prompt) is still with the user; this is the
-    // recommended "smart" behaviour: short text that matches opens the match,
-    // a sentence or no match goes to Will, Ctrl+Enter always goes to Will.
+    // D-2.02-2 (Q17, answered): short text that matches opens the match, a
+    // sentence or no match goes to Will, Ctrl+Enter always goes to Will.
     _render() {
         const query = this._entry.text.trim();
         this._list.destroy_all_children();
@@ -446,12 +554,15 @@ class Spotlight {
         // "Ask Will" is always the last row, under every suggestion (user,
         // 5 Dec). Which row starts selected (D-2.02-2): a match that starts
         // with the whole text ("visual studio code"), else Will for a
-        // sentence, else the best match.
+        // sentence, else the best match. With no match at all it is Will
+        // too, never the install row above it: "hi" and Enter asks Will
+        // instead of starting an install (UX-01).
         this._results = [...matches];
         if (apps.length === 0 && !record && !isSentence && query.length >= 2)
             this._results.push(this._installRow(query));
         this._results.push(will);
-        this._defaultIndex = isSentence && !prefixMatch ? this._results.length - 1 : 0;
+        this._defaultIndex = (isSentence && !prefixMatch) || matches.length === 0
+            ? this._results.length - 1 : 0;
         // Enter starts a recording only when the text is the whole command
         // ("record a skill"); otherwise the next row starts selected, down to
         // "Ask Will" (D-4.07-6, UX-06).
@@ -467,23 +578,17 @@ class Spotlight {
         for (const [i, result] of this._results.entries()) {
             const row = new ResultRow(result);
             row.connect('clicked', () => this._activate(i));
-            if (result.kind === 'record') {
-                // UX-06 (D-4.07-6): a row that appears, or scrolls, under a
-                // resting pointer gets a hover without the mouse moving, and
-                // Enter would then start a recording the text did not ask
-                // for. The record row is picked only when the mouse really
-                // moves over it.
-                row.connect('motion-event', () => {
-                    if (this._selected !== i && this._pointerMoved())
-                        this._pick(i, false);
-                    return Clutter.EVENT_PROPAGATE;
-                });
-            } else {
-                row.connect('notify::hover', () => {
-                    if (row.hover)
-                        this._pick(i, false);
-                });
-            }
+            // Only a pointer that really moves picks a row. A row that
+            // appears, or scrolls, under a resting pointer gets hover from the
+            // crossing events Mutter sends after a relayout, and must not
+            // steal the selection from what was typed; on the record row,
+            // Enter would then start a recording the text did not ask for
+            // (EXT-05, UX-06, D-4.07-6).
+            row.connect('motion-event', () => {
+                if (this._selected !== i && this._pointerMoved())
+                    this._pick(i, false);
+                return Clutter.EVENT_PROPAGATE;
+            });
             this._list.add_child(row);
             this._rows.push(row);
         }
@@ -534,17 +639,21 @@ class Spotlight {
             this._ghost.clutter_text.set_markup('');
             return;
         }
+        // Every kind of row says what Enter does; one missing here must
+        // show nothing rather than "undefined" (EXT-16).
         const action = {
             app: 'Open app', file: 'Open file', will: 'Ask Will', install: 'Ask Will to install',
-        }[result.kind];
+            record: result.title === 'Stop recording' ? 'Stop recording' : 'Start recording',
+        }[result.kind] ?? '';
+        const says = action ? ` — ${action}` : '';
         let rest;
         if (result.kind !== 'will' && result.kind !== 'install' &&
             result.title.toLowerCase().startsWith(typed.toLowerCase()))
-            rest = `${result.title.slice(typed.length)} — ${action}`;
+            rest = `${result.title.slice(typed.length)}${says}`;
         else if (result.kind === 'app' || result.kind === 'file')
             rest = ` — ${result.title}`;
         else
-            rest = ` — ${action}`;
+            rest = says;
         const esc = GLib.markup_escape_text;
         this._ghost.clutter_text.set_markup(
             `<span fgalpha="1">${esc(typed, -1)}</span>` +
@@ -612,6 +721,8 @@ class Spotlight {
                 return Clutter.EVENT_STOP;
             if (ctrl)
                 this._ext.sendToWill(query, this._entry);
+            else if (this._filesPending && !this._picked && !this._hasInstantMatch())
+                this._waitForFilesThenEnter(); // EXT-15
             else
                 this._activate(this._selected);
             return Clutter.EVENT_STOP;
@@ -620,8 +731,18 @@ class Spotlight {
         return Clutter.EVENT_PROPAGATE;
     }
 
+    // An app, or the exact record command, already matches the text: Enter
+    // never waits for file results then, so opening apps stays instant. A
+    // record row for a partial word ("teach") is never picked by Enter
+    // (D-4.07-6), so it doesn't count.
+    _hasInstantMatch() {
+        return this._results.some(r => r.kind === 'app' || (r.kind === 'record' && r.exact));
+    }
+
     destroy() {
         this.close(false);
+        this._cancelEnterWait();
+        this._cancelFileSearch();
         Main.overview.disconnect(this._overviewId);
         Main.layoutManager.disconnect(this._monitorsId);
         this._closing = false; // a fade still running must not touch it
@@ -632,11 +753,29 @@ class Spotlight {
 // ---------------------------------------------------------------------------
 
 export default class WispSpotlightExtension extends Extension {
+    // GNOME never calls disable() for an enable() that threw, so anything
+    // built before the throw would stay in the top bar until log-out:
+    // take it down here (EXT-27).
     enable() {
+        this._gen = (this._gen ?? 0) + 1;
+        this._enabled = true;
+        try {
+            this._build();
+        } catch (e) {
+            this.disable();
+            throw e;
+        }
+    }
+
+    _build() {
+        warnIfInternalsChanged();
         this._engine = new Engine();
         this._dots = new Dots(this.dir);
         this._dots.onChatClicked = chat => this._showChat(chat);
         this._dots.onShowAll = () => this._openHarness();
+        // The widget's "safety rules are off" row opens the Wisp app,
+        // which shows how to turn them back on (D-4.03-7).
+        this._dots.widget.onSafety = () => this._openHarness();
         this._approvals = new ApprovalPopups(this._dots.button,
             this.dir.get_child('will-icon.svg'),
             (request, choice) => this._answerApproval(request, choice));
@@ -645,6 +784,8 @@ export default class WispSpotlightExtension extends Extension {
         this.recorder = new Recorder({
             windowForPid: pid => this._link?.windowForPid(pid) ?? null,
             onStopped: (id, pid) => {
+                if (!this._enabled)
+                    return;
                 if (!this._link?.openRecording(id, pid))
                     Main.notify('Recording saved', 'Open the Wisp app’s Skills page to check it and teach Will.');
             },
@@ -664,11 +805,39 @@ export default class WispSpotlightExtension extends Extension {
         this._superKey = new SuperKey(() => this._onSuper());
         // Will's eyes and hands on the desktop (Phase 2.06, D-2.06-3)
         this._desktop = new DesktopControl(this);
+        // The extension stays on while the screen is locked (session-modes
+        // in metadata.json, EXT-02), so chats, questions and finished cron
+        // runs survive a lock. Nothing of Wisp's shows or answers there:
+        // dots.js, approvals.js and recorder.js hide themselves, Super and
+        // D-Bus Ask do nothing, desktop.js refuses Will's clicks and keys, and
+        // the spotlight and the desktop glow close here.
+        this._sessionId = Main.sessionMode.connect('updated', () => {
+            if (Main.sessionMode.isLocked) {
+                this._spotlight?.close(false);
+                this._desktop?.hideNow();
+            }
+        });
+        this._watchSafety();
     }
 
+    // Whether work begun in cycle `gen` may still act. GNOME can turn the
+    // extension off and on again in a moment (its rebase), and _enabled
+    // alone can't tell the new cycle from the old one: an await begun
+    // before must not touch the new dots (EXT-23).
+    _live(gen) {
+        return this._enabled && gen === this._gen;
+    }
+
+    // Also tidies up after an enable() that failed half way (EXT-27).
     disable() {
         this._desktop?.destroy();
         this._desktop = null;
+        this._gen = (this._gen ?? 0) + 1;
+        this._enabled = false;
+        if (this._sessionId)
+            Main.sessionMode.disconnect(this._sessionId);
+        this._sessionId = 0;
+        this._unwatchSafety();
         this.recorder?.destroy();
         this.recorder = null;
         this._crons?.destroy();
@@ -676,19 +845,27 @@ export default class WispSpotlightExtension extends Extension {
         this._notices?.destroy();
         this._notices = null;
         this._superKey?.destroy();
+        this._superKey = null;
         this._spotlight?.destroy();
+        this._spotlight = null;
         this._approvals?.destroy();
+        this._approvals = null;
         this._link?.destroy();
+        this._link = null;
         if (this._menuId)
             this._dots?.button.menu.disconnect(this._menuId);
-        this._dots?.destroy();
-        this._engine?.destroy();
-        this._superKey = this._spotlight = this._approvals = this._dots = this._engine = null;
-        this._link = null;
         this._menuId = 0;
+        this._dots?.destroy();
+        this._dots = null;
+        this._engine?.destroy();
+        this._engine = null;
     }
 
     _onSuper() {
+        // Nothing opens over the lock screen (EXT-02), and the key isn't a
+        // recording step there either.
+        if (Main.sessionMode.isLocked)
+            return;
         this.recorder?.noteKey('Super');
         const now = GLib.get_monotonic_time() / 1000;
         const doubleTap = now - this._lastTap < DOUBLE_TAP_MS;
@@ -723,8 +900,9 @@ export default class WispSpotlightExtension extends Extension {
         spark.set_position(sx, sy);
         spark.set_size(sw, sh);
 
+        const gen = this._gen;
         const target = await this._dots.target(chat);
-        if (!this._dots || !target) {
+        if (!this._live(gen) || !target) {
             spark.destroy();
             return;
         }
@@ -747,13 +925,22 @@ export default class WispSpotlightExtension extends Extension {
     // The Wisp Store's Send to agent (Phase 5.02, D-5.01-5): a new chat in
     // the background, like a prompt from the bar but with nothing flying,
     // since the store's window is in front. Its dot lights up at once.
+    // Refused while the screen is locked (EXT-02).
     askInBackground(prompt) {
-        if (!this._dots)
+        if (!this._enabled || !this._dots || Main.sessionMode.isLocked)
             return false;
         const chat = this._dots.add(new Chat(prompt, newSessionId()));
         this._dots.reveal(chat);
         this._startChat(chat).catch(logError);
         return true;
+    }
+
+    // desktop.js asks this before each of Will's clicks and keys: while one
+    // of his questions waits for an answer (in the popup or the Wisp app), he
+    // may not use the mouse or keyboard, so he can't click Allow on his own
+    // question (D-2.05-5).
+    questionWaiting() {
+        return (this._approvals?.pending() ?? 0) > 0;
     }
 
     // The Stop button on "Will is using your computer" (desktop.js): end
@@ -776,10 +963,21 @@ export default class WispSpotlightExtension extends Extension {
     // What the shell does with one run's events, whoever started it.
     _handlers(chat) {
         // A chat can have several runs (follow-ups sent from the Wisp app);
-        // only the newest one moves its dot.
+        // only the newest one moves its dot, and never one from before the
+        // extension was last turned off (EXT-23).
         const run = chat.runs = (chat.runs ?? 0) + 1;
-        const current = () => chat.runs === run;
+        const gen = this._gen;
+        const current = () => chat.runs === run && this._live(gen);
         return {
+            // The engine opened the run's event stream again after it broke
+            // (EXT-04) and Hermes replays the text from the start: begin the
+            // reply afresh. The engine replays only the text; questions
+            // already seen are skipped. Normally the stream just carries on
+            // from the last event, and this isn't called.
+            onRestart: () => {
+                if (current())
+                    chat.reply = '';
+            },
             onDelta: text => {
                 if (current())
                     chat.reply += text;
@@ -824,6 +1022,7 @@ export default class WispSpotlightExtension extends Extension {
     }
 
     async _startChat(chat) {
+        const gen = this._gen;
         const fail = (title, body) => {
             chat.error = body;
             this._setState(chat, ChatState.FAILED);
@@ -833,6 +1032,9 @@ export default class WispSpotlightExtension extends Extension {
             chat.runId = await this._engine.startChat(chat.prompt, chat.sessionId,
                 this._handlers(chat));
         } catch (e) {
+            // Turned off (log out) while it started: nothing to tell (EXT-23).
+            if (!this._live(gen) || e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                return;
             if (e.kind === 'not-set-up')
                 fail('Will is not set up yet', 'Connect an AI first. Until setup exists, see the Wisp spotlight README.');
             else
@@ -841,14 +1043,18 @@ export default class WispSpotlightExtension extends Extension {
     }
 
     // The user pressed Deny, Allow or Always allow on the popup.
+    // If the answer didn't reach the engine this throws on, and the popup
+    // keeps the question and says so: Will is still waiting, so the chat
+    // stays yellow and the user can answer again (EXT-08, UX-05).
     async _answerApproval(request, choice) {
         const chat = request.chat;
-        try {
-            await this._engine.answer(request, choice);
-        } catch (e) {
-            Main.notify('Will could not hear your answer', e.message);
-        }
-        // Drop it here too: the engine's echo may come later, or not at all.
+        const gen = this._gen;
+        // true: taken; false: the question had already gone (timed out, or
+        // answered elsewhere). Either way it is over here too: the engine's
+        // echo may come later, or not at all.
+        await this._engine.answer(request, choice);
+        if (!this._live(gen))
+            return;
         this._approvals?.resolve(chat, request.requestId);
         this._afterApproval(chat);
     }
@@ -915,6 +1121,73 @@ export default class WispSpotlightExtension extends Extension {
             Main.notify('All chats', 'The Wisp app is not installed.');
     }
 
+    // --- Will's safety rules (D-4.03-7, SEC-24) ---------------------------
+
+    // wisp-engine-check writes engine-status.json after the engine starts.
+    // "safety": "off" means the wisp-autonomy plugin is not running or
+    // approvals are not manual, so Will would act without asking. The
+    // widget then shows a row that opens the Wisp app. A missing or
+    // unreadable file means not off; the dots do not change.
+    _watchSafety() {
+        this._safetyCancellable = new Gio.Cancellable();
+        this._safetySerial = 0;
+        try {
+            this._safetyFile = Gio.File.new_for_path(runtimePath('engine-status.json'));
+        } catch (e) {
+            console.warn(`Wisp: can't find the engine status file: ${e.message}`);
+            return;
+        }
+        try {
+            this._safetyMonitor = this._safetyFile.monitor_file(Gio.FileMonitorFlags.NONE, null);
+            this._safetyMonitorId = this._safetyMonitor.connect('changed', (_m, _f, _o, event) => {
+                if (SAFETY_EVENTS.includes(event))
+                    this._readSafety().catch(logError);
+            });
+        } catch (e) {
+            console.warn(`Wisp: can't watch the engine status, checking every minute: ${e.message}`);
+            this._safetyMonitor = null;
+            this._safetyPollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, SAFETY_POLL_S, () => {
+                this._readSafety().catch(logError);
+                return GLib.SOURCE_CONTINUE;
+            });
+        }
+        this._readSafety().catch(logError);
+    }
+
+    async _readSafety() {
+        // Reads can finish out of order: only the newest one counts.
+        const serial = ++this._safetySerial;
+        let off = false;
+        try {
+            const [bytes] = await this._safetyFile.load_contents_async(this._safetyCancellable);
+            off = JSON.parse(new TextDecoder().decode(bytes))?.safety === 'off';
+        } catch (e) {
+            if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                return;
+            // No file yet, or caught half-written: not off. The next
+            // change reads it again.
+        }
+        if (serial !== this._safetySerial || !this._dots)
+            return;
+        this._dots.widget.setSafetyOff(off);
+    }
+
+    _unwatchSafety() {
+        this._safetyCancellable?.cancel();
+        this._safetyCancellable = null;
+        if (this._safetyMonitor) {
+            this._safetyMonitor.disconnect(this._safetyMonitorId);
+            this._safetyMonitor.cancel();
+            this._safetyMonitor = null;
+        }
+        this._safetyMonitorId = 0;
+        if (this._safetyPollId) {
+            GLib.source_remove(this._safetyPollId);
+            this._safetyPollId = 0;
+        }
+        this._safetyFile = null;
+    }
+
     // --- Scheduled jobs (Phase 4.03), called by crons.js -------------------
 
     _cronChat(row) {
@@ -938,6 +1211,9 @@ export default class WispSpotlightExtension extends Extension {
     // (D-4.03-2). A run with nothing to tell (its check saw no change)
     // just drops its dot.
     async _onCronFinished(row, outcome) {
+        const gen = this._gen;
+        if (!this._enabled)
+            return;
         if (outcome === 'quiet') {
             const chat = this._dots?.chats.find(c => c.sessionId === row.id);
             if (chat)
@@ -964,6 +1240,10 @@ export default class WispSpotlightExtension extends Extension {
         } catch {
             // The notification still says the job is done.
         }
+        // Turned off meanwhile, or off and on again: no notification from a
+        // gone extension, nor about a chat of the old dots (EXT-23).
+        if (!this._live(gen))
+            return;
         chat.reply = answer;
         this._notify(chat, outcome === 'failed'
             ? `Scheduled job had a problem: ${row.title || 'job'}`
@@ -973,6 +1253,9 @@ export default class WispSpotlightExtension extends Extension {
 
     // A notification from Will that opens the chat when clicked.
     _notify(chat, title, body) {
+        // Never a new notification source once turned off (EXT-23).
+        if (!this._enabled)
+            return;
         if (!this._notices) {
             this._notices = new MessageTray.Source({
                 title: 'Will',
@@ -988,6 +1271,8 @@ export default class WispSpotlightExtension extends Extension {
 
     // A click on a chat in the widget opens it in the Wisp app (chat-view).
     _showChat(chat) {
+        if (!this._enabled)
+            return; // a notification clicked after the extension went away
         const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
         // A chat that never reached the engine has nothing to show. A
         // scheduled run is always there, and is never followed live: its

@@ -45,6 +45,21 @@ grep -q '^GPGKey=' /usr/share/wisp/flatpak/flathub.flatpakrepo
 # Copy the repo's system_files/ into the image root
 cp -avf "/ctx/system_files"/. /
 
+# Default language and keyboard (D-1.04-3): en_US.UTF-8 with US keys, from
+# system_files/etc. No language pack is added for it, so the build stops if
+# the base image doesn't carry that locale. (No pipe into grep -q: with
+# pipefail, an early grep exit can fail the build through SIGPIPE.)
+grep -qx 'LANG=en_US.UTF-8' /etc/locale.conf
+grep -qx 'KEYMAP=us' /etc/vconsole.conf
+# The list itself stays out of the build log (set -x would print all of it).
+{ set +x; } 2>/dev/null
+locales="$(locale -a)"
+set -x
+if ! grep -qiE '^en_us\.utf-?8$' <<<"$locales"; then
+    echo 'en_US.UTF-8 is missing from the image (D-1.04-3)' >&2
+    exit 1
+fi
+
 # Window effects, picked by the user (D-7.04-3, D-7.04-4): Burn My Windows
 # (windows glide in and out as they open and close) and Compiz alike magic lamp
 # effect (a window pours into the bottom of the screen as it minimises).
@@ -154,6 +169,10 @@ test -x /usr/lib/wisp/hermes/libexec/hermes
 test -f /etc/hermes/image-provenance.json
 ln -sf /usr/lib/wisp/hermes/libexec/hermes /usr/bin/hermes
 test -x /usr/libexec/wisp/wisp-engine-setup
+# The health check that shows whether Will's safety rules loaded (D-4.03-7),
+# and the plugin part that checks Wisp's approval key (D-2.05-5)
+test -x /usr/libexec/wisp/wisp-engine-check
+test -f /usr/share/wisp/hermes-plugins/wisp-autonomy/guard.py
 # Self-building (D-4.06-3): Will's workshop tool and its Hermes plugin
 test -x /usr/libexec/wisp/wisp-workshop
 test -f /usr/share/wisp/hermes-plugins/wisp-self-building/plugin.yaml

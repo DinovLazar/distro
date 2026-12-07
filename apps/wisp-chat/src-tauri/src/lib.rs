@@ -13,8 +13,9 @@
 //! Memory (Phase 4.05) is `memory.rs`: the switch through that backend,
 //! Will's two notebooks read and changed on disk. Self-building (Phase
 //! 4.06) is `selfbuild.rs`: Will's workshop through `wisp-workshop`, his
-//! learning loop through the same backend. `taught.rs` keeps the Undo for
-//! the skill Will saves when taught a recording (D-4.07-5).
+//! learning loop through the same backend. `safety.rs` says whether Will's
+//! safety rules are on and turns them back on (D-4.03-7). `taught.rs` keeps
+//! the Undo for the skill Will saves when taught a recording (D-4.07-5).
 
 mod activity;
 mod backend;
@@ -27,6 +28,7 @@ mod phone;
 mod plugins;
 mod projects;
 mod recordings;
+mod safety;
 mod selfbuild;
 mod settings;
 mod skills;
@@ -203,6 +205,7 @@ pub fn run() {
             settings::autonomy_level,
             settings::set_autonomy_level,
             memory::memory,
+            memory::memory_on,
             memory::set_memory,
             memory::add_memory,
             memory::change_memory,
@@ -228,6 +231,8 @@ pub fn run() {
             selfbuild::set_self_building,
             selfbuild::undo_build,
             selfbuild::open_workshop,
+            safety::safety_status,
+            safety::fix_safety_rules,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,

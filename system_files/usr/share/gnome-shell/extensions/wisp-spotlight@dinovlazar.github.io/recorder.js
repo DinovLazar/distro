@@ -52,9 +52,11 @@
 //     typing in GNOME itself (the Super bar, the overview) count on any
 //     screen;
 //   - clicks on the recording button itself are not steps;
-//   - the recording pauses by itself when the screen locks;
+//   - the recording pauses by itself when the screen locks, one still
+//     counting down is dropped, and none starts on the lock screen;
 //   - the red button in the top bar shows the whole time, on the main
-//     screen like GNOME's top bar (D-2.05-8);
+//     screen like GNOME's top bar (D-2.05-8); it hides only on the lock
+//     screen, where the recording is paused anyway;
 //   - the folder is the user's alone (0700) and the files the shell writes
 //     are 0600 (SEC-23).
 
@@ -90,6 +92,16 @@ const BUTTONS = [
 // IBus purposes GNOME's input method reports for the focused text box
 // (misc/inputMethod.js keeps it in _purpose): PASSWORD = 8, PIN = 9.
 const SECRET_PURPOSES = new Set([8, 9]);
+
+// The input method's private fields typing is read from. If a new GNOME
+// renamed one, no typed text is recorded at all, since a missing _purpose
+// could let a password through (EXT-27). extension.js warns about it.
+const IM_FIELDS = ['_currentFocus', '_purpose', '_surroundingText'];
+
+export function inputMethodFieldsMissing() {
+    const im = Main.inputMethod;
+    return IM_FIELDS.filter(f => !im || !(f in im));
+}
 
 const KEY_NAMES = new Map([
     [Clutter.KEY_Return, 'Enter'], [Clutter.KEY_KP_Enter, 'Enter'], [Clutter.KEY_ISO_Enter, 'Enter'],
@@ -261,9 +273,12 @@ export class Recorder {
 
     // --- Start, pause, stop ------------------------------------------------
 
-    /** Start a new recording; returns its id ('' if one already runs). */
+    /**
+     * Start a new recording; returns its id ('' if one already runs, or the
+     * screen is locked: StartRecording is refused there, EXT-02).
+     */
     start(pid = 0) {
-        if (this.active)
+        if (this.active || Main.sessionMode.isLocked)
             return '';
         // D-4.07-6: the screen with the pointer is the one recorded.
         const lm = Main.layoutManager;
@@ -322,11 +337,33 @@ export class Recorder {
         this._sync();
         this._countdown(COUNTDOWN);
 
-        this._lockId = Main.sessionMode.connect('updated', () => {
-            if (Main.sessionMode.isLocked && this._state === RecState.RECORDING)
-                this.togglePause();
-        });
+        this._lockId = Main.sessionMode.connect('updated', () => this._onSessionUpdated());
         return this._id;
+    }
+
+    // The extension stays on while the screen is locked (EXT-02, D-4.07-4).
+    // On lock a recording pauses, one still counting down is dropped, and
+    // the red button hides. On unlock the button comes back and the
+    // recording stays paused until the user goes on from it.
+    _onSessionUpdated() {
+        if (!Main.sessionMode.isLocked) {
+            this._button?.show();
+            this._buildSwitches();
+            return;
+        }
+        if (this._state === RecState.STARTING) {
+            this.discard({quiet: true});
+            return;
+        }
+        if (this._state === RecState.RECORDING)
+            this.togglePause();
+        this._button?.menu.close();
+        this._button?.hide();
+        // "Use this screen instead" sits in top chrome, above the lock
+        // screen: it goes too, and comes back after unlock.
+        this._dropSwitches();
+        this._toastActor?.destroy();
+        this._toastActor = null;
     }
 
     _countdown(n) {
@@ -349,6 +386,11 @@ export class Recorder {
                     this._countdown(n - 1);
                 return GLib.SOURCE_REMOVE;
             });
+            return;
+        }
+        // Never begins on the lock screen (EXT-02).
+        if (Main.sessionMode.isLocked) {
+            this.discard({quiet: true});
             return;
         }
         this._begin();
@@ -450,8 +492,11 @@ export class Recorder {
         return true;
     }
 
-    /** Throw the recording away: nothing is kept. */
-    discard() {
+    /**
+     * Throw the recording away: nothing is kept. `quiet`: no "thrown away"
+     * message (the screen locked during the countdown, or log-out).
+     */
+    discard({quiet = false} = {}) {
         if (!this.active || this._stopping)
             return;
         this._unhook();
@@ -462,12 +507,20 @@ export class Recorder {
         const busy = Promise.all([this._micStop(), this._pending, this._saving]);
         this._finish(RecState.DISCARDED);
         busy.catch(logError).then(() => removeRecording(dir));
-        this._toast('Recording thrown away', 1600);
+        if (!quiet)
+            this._toast('Recording thrown away', 1600);
+        this._bringBackWindow();
+    }
+
+    // The Wisp window that stepped aside when the recording started.
+    _bringBackWindow() {
         const win = this._pid ? this._host.windowForPid(this._pid) : null;
-        if (win) {
-            win.unminimize();
+        if (!win)
+            return;
+        win.unminimize();
+        // Behind the lock screen it waits; it is there after unlock.
+        if (!Main.sessionMode.isLocked)
             Main.activateWindow(win);
-        }
     }
 
     _finish(state) {
@@ -504,8 +557,9 @@ export class Recorder {
     }
 
     destroy() {
-        // The extension going away (log out, screen lock in some setups):
-        // keep what was recorded so far rather than lose it.
+        // The extension going away (log out, or turned off; a screen lock
+        // no longer does this, EXT-02): keep what was recorded so far
+        // rather than lose it, and give back the window that stepped aside.
         if (this.active && this._state !== RecState.STARTING) {
             this._flushTyping();
             this._unhook();
@@ -524,8 +578,9 @@ export class Recorder {
             this._dropDelayedShots();
             this._save(true);
             this._finish(RecState.STOPPED);
+            this._bringBackWindow();
         } else if (this.active) {
-            this.discard();
+            this.discard({quiet: true});
         }
         this._toastActor?.destroy();
         this._toastActor = null;
@@ -631,7 +686,7 @@ export class Recorder {
     _buildSwitches() {
         this._dropSwitches();
         const lm = Main.layoutManager;
-        if (!this.active || this._stopping || lm.monitors.length < 2)
+        if (!this.active || this._stopping || lm.monitors.length < 2 || Main.sessionMode.isLocked)
             return;
         for (const m of lm.monitors) {
             const index = m.index;
@@ -671,7 +726,7 @@ export class Recorder {
 
     _useMonitor(index) {
         const m = Main.layoutManager.monitors[index];
-        if (!m || !this.active || this._stopping || index === this._monitor?.index)
+        if (Main.sessionMode.isLocked || !m || !this.active || this._stopping || index === this._monitor?.index)
             return;
         this._flushTyping();
         this._setMonitor(m);
@@ -891,7 +946,7 @@ export class Recorder {
 
     // Typing in an app: the box's text, each time it changes.
     _onText() {
-        if (this._state !== RecState.RECORDING || this._stopping)
+        if (this._state !== RecState.RECORDING || this._stopping || inputMethodFieldsMissing().length > 0)
             return;
         const im = Main.inputMethod;
         const focus = im._currentFocus;
@@ -1225,6 +1280,9 @@ export class Recorder {
     // --- A message in the middle of the screen -----------------------------------
 
     _toast(text, ms) {
+        // Nothing of Wisp's shows over the lock screen (EXT-02).
+        if (Main.sessionMode.isLocked)
+            return;
         this._toastActor?.destroy();
         this._toastActor = null;
         // On the recorded screen (GAP2-10); with no screen at all, nothing

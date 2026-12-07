@@ -9,7 +9,11 @@
 //! When a chat in a project talks to Will, `instructions_for` tells Will
 //! the project's name, folder and notes (`engine::send_message`).
 
-use std::path::PathBuf;
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::os::unix::io::AsRawFd;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -27,7 +31,8 @@ pub struct Project {
     /// The chats in the project (Hermes session ids), newest first.
     #[serde(default)]
     pub chats: Vec<String>,
-    /// Seconds since 1970.
+    /// Seconds since 1970. A project without it (a hand edit) still loads.
+    #[serde(default)]
     pub created: u64,
 }
 
@@ -37,7 +42,9 @@ struct Store {
     projects: Vec<Project>,
 }
 
-/// One change at a time: two quick clicks must not lose an update.
+/// One change at a time: two quick clicks must not lose an update. Each
+/// Wisp window is its own process (D-3.02-3), so `change` also takes a file
+/// lock that the other windows see.
 static LOCK: Mutex<()> = Mutex::new(());
 
 fn home() -> PathBuf {
@@ -59,29 +66,96 @@ fn projects_root() -> PathBuf {
         .unwrap_or_else(|| home().join("Projects"))
 }
 
-fn load() -> Store {
-    std::fs::read_to_string(store_path())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+/// The list, or why it can't be had. A missing file is an empty list; one
+/// that can't be read or parsed is an error, so a change never saves over
+/// it (CHB-05).
+fn load() -> Result<Store, String> {
+    let path = store_path();
+    let text = match std::fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Store::default()),
+        Err(e) => return Err(format!("Couldn’t read your projects ({e}).")),
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        keep_broken(&path, &text);
+        format!("Your projects file can’t be read, so Wisp left it as it is ({e}).")
+    })
+}
+
+/// A copy of a projects file that didn't parse, `projects.json.broken-<secs>`,
+/// made once however often it is read.
+fn keep_broken(path: &Path, text: &str) {
+    let Some(dir) = path.parent() else { return };
+    let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+    let prefix = format!("{name}.broken-");
+    let kept = std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+        e.file_name().to_string_lossy().starts_with(&prefix) && std::fs::read_to_string(e.path()).is_ok_and(|t| t == text)
+    });
+    if !kept {
+        let secs = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+        let _ = std::fs::copy(path, dir.join(format!("{prefix}{secs}")));
+    }
+}
+
+/// An exclusive flock on `projects.json.lock`, held until the returned file
+/// is dropped, so two windows never change the list at once.
+fn lock_store(path: &Path) -> Result<File, String> {
+    let fail = |e: std::io::Error| format!("Couldn’t save your projects ({e}).");
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(fail)?;
+    }
+    let mut name = path.as_os_str().to_owned();
+    name.push(".lock");
+    let f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(PathBuf::from(name))
+        .map_err(fail)?;
+    loop {
+        // SAFETY: a plain flock on a file descriptor we own; it is released
+        // when the file closes.
+        if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0 {
+            return Ok(f);
+        }
+        // A signal that arrives while it waits is no failure: wait again.
+        let e = std::io::Error::last_os_error();
+        if e.kind() != std::io::ErrorKind::Interrupted {
+            return Err(fail(e));
+        }
+    }
 }
 
 fn save(store: &Store) -> Result<(), String> {
     let path = store_path();
+    let fail = |e: std::io::Error| format!("Couldn’t save your projects ({e}).");
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("Couldn’t save your projects ({e})."))?;
+        std::fs::create_dir_all(dir).map_err(fail)?;
     }
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
-    // Write beside it, then swap, so a crash never leaves half a file.
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| format!("Couldn’t save your projects ({e})."))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Couldn’t save your projects ({e})."))
+    // Write beside it, then swap, so a crash never leaves half a file. The
+    // temp file is this process's own, and on disk before the swap.
+    let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
+    let written = File::create(&tmp).and_then(|mut f| {
+        f.write_all(text.as_bytes())?;
+        f.sync_all()
+    });
+    written.and_then(|()| std::fs::rename(&tmp, &path)).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        fail(e)
+    })
 }
 
-/// Load, change and save the list under the lock.
+/// Load, change and save the list under the locks. It may wait for another
+/// window and for the disk, so the commands that use it run off the main
+/// thread (`command(async)`), where a wait can't freeze the window.
 fn change<T>(f: impl FnOnce(&mut Store) -> Result<T, String>) -> Result<T, String> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let mut store = load();
+    let _file = lock_store(&store_path())?;
+    let mut store = load()?;
     let out = f(&mut store)?;
     save(&store)?;
     Ok(out)
@@ -113,17 +187,18 @@ fn find<'a>(store: &'a mut Store, id: &str) -> Result<&'a mut Project, String> {
         .ok_or_else(|| "That project is gone.".to_string())
 }
 
-/// Every project, newest first.
+/// Every project, newest first. A file that can't be read is an error, not
+/// an empty list, so the window can say so.
 #[tauri::command]
-pub fn list_projects() -> Vec<Project> {
-    let mut projects = load().projects;
+pub fn list_projects() -> Result<Vec<Project>, String> {
+    let mut projects = load()?.projects;
     projects.sort_by(|a, b| b.created.cmp(&a.created));
-    projects
+    Ok(projects)
 }
 
 /// A new project with a new, empty folder of its own: `~/Projects/<name>`,
 /// or `<name> 2` and so on if that folder is already there.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_project(name: String) -> Result<Project, String> {
     let name = clean_name(&name)?;
     change(|store| {
@@ -152,7 +227,7 @@ pub fn create_project(name: String) -> Result<Project, String> {
 }
 
 /// A new name. The folder keeps its name: Will and other apps may use it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_project(id: String, name: String) -> Result<Project, String> {
     let name = clean_name(&name)?;
     change(|store| {
@@ -162,7 +237,7 @@ pub fn rename_project(id: String, name: String) -> Result<Project, String> {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_project_notes(id: String, notes: String) -> Result<(), String> {
     change(|store| {
         find(store, &id)?.notes = notes.trim_end().to_string();
@@ -172,7 +247,7 @@ pub fn set_project_notes(id: String, notes: String) -> Result<(), String> {
 
 /// Take the project away. Its chats stay in the chat list and its folder
 /// stays on disk, with everything in it.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_project(id: String) -> Result<(), String> {
     change(|store| {
         store.projects.retain(|p| p.id != id);
@@ -184,7 +259,7 @@ pub fn delete_project(id: String) -> Result<(), String> {
 /// opened this way, so the window needs no wider permission.
 #[tauri::command]
 pub fn open_project_folder(id: String) -> Result<(), String> {
-    let store = load();
+    let store = load()?;
     let p = store.projects.iter().find(|p| p.id == id).ok_or("That project is gone.")?;
     std::fs::create_dir_all(&p.folder).map_err(|e| format!("Couldn’t find the project’s folder ({e})."))?;
     tauri_plugin_opener::open_path(&p.folder, None::<&str>).map_err(|e| format!("Couldn’t open the folder ({e})."))
@@ -192,7 +267,7 @@ pub fn open_project_folder(id: String) -> Result<(), String> {
 
 /// Put a chat in a project, or (`project` None) in no project. A chat is in
 /// one project at most.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn move_chat(chat: String, project: Option<String>) -> Result<(), String> {
     change(|store| {
         if let Some(id) = &project {
@@ -218,9 +293,10 @@ pub fn forget_chat(chat: &str) {
     });
 }
 
-/// What Will is told in a chat that belongs to a project, or None.
+/// What Will is told in a chat that belongs to a project, or None (also
+/// when the projects file can't be read: the chat still goes ahead).
 pub fn instructions_for(chat: &str) -> Option<String> {
-    let store = load();
+    let store = load().ok()?;
     let p = store.projects.iter().find(|p| p.chats.iter().any(|c| c == chat))?;
     let mut text = format!(
         "This chat is part of the user's project \"{}\". The project's folder is {}. \
@@ -271,9 +347,9 @@ mod tests {
 
         move_chat("chat-1".into(), Some(a.id.clone())).unwrap();
         move_chat("chat-2".into(), Some(a.id.clone())).unwrap();
-        assert_eq!(list_projects().iter().find(|p| p.id == a.id).unwrap().chats, ["chat-2", "chat-1"]);
+        assert_eq!(list_projects().unwrap().iter().find(|p| p.id == a.id).unwrap().chats, ["chat-2", "chat-1"]);
         move_chat("chat-1".into(), Some(b.id.clone())).unwrap();
-        let all = list_projects();
+        let all = list_projects().unwrap();
         assert_eq!(all.iter().find(|p| p.id == a.id).unwrap().chats, ["chat-2"]);
         assert_eq!(all.iter().find(|p| p.id == b.id).unwrap().chats, ["chat-1"]);
         assert!(move_chat("chat-1".into(), Some("nope".into())).is_err());
@@ -292,8 +368,41 @@ mod tests {
         assert!(instructions_for("chat-1").is_none());
 
         delete_project(a.id.clone()).unwrap();
-        assert_eq!(list_projects().len(), 1);
+        assert_eq!(list_projects().unwrap().len(), 1);
         assert!(std::path::Path::new(&a.folder).is_dir(), "the folder stays");
+
+        let wisp = dir.join("config/wisp");
+        let file = wisp.join("projects.json");
+        let names = || -> Vec<String> {
+            let mut n: Vec<String> =
+                std::fs::read_dir(&wisp).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+            n.sort();
+            n
+        };
+        assert!(!names().iter().any(|n| n.ends_with(".tmp")), "no temp file left behind: {:?}", names());
+        assert!(names().iter().any(|n| n == "projects.json.lock"), "changes take the file lock other windows see");
+
+        // CHB-05: a file that can't be read is an error, kept as it is and
+        // copied once, and no change saves over it.
+        let damaged = "{ \"projects\": [ oops";
+        std::fs::write(&file, damaged).unwrap();
+        assert!(list_projects().err().unwrap().contains("left it as it is"));
+        assert!(create_project("Lost".into()).is_err());
+        assert!(!dir.join("Projects/Lost").exists(), "no folder for a project that couldn't be saved");
+        assert!(set_project_notes(b.id.clone(), "x".into()).is_err());
+        assert!(move_chat("chat-1".into(), Some(b.id.clone())).is_err());
+        forget_chat("chat-1");
+        assert!(instructions_for("chat-1").is_none());
+        assert!(list_projects().is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), damaged, "never saved over");
+        let broken: Vec<String> = names().into_iter().filter(|n| n.starts_with("projects.json.broken-")).collect();
+        assert_eq!(broken.len(), 1, "one copy, however often it is read: {broken:?}");
+        assert_eq!(std::fs::read_to_string(wisp.join(&broken[0])).unwrap(), damaged);
+
+        // A project without `created` (a hand edit) still loads.
+        std::fs::write(&file, r#"{"projects": [{"id": "old", "name": "Old", "folder": "/nowhere"}]}"#).unwrap();
+        let old = list_projects().unwrap();
+        assert_eq!((old.len(), old[0].id.as_str(), old[0].created), (1, "old", 0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

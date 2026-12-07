@@ -80,6 +80,7 @@ export class Dots {
         this._dots = new Map(); // chat id -> St.Widget
         this._expireIds = new Map(); // chat id -> timeout id
         this._blinkIds = new Map(); // chat id -> timeout id
+        this._targetWaits = new Set(); // target() calls still waiting: each gives up
 
         this.box = new St.BoxLayout({
             style_class: 'wisp-dots',
@@ -112,25 +113,48 @@ export class Dots {
         this.button.add_style_class_name('wisp-dots-button');
         this.button.add_child(this.box);
         this.button.hide();
-        this.widget = new ChatWidget(this.button.menu,
-            extDir.get_child('will-icon.svg'), () => this.chats,
-            chat => this.onChatClicked?.(chat), () => this.onShowAll?.());
+        try {
+            this.widget = new ChatWidget(this.button.menu,
+                extDir.get_child('will-icon.svg'), () => this.chats,
+                chat => this.onChatClicked?.(chat), () => this.onShowAll?.());
+        } catch (e) {
+            // The button's menu already sits in the stage: take it away
+            // with the button rather than leave it there (EXT-27).
+            this._themeContext.disconnect(this._scaleId);
+            this.button.destroy();
+            throw e;
+        }
         this.button.connect('enter-event', () => {
-            if (!this.button.menu.isOpen)
+            if (!this.button.menu.isOpen && !Main.sessionMode.isLocked)
                 this.button.menu.open();
         });
-        Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
+        // Into the top bar: if that or anything below throws, take it all
+        // down again, since disable() never gets a half-built Dots (EXT-27).
+        try {
+            Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
 
-        // Left of everything on the right of the top bar (tray icons, then
-        // volume, network and power stay at the far right; the user, 5 Dec).
-        // Tray icons can arrive later and land at the start too, so keep
-        // the dots first.
-        const right = Main.panel._rightBox;
-        const container = this.button.container;
-        this._childAddedId = right.connect('child-added', (_box, child) => {
-            if (child !== container && right.get_child_at_index(0) !== container)
-                right.set_child_at_index(container, 0);
-        });
+            // Left of everything on the right of the top bar (tray icons,
+            // then volume, network and power stay at the far right; the
+            // user, 5 Dec). Tray icons can arrive later and land at the
+            // start too, so keep the dots first. _rightBox is GNOME's
+            // private field: without it the dots just stay where the top
+            // bar put them (EXT-27).
+            const right = this._rightBox = Main.panel._rightBox ?? null;
+            const container = this.button.container;
+            this._childAddedId = right?.connect('child-added', (_box, child) => {
+                if (child !== container && right.get_child_at_index(0) !== container)
+                    right.set_child_at_index(container, 0);
+            }) ?? 0;
+
+            // The extension stays on while the screen is locked (EXT-02):
+            // the chats and their timers carry on, but the dots and the
+            // widget don't show on the lock screen.
+            this._lockId = Main.sessionMode.connect('updated', () => this._syncLock());
+            this._syncLock();
+        } catch (e) {
+            this.destroy();
+            throw e;
+        }
     }
 
     get chats() {
@@ -219,11 +243,14 @@ export class Dots {
     // Where the chat's dot is, in stage coordinates (its centre). A new dot
     // has no place on screen until the top bar lays it out, so this waits
     // for its first allocation (at most a few frames).
+    // Resolves null if the chat or the dots go away meanwhile (EXT-23).
     target(chat) {
         const dot = this._dots.get(chat.id);
-        if (!dot)
+        if (!dot || this._destroyed)
             return Promise.resolve(null);
         const centre = () => {
+            if (this._destroyed || this._dots.get(chat.id) !== dot)
+                return null;
             const [x, y] = dot.get_transformed_position();
             const [w, h] = dot.get_transformed_size();
             return [x + w / 2, y + h / 2];
@@ -232,18 +259,25 @@ export class Dots {
             return Promise.resolve(centre());
         return new Promise(resolve => {
             let timeoutId = 0;
-            const handlerId = dot.connect('notify::allocation', () => done());
-            const done = () => {
-                dot.disconnect(handlerId);
+            let handlerId = 0;
+            const finish = place => {
+                this._targetWaits.delete(giveUp);
+                if (handlerId)
+                    dot.disconnect(handlerId);
+                handlerId = 0;
                 if (timeoutId)
                     GLib.source_remove(timeoutId);
-                resolve(centre());
+                timeoutId = 0;
+                resolve(place);
             };
+            const giveUp = () => finish(null);
+            handlerId = dot.connect('notify::allocation', () => finish(centre()));
             timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
                 timeoutId = 0;
-                done();
+                finish(centre());
                 return GLib.SOURCE_REMOVE;
             });
+            this._targetWaits.add(giveUp);
         });
     }
 
@@ -261,10 +295,15 @@ export class Dots {
         });
         this._more.text = `+${hidden}`;
         this._more.visible = hidden > 0;
-        this.button.visible = this._chats.length > 0;
+        this._syncLock();
+        this.widget?.refresh();
+    }
+
+    // The button shows while there are chats, and never on the lock screen.
+    _syncLock() {
+        this.button.visible = this._chats.length > 0 && !Main.sessionMode.isLocked;
         if (!this.button.visible)
             this.button.menu.close();
-        this.widget?.refresh();
     }
 
     _updateSpacing() {
@@ -338,6 +377,13 @@ export class Dots {
 
     destroy() {
         this._destroyed = true;
+        if (this._lockId)
+            Main.sessionMode.disconnect(this._lockId);
+        this._lockId = 0;
+        // A fly animation waiting for its dot's place gets null and stops.
+        for (const giveUp of [...this._targetWaits])
+            giveUp();
+        this._targetWaits.clear();
         for (const id of this._expireIds.values())
             GLib.source_remove(id);
         this._expireIds.clear();
@@ -350,7 +396,9 @@ export class Dots {
         }
         this._dots.clear();
         this._themeContext.disconnect(this._scaleId);
-        Main.panel._rightBox.disconnect(this._childAddedId);
+        if (this._childAddedId)
+            this._rightBox?.disconnect(this._childAddedId);
+        this._childAddedId = 0;
         this.widget.destroy();
         this.button.destroy();
     }

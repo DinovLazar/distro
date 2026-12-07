@@ -12,6 +12,13 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   extension. Each chat is a Hermes session with its own id (`wisp-…`).
 - Streams Will's answer as Markdown (marked + DOMPurify), shows what Will is
   doing ("Running a command", "Searching the web") and has a stop button.
+- **Links** in an answer open in the browser, never in the window: web
+  (`http`, `https`) and mail links only (D-3.01-7). Any other link, such as a
+  local file, shows a short note instead of doing nothing (CHF-25).
+- **Will away**: if Will's engine stops answering in the middle of a chat, a
+  note under the chat says so, with Try again, and the app looks again by
+  itself (after 2, 4, 8 and 16 s, then every 30 s, and when the window gets
+  focus). A message that couldn't go goes back into the box (CHF-03).
 - **Allow/deny inside the chat:** when Will needs a yes during this chat, the
   question shows in the chat itself, with the same buttons and rules as the
   popups over the taskbar dots (D-2.05-1). See "Open ends" below.
@@ -36,7 +43,9 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   - `wisp-chat --chat <id> [--run <id>]` opens a chat, however it was started
     (Super, this app, or Hermes's own doors). If Will is still on it, the
     answer so far shows at once and the rest streams in (with its allow/deny
-    question, if any). The taskbar widget opens chats this way.
+    question, if any). The taskbar widget opens chats this way. The question's
+    buttons take clicks only 700 ms after it appears, after the window comes
+    back, or after the card moves, like the popup over the dots (D-2.05-6).
   - **All chats**: every saved chat, newest first, grouped by day, with a
     search; chats from outside Wisp carry a label ("Terminal"), chats Will is
     on show their dot colour. Since Phase 3.03 it is extended-view's left
@@ -86,8 +95,13 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     list and before its title in the header (click it to open the project).
   - Every message in a project's chat tells Will the project's name, folder and
     notes (Hermes's per-run `instructions`, added to the system prompt).
+    Notes for Will save as you type, a moment after the last key, with a
+    short "Saved" by the label, and when the page is left (CHF-09).
   - The project list is Wisp's own: `~/.config/wisp/projects.json`
-    (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves.
+    (`src-tauri/src/projects.rs`). Hermes keeps the chats themselves. Each
+    change takes `projects.json.lock`, so two Wisp windows never save over
+    each other; a file that can't be read is left as it is, copied once to
+    `projects.json.broken-<time>`, and the app says so (CHB-05).
 - **Crons, Skills and Plugins** (Phase 4.03, D-4.03-1 to 6), pages in the
   right panel:
   - **Crons**: Will's scheduled jobs (Hermes's `/api/jobs`). **New job** opens
@@ -105,15 +119,26 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   - **Plugins**: Will's add-ons (Wisp's `wisp-autonomy` first, what you added,
     Hermes's disk-cleanup and security-guidance) with switches; turning off
     `wisp-autonomy` asks first. **Add plugins** searches Hermes's catalog, or
-    installs from a GitHub link after a "nobody reviewed this" warning.
+    installs from a GitHub link after a "nobody reviewed this" warning, which
+    also says such a plugin can turn off Will's safety questions (D-4.03-7).
   - Skills and plugins go through Hermes's own command line
-    (`src-tauri/src/hermes.rs` finds `hermes`: `$WISP_HERMES_BIN`, `$PATH`,
-    `~/.local/bin`, `~/.hermes/hermes-agent/venv/bin`, `/usr/bin`).
+    (`src-tauri/src/hermes.rs` finds `hermes`: `$WISP_HERMES_BIN` in debug
+    builds only (`cargo test`, `tauri dev`), `$PATH`, `~/.local/bin`,
+    `~/.hermes/hermes-agent/venv/bin`, `/usr/bin`).
+  - **Safety banner** (D-4.03-7): when the engine's health check
+    (`/run/user/<uid>/wisp/engine-status.json`) says Will's safety rules are
+    off, the chat shows "Will’s safety rules are off" with a button that turns
+    them back on and restarts the engine (`src-tauri/src/safety.rs`,
+    `src/components/SafetyBanner.svelte`, `src/lib/safety.ts`). A missing
+    status file shows nothing.
 - **Usage, Activity, Phone chat and Settings** (Phase 4.04, D-4.04-1 to 6),
   pages in the right panel. Usage, Phone chat and Settings talk to `hermes
   serve`, Hermes's own desktop backend, which the app starts the first time a
-  page needs it and stops after 10 quiet minutes (`backend.rs`, D-4.04-5);
-  Activity reads the chats from Hermes's API server:
+  page needs it (`backend.rs`, D-4.04-5). Only one runs per computer, so all
+  Wisp windows share it (D-4.04-7): the window that starts it leaves its
+  address and key in a private file, `$XDG_RUNTIME_DIR/wisp/settings-backend.json`,
+  and stops it once every window has left it alone for 10 minutes, or when
+  that window closes. Activity reads the chats from Hermes's API server:
   - **Usage**: tokens and cost for 7, 30 or 90 days, a bar per day, models
     and the most used steps; plan limits when the provider reports them.
   - **Activity**: every step Will took, newest first across chats, live; a
@@ -121,11 +146,18 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     filter.
   - **Phone chat**: Telegram (quick QR through Nous Research's setup service,
     or a BotFather key), WhatsApp (QR, your own number or one just for Will),
-    Signal, Discord and Slack (a short form); switches and Forget.
+    Signal, Discord and Slack (a short form); switches and Forget. A change
+    that needs Will's engine to restart waits until Will is free, so a task
+    isn't cut off: the page says so, and the window restarts it once no dot
+    and no chat on Hermes's side (a phone chat, a scheduled job) is busy
+    (CHB-07). If the window closes first, the change starts with Will's next
+    start.
   - **Settings**: AI providers (Sign in with ChatGPT, Claude Pro or Max only
     through Claude Code, API keys checked before saving, local models), the
     model for new chats, how long Will thinks, how careful Will is
-    (`~/.config/wisp/autonomy.json`), and apps and services through MCP.
+    (always `~/.config/wisp/autonomy.json`, whatever `XDG_CONFIG_HOME` says,
+    the same file the autonomy plugin reads: CHB-20, SEC-22), and apps and
+    services through MCP.
 - **Memory** (Phase 4.05, D-4.05-1 to 4), off by default: one switch (Hermes's
   `memory.memory_enabled` and `user_profile_enabled`, through `hermes serve`),
   then Will's two notebooks, "About you" (`~/.hermes/memories/USER.md`) and
@@ -146,6 +178,7 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | `src-tauri/src/projects.rs` | Projects (4.02): the list in `~/.config/wisp/projects.json`, their folders, and what Will is told in a project's chats |
 | `src-tauri/src/crons.rs`, `skills.rs`, `plugins.rs`, `hermes.rs` | Crons, Skills and Plugins (4.03); `hermes.rs` runs Hermes's command line |
 | `src-tauri/src/backend.rs`, `usage.rs`, `activity.rs`, `phone.rs`, `settings.rs` | Usage, Activity, Phone chat and Settings (4.04); `backend.rs` starts and stops `hermes serve` |
+| `src-tauri/src/safety.rs`, `src/components/SafetyBanner.svelte`, `src/lib/safety.ts` | Will's safety-rules status from the engine's health check, the banner and its one-click fix (D-4.03-7) |
 | `src-tauri/src/memory.rs` | Memory (4.05): the switch and Will's two notebooks |
 | `src-tauri/src/live_tests.rs` | 4.04 and 4.05 tests against a real Hermes: `WISP_LIVE_HERMES=1 HERMES_HOME=… WISP_HERMES_BIN=… cargo test --lib live_hermes` (or `live_memory`) `-- --ignored` |
 | `src-tauri/src/harness_tests.rs`, `src-tauri/test-fixtures/` | Tests for 4.03 against stand-ins for Hermes's API server and command line (`cargo test`) |
@@ -180,7 +213,7 @@ D-3.01-3) and installs `/usr/bin/wisp-chat`, the launcher and the icon
 its Python. The speech model (~150 MB, "base") downloads on first use.
 
 For voice on a hand-installed Hermes: install it with the `voice` extra
-(`uv sync --extra voice`). `WISP_HERMES_PYTHON` can point at Hermes's Python if
+(`uv sync --extra voice`). `WISP_HERMES_PYTHON` (development builds only) can point at Hermes's Python if
 `hermes` is not on `PATH`.
 
 - **Self-building** (Phase 4.06, D-4.06-1 to 3): one switch, off by
@@ -189,7 +222,7 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
   it touched, and undoes any of them (also while off: off keeps what Will
   built). `src/components/SelfBuildingPage.svelte`, `src-tauri/src/selfbuild.rs`,
   which runs `/usr/libexec/wisp/wisp-workshop` (`WISP_WORKSHOP_BIN` to point
-  elsewhere).
+  elsewhere, in debug builds only: `cargo test`, `tauri dev`).
 - **Skill recording** (Phase 4.07, D-4.07-1 to 6): "Record a skill" on the
   Skills page (or `wisp-chat --recording <id>` from the Super bar's red
   button) asks the GNOME Shell extension to record. It records one screen,
@@ -207,7 +240,7 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
   and one that can't be opened can still be deleted (CHB-V01).
   `src/components/RecordingPage.svelte`, `src-tauri/src/recordings.rs`, which
   runs `/usr/libexec/wisp/wisp-recording` with Hermes's Python
-  (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point elsewhere).
+  (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point elsewhere, in development builds only).
 
 ## Open ends
 

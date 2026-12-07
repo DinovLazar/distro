@@ -3,11 +3,12 @@
 Phases 2.02 to 2.05, linked with the Wisp app in Phase 3.02. Tap **Super** to open the spotlight; **double-tap Super** for GNOME's overview (D-2.02-1). The apps view stays on **Super+A**.
 
 - Type an app name: Enter opens it.
-- Type a file name: matches come from the Files app's search, like the GNOME overview.
+- Type a file name: matches come from the Files app's search, like the GNOME overview. An Enter pressed before they arrive waits for them a moment (at most 0.4 s), unless an app already matches.
 - Type a sentence (3 or more words), or press **Ctrl+Enter**: the prompt flies to the right of the top bar and becomes a **taskbar dot** (Phase 2.03).
-- An app that is not installed gets an "Ask Will to install" row.
+- Text that matches nothing starts with "Ask Will" picked. An app that is not installed gets an "Ask Will to install" row above it.
+- Only a mouse that moves picks a row; a pointer resting where the list appears doesn't.
 - On a short screen the bar moves up and its results scroll, so "Ask Will" stays on screen.
-- Escape or a click outside closes it.
+- Escape, or a click or tap outside the bar, closes it.
 
 ## Taskbar dots (Phase 2.03)
 
@@ -20,9 +21,20 @@ One dot per active chat, on the right of the top bar just left of the tray, volu
 | Green | An answer is ready |
 | Gray | Seen (or failed); the dot goes away 10 minutes later |
 
+If Will's engine stops answering during a run, the shell opens the run's event stream again up to 3 times in a row (after 1, 2 and 4 s), carrying on from the last event it saw. After that the dot turns gray and a notification says "Will's engine stopped answering." A request the engine doesn't answer in 15 s counts as offline (EXT-04).
+
 ## Chat widget (Phase 2.04)
 
 **Hover or click** the dots: a widget drops down with Will's icon, a summary ("2 working · 1 needs you"), and the **5 newest chats** with their name, status and time working (live). Clicking a chat opens it in the Wisp app, live if Will is still on it; a green dot then turns gray. **Show all chats** opens the Wisp app in extended-view, whose left panel lists every chat (D-2.04-1, D-3.03-1). Without the Wisp app installed, a click shows the answer as a notification.
+
+### Safety rules row (D-4.03-7)
+
+After Will's engine starts, `wisp-engine-check` writes `/run/user/<uid>/wisp/engine-status.json`. The extension reads it at start and again whenever it changes (a file monitor; if one can't be made, every 60 seconds). It uses one field: **`safety`**. When it is `"off"` (the `wisp-autonomy` plugin is not running, or approvals are not manual, so Will would act without asking), the widget shows a calm row at the top of the list:
+
+> **Will's safety rules are off**
+> Open Wisp to turn them back on
+
+Clicking it opens the Wisp app, which shows the fix. A missing or unreadable file, or any other value, counts as not off. The dots do not change (D-2.03-1): the row is only in the widget, so it shows while there is a chat to open the widget from; the Wisp app shows the same warning on its own.
 
 ## Linked chats (Phase 3.02)
 
@@ -46,9 +58,13 @@ A recording takes **one screen**: the one with the pointer when it starts (D-4.0
 - keys typed into GNOME itself (on any screen), and windows that open (with a screenshot). Only text typed into the Super bar and the overview search is written down. Typing anywhere else in GNOME, such as the admin password (polkit), keyring and Wi-Fi password dialogs or the run dialog, is never written down, only that something was typed (and whether it was a password box), and no screenshot is taken while such a dialog is open;
 - the microphone through `pw-record` (or `arecord`), one WAV per stretch between pauses.
 
-Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. Each recording is a folder in `~/Will/Recordings/<id>/` (Will's agent folder, Phase 6.01), made private: the folder is 0700, and the screenshots and `recording.json` the shell writes are 0600; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
+Enter and shortcuts typed into app windows are not visible to the shell; the screenshots and the voice cover them. It pauses when the screen locks and stops after 30 minutes. If a new GNOME renames the input method's fields it reads, no typed text is recorded at all (the journal says "Wisp: GNOME internals changed"). Each recording is a folder in `~/Will/Recordings/<id>/` (Will's agent folder, Phase 6.01), made private: the folder is 0700, and the screenshots and `recording.json` the shell writes are 0600; when it stops, the Wisp app opens it to check (`wisp-chat --recording <id>`). `RecordingState` and `StopRecording` let the app show and stop it.
 
 With several screens, the red recording button stays in the top bar of the main screen, like the dots and Will's questions (D-2.05-8).
+
+## Lock screen
+
+The extension stays on while the screen is locked (`session-modes` in `metadata.json`), so running chats, their dots, waiting questions and scheduled-job news are all still there after unlocking. On the lock screen itself none of Wisp's own parts show (GNOME may still list Will's notifications there, as it does for any app): the dots, the chat widget, the spotlight, the allow/deny popup and the recording button hide, and Super does nothing. A recording pauses (one still counting down is dropped) and stays paused after unlock until you go on from the red button. `Ask` and `StartRecording` are refused until the screen is unlocked.
 
 ## Allow/deny popups (Phase 2.05)
 
@@ -61,10 +77,14 @@ When Will needs a yes, its dot blinks yellow and a popup **drops down under the 
 
 - **Always allow** is remembered by Hermes for that kind of step (say, `flatpak install`) in every chat. To undo one, remove its line under `command_allowlist` with `hermes config edit` (a settings screen comes in Part 4).
 - Several questions queue up ("1 of 2"). The popup steps aside while the chat widget is open; clicking a yellow chat in the widget brings its question back. It never shows on the lock screen.
+- **Arming delay (D-2.05-6).** Each time the popup opens, or shows a different question, its buttons look muted and ignore clicks for **700 ms**, then arm. A double-click on one question, or a click meant for the app underneath, can't answer a question that has just appeared. Escape still denies at once. The buttons, their order and labels are unchanged (D-2.05-1, D-2.05-2).
+- **Approval key (D-2.05-5).** Every answer also sends the header `X-Wisp-Approval` with the key from `/run/user/<uid>/wisp/approval.key` (made new by `wisp-engine-setup` at every engine start; only your user can read it, and Will's own tools must ask before they touch it). The file is read for each answer, so the new key after a restart just works. If it can't be read, the answer goes without the header, the engine refuses it (the safe way round), and the shell log says so once; the key itself is never logged. A refusal (HTTP 403) shows "Wisp couldn’t confirm this answer. Try again."
 - With several screens, the dots and the popup stay on the main screen, with GNOME's top bar (D-2.05-8).
 - No answer in an hour counts as a no (Hermes's `approvals.timeout`).
+- If an answer doesn't reach Will's engine, the question stays in the popup with a short note and the dot stays yellow, so you can answer again.
+- A long command, or every file of a change to Wisp, is shown in full and scrolls inside its box; Deny and Allow always stay on screen (EXT-17).
 
-Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). See its README.
+Which steps ask is decided by the **`wisp-autonomy` Hermes plugin** (`/usr/share/wisp/hermes-plugins/wisp-autonomy/`), from the level you pick: Careful, Balanced (default) or Free (D-2.01-4, D-2.05-3). On Balanced, Will's own folder `~/Will` (except his rules and memory) and `~/Projects` are free (D-2.05-7), but running a script, an unknown program or code asks unless everything it touches is provably inside a free folder (D-2.05-4). See its README.
 
 ## Will's eyes and hands (Phase 2.06)
 

@@ -58,6 +58,14 @@ class Levels(unittest.TestCase):
                              "wisp-always:delete")
             self.assertEqual(self.key(policy.decide("patch", {"patch": "*** Delete File: a.txt"}, s)), "wisp-always:delete")
 
+    def test_skill_undo_store_always_asks(self):
+        # The copy Undo restores after Teach Will (D-4.07-5) is Will's own
+        # rules: changing it always asks, on every level (SEC-25).
+        for s in (CAREFUL, BALANCED, FREE):
+            self.assertEqual(self.key(policy.decide("write_file", {"path": "~/.local/share/wisp/skill-undo/undo.json"}, s)),
+                             "wisp-always:self", s.level)
+            self.assertEqual(self.key(term("cp x ~/.local/share/wisp/skill-undo/before/SKILL.md", s)), "wisp-always:self", s.level)
+
     def test_balanced_asks_for_installs_settings_sending_and_files_elsewhere(self):
         for s in (CAREFUL, BALANCED):
             self.assertEqual(self.key(term("flatpak install flathub org.gimp.GIMP", s)), "wisp-ask:install")
@@ -86,10 +94,13 @@ class Levels(unittest.TestCase):
 
     def test_careful_asks_for_unknown_programs_and_code(self):
         self.assertEqual(self.key(term("python3 build.py", CAREFUL)), "wisp-ask:run")
-        self.assertIsNone(term("python3 build.py", BALANCED))
+        # D-2.05-4: build.py is not there, so Wisp cannot read it: it asks.
+        self.assertEqual(self.key(term("python3 build.py", BALANCED)), "wisp-ask:run")
         self.assertEqual(self.key(term("git commit -m x", CAREFUL)), "wisp-ask:run")
         self.assertEqual(self.key(policy.decide("execute_code", {"code": "print(1)"}, CAREFUL)), "wisp-ask:code")
-        self.assertIsNone(policy.decide("execute_code", {"code": "print(1)"}, BALANCED))
+        # D-2.05-4: code Wisp cannot follow asks on Balanced too.
+        self.assertEqual(self.key(policy.decide("execute_code", {"code": "print(1)"}, BALANCED)), "wisp-ask:code")
+        self.assertIsNone(policy.decide("execute_code", {"code": "print(1)"}, FREE))
         self.assertEqual(self.key(policy.decide("computer_use", {"action": "click"}, CAREFUL)), "wisp-ask:computer")
         self.assertIsNone(policy.decide("computer_use", {"action": "capture"}, CAREFUL))
 
@@ -108,6 +119,18 @@ class Levels(unittest.TestCase):
         v = policy.decide("desktop", {"action": "key", "keys": "ctrl+s"}, CAREFUL)
         self.assertIn("Press ctrl+s", v.message)
 
+    def test_desktop_typing_asks_on_balanced(self):
+        # D-2.05-4 applied to the desktop tool: typing and keys ask on
+        # Balanced, under their own key, so "Always allow" on a click never
+        # covers them; a typed deleting command always asks
+        for action, args in (("type", {"text": "hello"}), ("key", {"keys": "ctrl+s"})):
+            v = policy.decide("desktop", {"action": action, **args}, BALANCED)
+            self.assertEqual(v.rule_key, f"wisp-ask:computer:desktop-{action}")
+            self.assertIsNone(policy.decide("desktop", {"action": action, **args}, FREE))
+        self.assertIsNone(policy.decide("desktop", {"action": "click", "x": 1, "y": 2}, BALANCED))
+        v = policy.decide("desktop", {"action": "type", "text": "rm -rf ~/Documents"}, FREE)
+        self.assertTrue(v.rule_key.startswith("wisp-always:delete"))
+
     def test_mcp_tools(self):
         self.assertIsNone(policy.decide("mcp__github__list_issues", {}, BALANCED))
         v = policy.decide("mcp__github__create_issue", {"title": "x"}, BALANCED)
@@ -121,7 +144,8 @@ class Levels(unittest.TestCase):
         self.assertEqual(policy.decide("send_message", {"to": "x"}, BALANCED).rule_key, "wisp-ask:send:send_message")
         self.assertEqual(policy.decide("mcp__github__create_issue", {}, BALANCED).rule_key,
                          "wisp-ask:mcp-github:create_issue")
-        self.assertEqual(term("python3 build.py", CAREFUL).rule_key, "wisp-ask:run:python3")
+        # A script's key names the script itself, so "Always allow" covers that one file.
+        self.assertRegex(term("python3 build.py", CAREFUL).rule_key, r"^wisp-ask:run:python3-[0-9a-f]{8}$")
         # The always-ask list has no scope: it never gets "Always allow".
         self.assertEqual(term("rm a", BALANCED).rule_key, "wisp-always:delete")
 
@@ -140,19 +164,55 @@ class Levels(unittest.TestCase):
             g.write('{"level": "yolo"}')
         self.assertEqual(policy.load_settings(f.name).level, "careful")
         self.assertEqual(policy.load_settings("/nonexistent.json").level, "balanced")
+        for text, level in (('["free"]', "careful"), ('{"level": 3}', "careful"), ('{"level": "Balanced"}', "balanced"),
+                            ('{"level": "free", ', "balanced"), ('{}', "balanced"), ('"free"', "careful")):
+            with open(f.name, "w") as g:
+                g.write(text)
+            self.assertEqual(policy.load_settings(f.name).level, level, text)
+        with open(f.name, "w") as g:
+            g.write('{"level": "free", "free_folders": ["~/a", 3]}')
+        self.assertEqual(policy.load_settings(f.name), policy.Settings("free", ()))
+        os.unlink(f.name)
+
+    def test_built_in_free_folders(self):
+        # D-2.05-7: ~/Projects and ~/Will are free on Balanced with no list at all.
+        bare = policy.Settings(level="balanced", free_folders=())
+        self.assertIsNone(policy.decide("write_file", {"path": "~/Projects/site/a.html"}, bare))
+        self.assertIsNone(policy.decide("write_file", {"path": "~/Will/Skills/x/SKILL.md"}, bare))
+        self.assertIsNone(term("touch notes.md", bare, workdir="~/Will"))
+        self.assertEqual(self.key(policy.decide("write_file", {"path": "~/Documents/a"}, bare)), "wisp-ask:files")
+
+    def test_will_s_own_files_stay_his_rules(self):
+        # D-6.01-4: what Will is told and remembers is always Will's own rules.
+        for s in (CAREFUL, BALANCED, FREE):
+            for name in ("Personality.md", "Instructions.md", "How I use Wisp.md", "Memory/today.md"):
+                v = policy.decide("write_file", {"path": f"~/Will/{name}"}, s)
+                self.assertEqual(self.key(v), "wisp-always:self", (s.level, name))
+            self.assertEqual(self.key(term("echo x >> Personality.md", s, workdir="~/Will")), "wisp-always:self")
 
 
 class SelfBuilding(unittest.TestCase):
     """Phase 4.06: every change Will makes to Wisp asks, on every level."""
 
+    DRAFT = {"tree": "0123456789abcdef0123456789abcdef01234567",
+             "changes": [{"path": "settings.ini", "change": "changed"},
+                         {"path": "bin/clock", "change": "added"},
+                         {"path": "services/clock.service", "change": "added"},
+                         {"path": "bin/new", "change": "renamed", "from": "bin/old"}]}
+
     def setUp(self):
         import tempfile
+        from unittest import mock
         self.tmp = tempfile.TemporaryDirectory()
         self.switch = Path(self.tmp.name) / "self-building.json"
-        os.environ["WISP_SELF_BUILDING_SWITCH"] = str(self.switch)
+        self.draft = dict(self.DRAFT)
+        patches = (mock.patch.object(policy, "SELF_BUILDING_SWITCH", self.switch),
+                   mock.patch.object(policy, "_draft", lambda: self.draft))
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
 
     def tearDown(self):
-        os.environ.pop("WISP_SELF_BUILDING_SWITCH", None)
         self.tmp.cleanup()
 
     def test_apply_and_undo_always_ask(self):
@@ -166,6 +226,21 @@ class SelfBuilding(unittest.TestCase):
             self.assertEqual(policy.decide("wisp_build_undo", {"id": "abc"}, s).rule_key, "wisp-always:build")
             self.assertIsNone(policy.decide("wisp_build_list", {}, s))
 
+    def test_apply_lists_every_change_programs_first(self):
+        self.switch.write_text('{"on": true}')
+        v = policy.decide("wisp_build_apply", {"title": "Clock", "why": "You asked"}, FREE)
+        self.assertEqual(v.message, "Change Wisp: Clock\nYou asked\n"
+                                    "Adds services/clock.service\nAdds bin/clock\nRenames bin/old to bin/new\n"
+                                    "Changes settings.ini\n[wisp-always:build]")
+        self.draft = {"error": "no workshop"}
+        v = policy.decide("wisp_build_apply", {"title": "Clock"}, FREE)
+        self.assertEqual(v.message, "Change Wisp: Clock\nWisp could not list the changes.\n[wisp-always:build]")
+        # A long list is never cut short.
+        self.draft = {"tree": "f" * 40, "changes": [{"path": f"bin/tool{i}", "change": "added"} for i in range(300)]}
+        v = policy.decide("wisp_build_apply", {"title": "Many"}, FREE)
+        self.assertIn("Adds bin/tool299", v.message)
+        self.assertNotIn("not shown", v.message)
+
     def test_live_copy_and_the_tool_itself_are_will_s_own_rules(self):
         for s in (CAREFUL, BALANCED, FREE):
             self.assertEqual(policy.decide("write_file", {"path": "~/.local/share/wisp/workshop-live/bin/x"}, s).rule_key,
@@ -175,7 +250,7 @@ class SelfBuilding(unittest.TestCase):
 
     def test_drafting_in_the_workshop_is_free_only_while_on(self):
         path = {"path": "~/.local/share/wisp/workshop/bin/x"}
-        self.assertEqual(policy.decide("write_file", path, BALANCED).rule_key, "wisp-ask:files:.local")
+        self.assertEqual(policy.decide("write_file", path, BALANCED).rule_key, "wisp-ask:files:.local-share")
         self.switch.write_text('{"on": true}')
         self.assertIsNone(policy.decide("write_file", path, BALANCED))
         self.assertIsNotNone(policy.decide("write_file", path, CAREFUL))

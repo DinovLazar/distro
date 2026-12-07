@@ -184,16 +184,32 @@ class Plugin(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.folder = Path(self.tmp.name) / "Will"
         self.folder.mkdir()
-        os.environ["WISP_AGENT_FOLDER"] = str(self.folder)
         spec = importlib.util.spec_from_file_location("wisp_agent_folder_plugin", PLUGIN / "__init__.py")
         self.plugin = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.plugin)
+        self.plugin.FOLDER = self.folder
         (self.folder / "Instructions.md").write_text(folder_bin.DEFAULT_INSTRUCTIONS)
         (self.folder / "How I use Wisp.md").write_text(folder_bin.DEFAULT_HOW_I_USE)
 
     def tearDown(self):
-        os.environ.pop("WISP_AGENT_FOLDER", None)
         self.tmp.cleanup()
+
+    def test_the_folder_is_always_home_will(self):
+        # No environment variable can move it (BLD-V03): Will's instructions
+        # must come from the folder wisp-autonomy protects.
+        os.environ["WISP_AGENT_FOLDER"] = str(self.folder)
+        try:
+            spec = importlib.util.spec_from_file_location("wisp_agent_folder_env", PLUGIN / "__init__.py")
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+        finally:
+            os.environ.pop("WISP_AGENT_FOLDER", None)
+        self.assertEqual(mod.FOLDER, Path(os.path.expanduser("~/Will")))
+        env = dict(os.environ, HOME=self.tmp.name, WISP_AGENT_FOLDER=str(self.folder / "elsewhere"))
+        r = subprocess.run([sys.executable, "-c", "import importlib.machinery as m, sys;"
+                            "l = m.SourceFileLoader('b', sys.argv[1]); mod = l.load_module(); print(mod.FOLDER)",
+                            str(BIN)], env=env, capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), str(Path(self.tmp.name) / "Will"), r.stderr)
 
     def test_starter_files_add_nothing_but_the_folder_note(self):
         out = self.plugin._on_pre_llm_call(session_id="a")["context"]
@@ -243,8 +259,10 @@ class Autonomy(unittest.TestCase):
         self.assertIsNone(self.decide("terminal", {"command": "cat ~/Will/Instructions.md", "workdir": "~"}))
 
     def test_skills_and_recordings_are_ordinary_files(self):
-        v = self.decide("write_file", {"path": "~/Will/Skills/x/SKILL.md"}, "balanced")
+        # ~/Will is a free folder on Balanced (D-2.05-7); Careful still asks.
+        v = self.decide("write_file", {"path": "~/Will/Skills/x/SKILL.md"}, "careful")
         self.assertEqual(v.category, "files")
+        self.assertIsNone(self.decide("write_file", {"path": "~/Will/Skills/x/SKILL.md"}, "balanced"))
 
 
 if __name__ == "__main__":

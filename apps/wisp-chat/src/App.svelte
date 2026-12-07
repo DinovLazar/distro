@@ -15,7 +15,7 @@
   // New chat, and chats move in and out from their menus (D-4.02-2).
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import avatar from "./assets/will-avatar.png";
   import { fade } from "svelte/transition";
   import { MOTION, pop, reducedMotion, rise, wispFly } from "./lib/motion";
@@ -26,6 +26,7 @@
   import Icon from "./components/Icon.svelte";
   import ProjectList from "./components/ProjectList.svelte";
   import ProjectPage from "./components/ProjectPage.svelte";
+  import SafetyBanner from "./components/SafetyBanner.svelte";
   import TaughtSkill from "./components/TaughtSkill.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
@@ -75,11 +76,15 @@
   let focused = $state(true);
   let opening = $state(false);
   let slowOpen = $state(false); // opening takes long enough to show placeholders
+  // Each open of a chat gets its own number: a later open, or New chat,
+  // wins over one still loading (CHF-02).
+  let openSeq = 0;
   let scrolled = $state(false); // the chat runs under the header
   let behind = $state(false); // scrolled up, away from the newest message
   let title = $state("New chat");
   let turns = $state<Turn[]>([]);
   let engine = $state<"checking" | "ready" | EngineError>("checking");
+  let rechecking = $state(false); // a quiet look at Will is on its way
   let items = $state<Attachment[]>([]);
   let recordingToOpen = $state<string | null>(null);
   let choice = $state<ModelChoice>(loadChoice());
@@ -100,11 +105,17 @@
   const chatProject = $derived(chatId ? projectOf(projects, chatId) : (projects.find((p) => p.id === newIn) ?? null));
   const pageProject = $derived(projects.find((p) => p.id === shownProject) ?? null);
 
+  // The projects file couldn't be read: say so once, not on every reload,
+  // and keep the old list rather than show none (CHB-05).
+  let projectsProblem = "";
   async function loadProjects() {
     try {
       projects = await listProjects();
-    } catch {
-      // keep the old list
+      projectsProblem = "";
+    } catch (e) {
+      const message = String(e);
+      if (message !== projectsProblem) toast = message;
+      projectsProblem = message;
     }
   }
 
@@ -137,15 +148,60 @@
   // keeps it read-only.
   const scheduled = $derived(!!chatId?.startsWith("cron_"));
 
-  async function checkEngine() {
-    engine = "checking";
+  // A quiet check looks again without blanking the chat: for the re-checks
+  // while Will is away, and the Try again beside an open chat (CHF-03).
+  async function checkEngine(quiet = false) {
+    if (quiet && rechecking) return;
+    if (quiet) rechecking = true;
+    else engine = "checking";
     try {
       await engineStatus();
       engine = "ready";
     } catch (e) {
       engine = asEngineError(e);
+    } finally {
+      if (quiet) rechecking = false;
     }
   }
+
+  // While Will is away, look again quietly: after 2, 4, 8 and 16 seconds,
+  // then every 30, and whenever the window gets focus (CHF-03).
+  const away = $derived(engine !== "ready" && engine !== "checking");
+  $effect(() => {
+    if (!away) return;
+    let tries = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const next = () => {
+      const wait = tries < 4 ? 2000 * 2 ** tries : 30000;
+      tries++;
+      timer = setTimeout(async () => {
+        await checkEngine(true);
+        if (!stopped) next();
+      }, wait);
+    };
+    next();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  });
+
+  // A chat this window was opened for (--chat) while Will wasn't ready
+  // opens once he is (CHF-03).
+  let pendingStart: { chat: string; run: string | null } | null = null;
+  let launched = false;
+  async function whenReady() {
+    if (!launched || engine !== "ready") return;
+    if (pendingStart) {
+      const { chat, run } = pendingStart;
+      pendingStart = null;
+      await openChat(chat, run);
+    } else if (!chatId) loadRecent();
+  }
+  $effect(() => {
+    if (ready) untrack(whenReady);
+  });
 
   async function refreshTitle() {
     if (!chatId) return;
@@ -171,6 +227,11 @@
   });
 
   function newChat(project: string | null = null) {
+    // A chat still opening stops there: its history won't land here (CHF-02).
+    openSeq++;
+    opening = false;
+    slowOpen = false;
+    pendingStart = null;
     newIn = project;
     chatId = null;
     title = "New chat";
@@ -226,6 +287,8 @@
   }
 
   async function openChat(id: string, run: string | null = null) {
+    const mine = ++openSeq;
+    pendingStart = null;
     chatId = id;
     newIn = null;
     title = "New chat";
@@ -233,14 +296,14 @@
     liveFrom = Infinity;
     opening = true;
     slowOpen = false;
-    const slow = setTimeout(() => id === chatId && opening && (slowOpen = true), 220);
+    const slow = setTimeout(() => mine === openSeq && opening && (slowOpen = true), 220);
     try {
       // Is Will still on this chat? Then follow it live after the history.
       run ??= await shellActiveRun(id);
       const live = run ? await runStatus(run).catch(() => null) : null;
       const following = live?.live && (!live.session_id || live.session_id === id) ? run : null;
       const chat = await loadChat(id);
-      if (id !== chatId) return; // another chat was picked meanwhile
+      if (mine !== openSeq) return; // another chat was picked meanwhile
       if (chat.title) title = chat.title;
       let messages = chat.messages;
       if (following) {
@@ -277,7 +340,7 @@
       if (following) {
         const turn = turns[turns.length - 1] as WillTurn; // the reactive copy
         followRun(following, (e) => {
-          if (chatId === id) onEvent(turn, e);
+          if (mine === openSeq) onEvent(turn, e);
         }).catch((e) => {
           turn.status = "error";
           turn.error = asEngineError(e).message;
@@ -300,10 +363,10 @@
       requestAnimationFrame(() => scrollDown(true));
       document.fonts?.ready.then(() => scrollDown(true));
     } catch (e) {
-      toast = `Couldn’t open that chat. ${asEngineError(e).message}`;
+      if (mine === openSeq) toast = `Couldn’t open that chat. ${asEngineError(e).message}`;
     } finally {
       clearTimeout(slow);
-      if (id === chatId) {
+      if (mine === openSeq) {
         opening = false;
         slowOpen = false;
       }
@@ -414,7 +477,23 @@
     if (stick) scrollDown(true);
   }
 
-  async function send(text: string) {
+  // The composer's Send. A failed send already shows in the chat, or its
+  // text goes back into the box, so nothing is left to do with the error.
+  function send(text: string) {
+    if (opening) {
+      // A chat still opening would replace this turn when its history
+      // arrives (CHF-02); the box is off meanwhile, so this is only a guard.
+      tick().then(() => composer?.setText(text));
+      return;
+    }
+    deliver(text).catch(() => {});
+  }
+
+  // Send text to Will in the chat on screen, or in a new one. A failure is
+  // shown first and then thrown, so teach() can tell (CHF-05). typed: the
+  // text came from the message box, and goes back there if Will is away.
+  async function deliver(text: string, typed = true) {
+    const seq = openSeq;
     if (!chatId) {
       const id = await newChatId();
       // A new chat in a project joins it before its first message, so Will
@@ -447,9 +526,20 @@
       shellStarted(id, turn.runId, title !== "New chat" ? title : text.trim().split("\n")[0]);
     } catch (e) {
       const err = asEngineError(e);
-      turn.status = "error";
-      turn.error = err.message;
+      if (err.kind !== "failed" && seq === openSeq) {
+        // Will isn't there: the message goes back into the box with its
+        // files, so nothing is lost, and the chat keeps no dead turn (CHF-03).
+        const gone = [userTurn.id, turn.id];
+        turns = turns.filter((t) => !gone.includes(t.id));
+        items = [...sent, ...items.filter((i) => !sent.some((s) => s.path === i.path))];
+        previews = { ...userTurn.previews, ...previews };
+        if (typed) composer?.setText(text);
+      } else {
+        turn.status = "error";
+        turn.error = err.message;
+      }
       if (err.kind !== "failed") engine = err;
+      throw err;
     }
   }
 
@@ -462,7 +552,14 @@
     title = lesson.title;
     await addPaths(lesson.images);
     const undo = await prepareSkillUndo(lesson.skill).catch(() => null);
-    await send(lesson.text);
+    try {
+      await deliver(lesson.text, false);
+    } catch (e) {
+      // Will didn't get the lesson: the recording stays untaught and its
+      // page says why. A chat left empty starts over clean (CHF-05).
+      if (!turns.length) newChat();
+      throw e;
+    }
     const id = chatId;
     if (!id) return null;
     if (undo) await bindSkillUndo(undo, id).catch(() => {});
@@ -513,8 +610,10 @@
         recordingToOpen = start.recording;
         setExtended(true);
       }
-      if (start.chat && engine === "ready") await openChat(start.chat, start.run);
-      else if (engine === "ready") loadRecent();
+      if (start.chat) pendingStart = { chat: start.chat, run: start.run };
+      launched = true;
+      await whenReady();
+      await tick(); // the box is back on once the chat has opened
       composer?.focus();
     })();
     getCurrentWebview()
@@ -526,7 +625,12 @@
         } else dropping = false;
       })
       .then((un) => cleanups.push(un));
-    win.onFocusChanged((e) => (focused = e.payload)).then((un) => cleanups.push(un));
+    win
+      .onFocusChanged((e) => {
+        focused = e.payload;
+        if (e.payload && away) checkEngine(true);
+      })
+      .then((un) => cleanups.push(un));
     // Ctrl+B flips between chat-view and extended-view, like a sidebar.
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
@@ -595,7 +699,7 @@
     </aside>
   {/if}
 
-  <div class="center" bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
+  <div class="center" class:away={away && turns.length > 0} bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
   <Header
     {title}
     {scrolled}
@@ -609,6 +713,7 @@
       setExtended(true);
     }}
   />
+  <SafetyBanner />
 
   <main bind:this={scroller} onscroll={onScroll}>
     <div class="col" class:empty={turns.length === 0}>
@@ -631,7 +736,7 @@
             <h2>Will isn’t running</h2>
             <p>Will’s engine didn’t answer. It may still be starting.</p>
           {/if}
-          <button class="pill" onclick={checkEngine}>Try again</button>
+          <button class="pill" onclick={() => checkEngine()}>Try again</button>
         </div>
       {:else if turns.length === 0}
         <div class="hello" in:rise|global>
@@ -671,7 +776,7 @@
           {#if turn.role === "user"}
             <UserMessage {turn} fresh={turn.id >= liveFrom} />
           {:else}
-            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} />
+            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={(m) => (toast = m)} />
           {/if}
         {/each}
         <TaughtSkill chat={chatId} {stamp} busy={!!current} />
@@ -688,14 +793,23 @@
 
   {#if toast}<div class="toast" role="status" transition:pop>{toast}</div>{/if}
 
+  {#if engine !== "ready" && engine !== "checking" && turns.length > 0}
+    <!-- Will went away in the middle of a chat: say so, with a way back.
+         The app also looks again on its own (CHF-03). -->
+    <div class="away-note" transition:pop>
+      <span role="status">{engine.kind === "not-set-up" ? "Will isn’t set up yet." : "Will isn’t running. It may still be starting."}</span>
+      <button class="pill small" disabled={rechecking} onclick={() => checkEngine(true)}>Try again</button>
+    </div>
+  {/if}
+
   <Composer
     bind:this={composer}
     bind:items
     bind:choice
     {previews}
     busy={!!current}
-    disabled={!ready || scheduled}
-    note={scheduled ? "A scheduled run can’t be continued. Start a new chat to follow up." : ""}
+    disabled={!ready || scheduled || opening}
+    note={scheduled ? "A scheduled run can’t be continued. Start a new chat to follow up." : opening ? "Opening the chat…" : ""}
     onSend={send}
     onStop={stop}
     onAdd={addPaths}
@@ -715,6 +829,7 @@
         onOpenChat={pick}
         onTeach={teach}
         openRecording={recordingToOpen}
+        onRecordingShown={() => (recordingToOpen = null)}
       />
     </aside>
   {/if}
@@ -873,6 +988,24 @@
     font-size: 14px;
     font-weight: 600;
   }
+  .pill.small { margin-top: 0; height: 30px; padding: 0 14px; font-size: 13px; flex: none; }
+  .pill:disabled { opacity: 0.5; cursor: default; }
+  /* Will is away in an open chat: a calm line over the message box. */
+  .away-note {
+    width: min(680px, 100% - 48px);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 7px 7px 16px;
+    border-radius: var(--wisp-radius-pill);
+    background: var(--wisp-surface);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+    font-size: 13px;
+    color: var(--wisp-text-secondary);
+  }
+  .away-note span { flex: 1; min-width: 0; }
+  .center.away .jump, .center.away .toast { bottom: 140px; }
   /* Soft placeholders while a long chat loads. */
   .ghost { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
   .ghost span { display: block; border-radius: 10px; background: var(--wisp-surface-sunken); animation: shimmer 1.4s ease-in-out infinite; }

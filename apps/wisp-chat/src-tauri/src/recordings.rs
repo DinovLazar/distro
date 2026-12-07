@@ -37,7 +37,9 @@ use crate::engine::EngineError;
 /// 6.01, D-6.01-2). The old place, ~/.local/share/wisp/recordings, is a link
 /// to it, made by wisp-agent-folder.
 pub fn recordings_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("WISP_RECORDINGS_DIR") {
+    // Test overrides count in development builds only: in a release, Will
+    // could set them and point the app elsewhere (SEC-06).
+    if let Some(dir) = std::env::var_os("WISP_RECORDINGS_DIR").filter(|_| cfg!(debug_assertions)) {
         return PathBuf::from(dir);
     }
     std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join("Will/Recordings")
@@ -45,6 +47,7 @@ pub fn recordings_dir() -> PathBuf {
 
 fn helper_bin() -> PathBuf {
     std::env::var_os("WISP_RECORDING_BIN")
+        .filter(|_| cfg!(debug_assertions))
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/usr/libexec/wisp/wisp-recording"))
 }
