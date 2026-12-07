@@ -44,6 +44,7 @@ const STATE_COLOURS = {
 };
 
 const COLUMNS = 6; // 2 rows x 6 = 12 dots; more shows a "+N" count
+const DOT_GAP = 4; // CSS px between dots, times the display scale
 const SEEN_KEEP_MS = 10 * 60 * 1000; // a seen chat's dot stays this long
 const BLINK_MS = 600;
 const REMOVE_MS = 200;
@@ -89,11 +90,15 @@ export class Dots {
             style_class: 'wisp-dots-grid',
             layout_manager: new Clutter.GridLayout({
                 orientation: Clutter.Orientation.VERTICAL,
-                row_spacing: 4,
-                column_spacing: 4,
             }),
             y_align: Clutter.ActorAlign.CENTER,
         });
+        // The grid's gaps are stage pixels while the dots' CSS size is
+        // scaled: keep them in step with the display scale (EXT-13).
+        this._themeContext = St.ThemeContext.get_for_stage(global.stage);
+        this._scaleId = this._themeContext.connect('notify::scale-factor',
+            () => this._updateSpacing());
+        this._updateSpacing();
         this._more = new St.Label({
             style_class: 'wisp-dots-more',
             y_align: Clutter.ActorAlign.CENTER,
@@ -115,6 +120,7 @@ export class Dots {
         } catch (e) {
             // The button's menu already sits in the stage: take it away
             // with the button rather than leave it there (EXT-27).
+            this._themeContext.disconnect(this._scaleId);
             this.button.destroy();
             throw e;
         }
@@ -122,11 +128,11 @@ export class Dots {
             if (!this.button.menu.isOpen && !Main.sessionMode.isLocked)
                 this.button.menu.open();
         });
-        Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
-
-        // In the top bar now: if anything below throws, take it all down
-        // again, since disable() never gets a half-built Dots (EXT-27).
+        // Into the top bar: if that or anything below throws, take it all
+        // down again, since disable() never gets a half-built Dots (EXT-27).
         try {
+            Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
+
             // Left of everything on the right of the top bar (tray icons,
             // then volume, network and power stay at the far right; the
             // user, 5 Dec). Tray icons can arrive later and land at the
@@ -300,6 +306,11 @@ export class Dots {
             this.button.menu.close();
     }
 
+    _updateSpacing() {
+        const layout = this._grid.layout_manager;
+        layout.row_spacing = layout.column_spacing = DOT_GAP * this._themeContext.scale_factor;
+    }
+
     // Blink a dot that needs you. A timer drives it, not an ease() loop:
     // with animations off (slow graphics, many VMs) ease() finishes at once,
     // and the dot must still blink. With animations on, each step fades.
@@ -384,6 +395,7 @@ export class Dots {
             dot.destroy(); // hidden dots (past 12) have no parent
         }
         this._dots.clear();
+        this._themeContext.disconnect(this._scaleId);
         if (this._childAddedId)
             this._rightBox?.disconnect(this._childAddedId);
         this._childAddedId = 0;

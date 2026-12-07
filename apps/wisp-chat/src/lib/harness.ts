@@ -431,7 +431,10 @@ export type RecordingSummary = {
   shots: number;
   thumb: string | null;
   taught: Taught | null;
+  /** Still being recorded right now. */
   recording: boolean;
+  /** Never stopped: GNOME Shell went away mid-recording. It opens and deletes as usual. */
+  cut_off: boolean;
 };
 export type RecordingStep = {
   n: number;
@@ -456,6 +459,10 @@ export type Recording = {
   transcribed: boolean;
   taught: Taught[];
   skill: string;
+  /** Never stopped: what was saved before it was cut off. */
+  cut_off: boolean;
+  /** At most this many pictures go to Will, spread over the job. */
+  picture_limit: number;
 };
 export type RecordingState = {
   state: "idle" | "starting" | "recording" | "paused" | "stopped" | "discarded";

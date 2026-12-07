@@ -42,7 +42,9 @@ export const OPEN_MODE = 'auto';
 // (approvals.timeout: 3600); the event says the real value when it has one.
 const DEFAULT_TIMEOUT_S = 3600;
 const TICK_MS = 15 * 1000;
-const GAP = 8; // px between the top bar and the popup, and off the screen's edge
+// CSS px, multiplied by the display scale where they are used (EXT-13).
+const GAP = 8; // px between the top bar and the popup, and from screen edges
+const MIN_WIDTH = 360;
 // The command's box is at most 240px tall (the stylesheet); on a short
 // screen it gets shorter still, down to this (EXT-17).
 const MIN_DETAIL_PX = 60;
@@ -70,6 +72,12 @@ const ALWAYS_NOTES = {
 
 function capitalise(text) {
     return text ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+// Stage pixels per CSS px. St scales the stylesheet by it; sizes and moves
+// set from JS must follow, or they are half size on HiDPI screens (EXT-13).
+function scaleFactor() {
+    return St.ThemeContext.get_for_stage(global.stage).scale_factor;
 }
 
 // "59 min", "12 min", "under a minute"
@@ -262,6 +270,24 @@ export class ApprovalPopups {
             Main.sessionMode.disconnect(this._sessionId);
             this.actor.destroy();
             throw e;
+        }
+
+        // A screen plugged in, unplugged or rescaled: show, hide or move the
+        // popup to match. With no screen at all it waits (GAP2-03, GAP2-06).
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._sync());
+
+        // Stay under the dots when they move: the button grows with a new
+        // dot, icons come and go beside it, and the top bar follows the
+        // primary screen. Each actor from the button up can be the one that
+        // moved, and the top bar's new place is only known after the layout
+        // that comes after monitors-changed (EXT-28, GAP2-03).
+        this._allocationIds = [];
+        for (let a = anchor; a && a !== global.stage; a = a.get_parent()) {
+            const id = a.connect('notify::allocation', () => {
+                if (this.actor.visible && !this._closing)
+                    this._place();
+            });
+            this._allocationIds.push([a, id]);
         }
     }
 
@@ -470,7 +496,7 @@ export class ApprovalPopups {
         if (fresh && this.actor.visible && !this._closing) {
             this._body.remove_all_transitions();
             this._body.opacity = 0;
-            this._body.translation_x = 16;
+            this._body.translation_x = 16 * scaleFactor();
             this._body.ease({
                 opacity: 255, translation_x: 0,
                 duration: NEXT_MS,
@@ -513,8 +539,9 @@ export class ApprovalPopups {
         const want = this._current !== null && !this._held && !Main.sessionMode.isLocked;
         const shown = this.actor.visible && !this._closing;
         if (want === shown) {
-            if (want)
-                this._place();
+            // The screen went away: hide until monitors-changed brings one.
+            if (want && !this._place())
+                this._close();
             return;
         }
         if (want)
@@ -525,24 +552,39 @@ export class ApprovalPopups {
             this._close(!this._held && !Main.sessionMode.isLocked);
     }
 
+    // Puts the popup under the dots, inside the primary screen's work area
+    // (D-2.05-8). Returns false when there is no screen to put it on.
     _place() {
-        const monitor = Main.layoutManager.primaryMonitor;
+        const layout = Main.layoutManager;
+        const monitor = layout.primaryMonitor;
         if (!monitor)
-            return; // no screen for a moment (monitors changing)
-        const [ax, ay] = this._anchor.get_transformed_position();
-        const [aw, ah] = this._anchor.get_transformed_size();
+            return false; // no screen for a moment (monitors changing)
+        const s = scaleFactor();
+        const gap = GAP * s;
+        const area = layout.getWorkAreaForMonitor(layout.primaryIndex);
         const [, natWidth] = this.actor.get_preferred_width(-1);
-        const width = Math.max(natWidth, 360);
-        // Centred under the dots like the widget, kept on screen.
-        let x = ax + aw / 2 - width / 2;
-        x = Math.max(monitor.x + GAP, Math.min(x, monitor.x + monitor.width - width - GAP));
-        // Its bottom stays GAP above the screen's, so Deny and Allow are
-        // always there to press (EXT-17).
-        const top = ay + ah + GAP;
-        const bottom = monitor.y + monitor.height - GAP;
+        const width = Math.max(natWidth, MIN_WIDTH * s);
+        let x, top;
+        if (this._anchor.mapped && this._anchor.has_allocation()) {
+            // Centred under the dots like the widget.
+            const [ax, ay] = this._anchor.get_transformed_position();
+            const [aw, ah] = this._anchor.get_transformed_size();
+            x = ax + aw / 2 - width / 2;
+            top = ay + ah + gap;
+        } else {
+            // The dots are not laid out yet, or the top bar is hidden: the
+            // top-right corner, just under the top bar (EXT-28).
+            x = area.x + area.width - width - gap;
+            top = monitor.y + Main.panel.height + gap;
+        }
+        // Always kept inside the work area. Its bottom stays a gap above the
+        // work area's, so Deny and Allow are always there to press (EXT-17).
+        x = Math.max(area.x + gap, Math.min(x, area.x + area.width - width - gap));
+        const bottom = area.y + area.height - gap;
         const height = this._fitDetail(width, bottom - top);
-        const y = Math.max(monitor.y, Math.min(top, bottom - height));
+        const y = Math.max(area.y, Math.min(top, bottom - height));
         this.actor.set_position(Math.round(x), Math.round(y));
+        return true;
     }
 
     // When even the command's 240px box doesn't fit under the dots, make the
@@ -562,8 +604,11 @@ export class ApprovalPopups {
         return height;
     }
 
+    // Heights are in stage pixels; the max-height in the style is in CSS px,
+    // which St multiplies by the display scale (EXT-13).
     _measureDetail(width, room) {
         const scroll = this._detailScroll;
+        const s = scaleFactor();
         const heightWith = style => {
             if (scroll.style !== style) {
                 scroll.style = style;
@@ -577,12 +622,15 @@ export class ApprovalPopups {
             return height;
         // Everything but the command, then the room left for it.
         const rest = heightWith('max-height: 0px;');
-        const fit = Math.max(MIN_DETAIL_PX, Math.floor(room - rest));
+        const fit = Math.max(MIN_DETAIL_PX, Math.floor((room - rest) / s));
         return heightWith(`max-height: ${fit}px;`);
     }
 
     _open(animate) {
-        this._place();
+        // No screen to show it on: it waits in the queue, the dot blinks,
+        // and the next monitors-changed shows it (GAP2-06).
+        if (!this._place())
+            return;
         this._closing = false;
         this.actor.remove_all_transitions();
         this.actor.show();
@@ -594,7 +642,7 @@ export class ApprovalPopups {
             this._allow.grab_key_focus();
         if (animate) {
             this.actor.opacity = 0;
-            this.actor.translation_y = -12;
+            this.actor.translation_y = -12 * scaleFactor();
             this.actor.ease({
                 opacity: 255,
                 translation_y: 0,
@@ -624,7 +672,7 @@ export class ApprovalPopups {
         this._closing = true;
         this.actor.ease({
             opacity: 0,
-            translation_y: -8,
+            translation_y: -8 * scaleFactor(),
             duration: HIDE_MS,
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
             onStopped: () => {
@@ -680,8 +728,11 @@ export class ApprovalPopups {
         }
         this._queue = [];
         Main.sessionMode.disconnect(this._sessionId);
+        Main.layoutManager.disconnect(this._monitorsId);
+        for (const [actor, id] of this._allocationIds)
+            actor.disconnect(id);
+        this._allocationIds = [];
         this._closing = false; // a fade still running must not touch it
-        this._destroyed = true;
         this.actor.destroy();
     }
 }

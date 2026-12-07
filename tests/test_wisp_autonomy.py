@@ -58,6 +58,14 @@ class Levels(unittest.TestCase):
                              "wisp-always:delete")
             self.assertEqual(self.key(policy.decide("patch", {"patch": "*** Delete File: a.txt"}, s)), "wisp-always:delete")
 
+    def test_skill_undo_store_always_asks(self):
+        # The copy Undo restores after Teach Will (D-4.07-5) is Will's own
+        # rules: changing it always asks, on every level (SEC-25).
+        for s in (CAREFUL, BALANCED, FREE):
+            self.assertEqual(self.key(policy.decide("write_file", {"path": "~/.local/share/wisp/skill-undo/undo.json"}, s)),
+                             "wisp-always:self", s.level)
+            self.assertEqual(self.key(term("cp x ~/.local/share/wisp/skill-undo/before/SKILL.md", s)), "wisp-always:self", s.level)
+
     def test_balanced_asks_for_installs_settings_sending_and_files_elsewhere(self):
         for s in (CAREFUL, BALANCED):
             self.assertEqual(self.key(term("flatpak install flathub org.gimp.GIMP", s)), "wisp-ask:install")

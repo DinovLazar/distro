@@ -649,3 +649,19 @@
   border-radius: 999px;
   background-color: rgba(79, 107, 255, 0.18);
 }
+
+/* "Use this screen instead" at the top of the screens a recording is not
+   taking (D-4.07-6). */
+.wisp-rec-switch {
+  font-family: "Inter", "Cantarell", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #FFFFFF;
+  background-color: rgba(17, 18, 20, 0.82);
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+
+.wisp-rec-switch:hover {
+  background-color: rgba(52, 54, 60, 0.88);
+}

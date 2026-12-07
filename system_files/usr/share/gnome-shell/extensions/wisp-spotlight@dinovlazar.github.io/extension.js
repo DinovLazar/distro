@@ -21,6 +21,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {ensureActorVisibleInScrollView} from 'resource:///org/gnome/shell/misc/animationUtils.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
@@ -52,6 +53,11 @@ const SAFETY_EVENTS = [
 ];
 
 Gio._promisify(Gio.File.prototype, 'load_contents_async');
+// Sizes in CSS px, multiplied by the display scale where they are used.
+const BAR_WIDTH = 680;
+const EDGE = 16; // the bar keeps this far from the top and bottom of the screen
+const ROW_HEIGHT = 52; // one result row and the gap under it, about
+const MAX_ROWS = 11; // "Record a skill", 5 apps, 4 files (search.js) and "Ask Will"
 
 // A new chat id, in the same form the Wisp app makes them (wisp-<time>-<rand>).
 function newSessionId() {
@@ -67,6 +73,13 @@ function warnIfInternalsChanged() {
     missing.push(...inputMethodFieldsMissing().map(f => `Main.inputMethod.${f}`));
     if (missing.length > 0)
         console.warn(`Wisp: GNOME internals changed (${missing.join(', ')})`);
+}
+
+// Stage pixels per CSS px. St scales the stylesheet by it, so sizes set from
+// JS must be scaled too, or HiDPI screens get a half-size bar (EXT-13). Read
+// it when used: it changes with the display settings.
+function scaleFactor() {
+    return St.ThemeContext.get_for_stage(global.stage).scale_factor;
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +171,7 @@ class Spotlight {
         this._picked = null;
         this._results = [];
         this._rows = [];
+        this._builtAt = [0, 0]; // the pointer when the rows were last built
         this._selected = 0;
         this._fileCancellable = null;
         this._fileTimeoutId = 0;
@@ -230,7 +244,15 @@ class Spotlight {
             style_class: 'wisp-results',
             orientation: Clutter.Orientation.VERTICAL,
         });
-        this._bar.add_child(this._list);
+        // On a short screen the rows scroll, so the bar never runs off the
+        // bottom and "Ask Will" stays reachable (GAP2-08). open() caps it.
+        this._scroll = new St.ScrollView({
+            hscrollbar_policy: St.PolicyType.NEVER,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            overlay_scrollbars: true,
+            child: this._list,
+        });
+        this._bar.add_child(this._scroll);
 
         this._footer = new St.Label({
             style_class: 'wisp-footer',
@@ -251,6 +273,9 @@ class Spotlight {
             this._backdrop.destroy();
             throw e;
         }
+        // A screen plugged in, unplugged or rescaled while the bar is open:
+        // close it, so it never sits off screen holding the keyboard (GAP2-02).
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this.close(false));
     }
 
     get isOpen() {
@@ -261,16 +286,36 @@ class Spotlight {
         // Never over the lock screen (EXT-02).
         if (this.isOpen || Main.sessionMode.isLocked)
             return;
-        const monitor = Main.layoutManager.primaryMonitor;
+        // No screen at all (the only monitor is off or unplugged) (GAP2-06).
+        const layout = Main.layoutManager;
+        const monitor = layout.primaryMonitor;
+        if (!monitor)
+            return;
+        const s = scaleFactor();
+        const area = layout.getWorkAreaForMonitor(layout.primaryIndex);
         this._backdrop.set_position(monitor.x, monitor.y);
         this._backdrop.set_size(monitor.width, monitor.height);
-        this._bar.set_width(Math.min(680, monitor.width - 64));
-        this._bar.set_position(
-            Math.round((monitor.width - this._bar.width) / 2),
-            Math.round(monitor.height * 0.2));
+        const width = Math.min(BAR_WIDTH * s, area.width - 64 * s);
+        this._bar.set_width(width);
 
         this._entry.text = '';
         this._render();
+
+        // Placed in the work area, under the top bar. On a short screen the
+        // bar moves up so that it fits with every row, and the rows scroll if
+        // even that is not enough (GAP2-08). The height without the rows is
+        // measured now, so the input row never jumps while typing.
+        const [, chrome] = this._bar.get_preferred_height(width);
+        const edge = EDGE * s;
+        const top = Math.round(Math.max(edge, Math.min(area.height * 0.2,
+            area.height - (chrome + MAX_ROWS * ROW_HEIGHT * s) - edge)));
+        this._bar.set_position(
+            area.x - monitor.x + Math.round((area.width - width) / 2),
+            area.y - monitor.y + top);
+        const rowsHeight = Math.max(ROW_HEIGHT * s, area.height - top - chrome - edge);
+        this._scroll.style = `max-height: ${Math.floor(rowsHeight / s)}px;`;
+        this._scroll.vadjustment.value = 0;
+
         Main.uiGroup.set_child_above_sibling(this._backdrop, null);
         this._backdrop.show();
 
@@ -302,7 +347,7 @@ class Spotlight {
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
         this._bar.opacity = 0;
-        this._bar.translation_y = -10;
+        this._bar.translation_y = -10 * s;
         this._bar.scale_x = this._bar.scale_y = 0.96;
         this._bar.set_pivot_point(0.5, 0);
         this._bar.ease({
@@ -334,7 +379,7 @@ class Spotlight {
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
         });
         this._bar.ease({
-            opacity: 0, translation_y: -6, scale_x: 0.98, scale_y: 0.98,
+            opacity: 0, translation_y: -6 * scaleFactor(), scale_x: 0.98, scale_y: 0.98,
             duration: CLOSE_MS,
             mode: Clutter.AnimationMode.EASE_IN_QUAD,
             onStopped: () => {
@@ -438,15 +483,22 @@ class Spotlight {
         };
     }
 
-    // "Record a skill" (Phase 4.07) for "rec…", "record…" or "teach…".
+    // "Record a skill" (Phase 4.07) only for the whole word "record" or
+    // "teach", or the whole command: "record a skill", "teach will", and
+    // "stop recording" while recording. "rec" or "tea" (Sound Recorder, a
+    // tea timer) never offers it (D-4.07-6, UX-06). `exact` is true when the
+    // text is the whole command.
     _recordRow(query) {
-        const q = query.toLowerCase();
-        const words = ['record a skill', 'record', 'teach will', 'teach'];
-        if (q.length < 3 || !words.some(w => w.startsWith(q) || q.startsWith(`${w} `) || q === w))
+        const q = query.trim().toLowerCase().replace(/\s+/g, ' ');
+        const active = this._ext.recorder?.active ?? false;
+        const phrases = active ? ['stop recording'] : ['record a skill', 'teach will'];
+        const exact = phrases.includes(q);
+        if (!exact && q !== 'record' && q !== 'teach')
             return null;
-        if (this._ext.recorder?.active) {
+        if (active) {
             return {
                 kind: 'record',
+                exact,
                 title: 'Stop recording',
                 subtitle: 'Check the steps, then teach Will',
                 createIcon: () => new St.Icon({icon_name: 'media-playback-stop-symbolic', icon_size: 20}),
@@ -455,8 +507,9 @@ class Spotlight {
         }
         return {
             kind: 'record',
+            exact,
             title: 'Record a skill',
-            subtitle: 'Show Will a job so he can learn it',
+            subtitle: 'Records your screen and voice until you stop',
             createIcon: () => new St.Icon({icon_name: 'media-record-symbolic', icon_size: 20, style_class: 'wisp-rec-icon'}),
             activate: () => this._ext.recorder?.start(0),
         };
@@ -482,16 +535,19 @@ class Spotlight {
         this._selected = 0;
 
         if (query.length === 0) {
-            this._list.hide();
+            this._scroll.hide();
             this._updateGhost();
             return;
         }
 
         const apps = this._searcher.searchApps(query);
         const record = this._recordRow(query);
-        const matches = [...(record ? [record] : []), ...apps, ...this._fileResults];
+        // Recording comes after the apps (D-4.07-6), so an app such as
+        // Sound Recorder stays on top.
+        const matches = [...apps, ...(record ? [record] : []), ...this._fileResults];
         const lower = query.toLowerCase();
-        const prefixMatch = matches.some(r => r.title.toLowerCase().startsWith(lower));
+        // Without the record row: it must not win the default this way.
+        const prefixMatch = [...apps, ...this._fileResults].some(r => r.title.toLowerCase().startsWith(lower));
         const isSentence = query.split(/\s+/).length >= SENTENCE_WORDS;
         const will = this._willRow(query);
 
@@ -507,40 +563,69 @@ class Spotlight {
         this._results.push(will);
         this._defaultIndex = (isSentence && !prefixMatch) || matches.length === 0
             ? this._results.length - 1 : 0;
+        // Enter starts a recording only when the text is the whole command
+        // ("record a skill"); otherwise the next row starts selected, down to
+        // "Ask Will" (D-4.07-6, UX-06).
+        if (record) {
+            const at = this._results.indexOf(record);
+            if (record.exact)
+                this._defaultIndex = at;
+            else if (this._defaultIndex === at)
+                this._defaultIndex = at + 1;
+        }
 
+        this._builtAt = global.get_pointer();
         for (const [i, result] of this._results.entries()) {
             const row = new ResultRow(result);
             row.connect('clicked', () => this._activate(i));
-            // Only a pointer that really moves picks a row. A new row that
-            // appears under a resting pointer gets hover from the crossing
-            // events Mutter sends after a relayout, and must not steal the
-            // selection from what was typed (EXT-05).
+            // Only a pointer that really moves picks a row. A row that
+            // appears, or scrolls, under a resting pointer gets hover from the
+            // crossing events Mutter sends after a relayout, and must not
+            // steal the selection from what was typed; on the record row,
+            // Enter would then start a recording the text did not ask for
+            // (EXT-05, UX-06, D-4.07-6).
             row.connect('motion-event', () => {
-                if (this._selected !== i)
-                    this._pick(i);
+                if (this._selected !== i && this._pointerMoved())
+                    this._pick(i, false);
                 return Clutter.EVENT_PROPAGATE;
             });
             this._list.add_child(row);
             this._rows.push(row);
         }
-        this._list.show();
+        this._scroll.show();
         const keep = this._picked
             ? this._results.findIndex(r => r.kind === this._picked.kind && r.title === this._picked.title)
             : -1;
         this._select(keep >= 0 ? keep : this._defaultIndex);
     }
 
+    // Has the pointer moved since the rows were built? A motion event for a
+    // pointer still where it was is not a move.
+    _pointerMoved() {
+        const [x, y] = global.get_pointer();
+        return x !== this._builtAt[0] || y !== this._builtAt[1];
+    }
+
     // A pick made with Tab, the arrows or the mouse survives late file results.
-    _pick(index) {
-        this._select(index);
+    _pick(index, reveal = true) {
+        this._select(index, reveal);
         this._picked = this._results[this._selected] ?? null;
     }
 
-    _select(index) {
+    _select(index, reveal = true) {
         if (this._rows.length === 0)
             return;
         this._selected = (index + this._rows.length) % this._rows.length;
         this._rows.forEach((row, i) => row.setSelected(i === this._selected));
+        // When the rows scroll, keep the selected one in view (GAP2-08). Not
+        // for the mouse: scrolling under the pointer would pick the next row.
+        if (reveal && this._backdrop.visible) {
+            const row = this._rows[this._selected];
+            // Lays out rows that were just added first, so the scroll range
+            // ensureActorVisibleInScrollView reads is the new one.
+            row.get_allocation_box();
+            ensureActorVisibleInScrollView(this._scroll, row);
+        }
         this._updateGhost();
     }
 
@@ -646,10 +731,12 @@ class Spotlight {
         return Clutter.EVENT_PROPAGATE;
     }
 
-    // An app (or the record row) already matches the text: Enter never
-    // waits for file results then, so opening apps stays instant.
+    // An app, or the exact record command, already matches the text: Enter
+    // never waits for file results then, so opening apps stays instant. A
+    // record row for a partial word ("teach") is never picked by Enter
+    // (D-4.07-6), so it doesn't count.
     _hasInstantMatch() {
-        return this._results.some(r => r.kind === 'app' || r.kind === 'record');
+        return this._results.some(r => r.kind === 'app' || (r.kind === 'record' && r.exact));
     }
 
     destroy() {
@@ -657,6 +744,7 @@ class Spotlight {
         this._cancelEnterWait();
         this._cancelFileSearch();
         Main.overview.disconnect(this._overviewId);
+        Main.layoutManager.disconnect(this._monitorsId);
         this._closing = false; // a fade still running must not touch it
         this._backdrop.destroy();
     }
@@ -819,11 +907,12 @@ export default class WispSpotlightExtension extends Extension {
             return;
         }
         const [tx, ty] = target;
+        const s = scaleFactor();
 
         // Text fades out early so it reads as shrinking into a light.
         spark.clutter_text.ease({opacity: 0, duration: FLY_MS / 2});
         spark.ease({
-            x: tx - 4, y: ty - 4, width: 8, height: 8,
+            x: tx - 4 * s, y: ty - 4 * s, width: 8 * s, height: 8 * s,
             duration: FLY_MS,
             mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
             onComplete: () => {
@@ -896,7 +985,13 @@ export default class WispSpotlightExtension extends Extension {
             onApproval: event => {
                 if (!current())
                     return;
-                this._approvals?.add(chat, event);
+                // A popup that cannot be drawn must not end the event stream
+                // and mark the chat failed: the dot still blinks (GAP2-06).
+                try {
+                    this._approvals?.add(chat, event);
+                } catch (e) {
+                    logError(e, 'Wisp: could not show Will’s question');
+                }
                 this._setState(chat, ChatState.NEEDS_YOU);
             },
             onApprovalResolved: requestId => {

@@ -147,6 +147,98 @@ class RecordingTests(unittest.TestCase):
         out = rec_mod.teach(self.dir, [3])
         self.assertEqual(sorted(p.name for p in (self.dir / "teach").iterdir()), ["step-003.jpg"])
 
+    def assertRingAt(self, im, x, y):
+        r, g, b = im.convert("RGB").getpixel((x + 16, y))
+        self.assertGreater(r, 200)
+        self.assertLess(g, 140)
+
+    def assertNoRing(self, im):
+        # A plain grey picture stays plain grey (JPEG is close, not exact).
+        for low, high in im.convert("RGB").getextrema():
+            self.assertGreater(low, 240 - 16)
+            self.assertLess(high, 240 + 16)
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it)")
+    def test_teach_rings_on_each_steps_own_screen(self):
+        from PIL import Image
+
+        # Two screens side by side; the recording took the right one, a
+        # 1280x800-point screen at 2x. Each step keeps that screen, and its
+        # clicks count from the screen's corner (GAP2-04, GAP2-05). The
+        # top-level screen says something else, to show the step's own wins.
+        right = {"x": 1920, "y": 0, "width": 1280, "height": 800}
+        self.rec["screen"] = {"x": 0, "y": 0, "width": 1920, "height": 1080}
+        self.rec["steps"] = [
+            {"n": 1, "t": 1.0, "kind": "click", "x": 640, "y": 400, "monitor": right, "shot": "shots/0001.png"},
+            {"n": 2, "t": 2.0, "kind": "click", "x": 320, "y": 200, "monitor": right, "shot": "shots/0002.png"},
+            # Off the recorded screen (x beyond its width): no ring at all.
+            {"n": 3, "t": 3.0, "kind": "click", "x": 1500, "y": 400, "monitor": right, "shot": "shots/0003.png"},
+        ]
+        self.save()
+        for n in (1, 2, 3):
+            Image.new("RGB", (2560, 1600), (240, 240, 240)).save(self.dir / f"shots/{n:04d}.png")
+        out = rec_mod.teach(self.dir, [1, 2, 3])
+        pictures = {i["n"]: i["path"] for i in out["images"]}
+        self.assertEqual(sorted(pictures), [1, 2, 3])
+        with Image.open(pictures[1]) as im:
+            self.assertEqual(im.size, (1280, 800))
+            self.assertRingAt(im, 640, 400)
+        with Image.open(pictures[2]) as im:
+            self.assertRingAt(im, 320, 200)
+        with Image.open(pictures[3]) as im:
+            self.assertNoRing(im)
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it)")
+    def test_old_recordings_ring_on_the_whole_desktop(self):
+        from PIL import Image
+
+        # Before per-step screens: one size for the whole recording. A click
+        # off it (here just below its bottom edge, where part of a ring would
+        # still show) gets no ring.
+        self.rec["steps"][2]["x"], self.rec["steps"][2]["y"] = 640, 812
+        self.save()
+        for n in (1, 3):
+            Image.new("RGB", (2560, 1600), (240, 240, 240)).save(self.dir / f"shots/{n:04d}.png")
+        out = rec_mod.teach(self.dir, [1, 3])
+        pictures = {i["n"]: i["path"] for i in out["images"]}
+        with Image.open(pictures[1]) as im:
+            self.assertRingAt(im, 640, 400)
+        with Image.open(pictures[3]) as im:
+            self.assertNoRing(im)
+
+    @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it)")
+    def test_screenshots_outside_the_folder_are_refused(self):
+        from PIL import Image
+
+        # A recording.json pointing elsewhere on the PC (CHB-28): "../", an
+        # absolute path, and a link out of the folder.
+        outside = Path(self.tmp.name) / "private.png"
+        Image.new("RGB", (640, 400), (10, 10, 10)).save(outside)
+        (self.dir / "shots/link.png").symlink_to(outside)
+        Image.new("RGB", (2560, 1600), (240, 240, 240)).save(self.dir / "shots/0001.png")
+        self.rec["steps"] = [
+            {"n": 1, "t": 1.0, "kind": "click", "x": 10, "y": 10, "shot": "shots/0001.png"},
+            {"n": 2, "t": 2.0, "kind": "click", "x": 10, "y": 10, "shot": "../private.png"},
+            {"n": 3, "t": 3.0, "kind": "click", "x": 10, "y": 10, "shot": str(outside)},
+            {"n": 4, "t": 4.0, "kind": "click", "x": 10, "y": 10, "shot": "shots/link.png"},
+            {"n": 5, "t": 5.0, "kind": "click", "x": 10, "y": 10, "shot": "shots/../../private.png"},
+        ]
+        self.save()
+        self.assertEqual(rec_mod.thumbs(self.dir)["made"], 1)
+        self.assertEqual(sorted(p.name for p in (self.dir / "thumbs").iterdir()), ["0001.jpg"])
+        out = rec_mod.teach(self.dir, [1, 2, 3, 4, 5])
+        self.assertEqual([i["n"] for i in out["images"]], [1])
+
+    def test_loud_enough_tells_talk_from_silence(self):
+        rate = 16000
+        tone = b"".join(struct.pack("<h", int(8000 * math.sin(2 * math.pi * 440 * i / rate))) for i in range(rate))
+        hum = b"".join(struct.pack("<h", int(60 * math.sin(2 * math.pi * 50 * i / rate))) for i in range(rate))
+        self.assertTrue(rec_mod.loud_enough(tone, 2))
+        self.assertFalse(rec_mod.loud_enough(bytes(2 * rate), 2))
+        self.assertFalse(rec_mod.loud_enough(hum, 2))
+        # Fewer than 8 samples still count.
+        self.assertTrue(rec_mod.loud_enough(struct.pack("<3h", 9000, -9000, 9000), 2))
+
     @unittest.skipUnless(HAVE_PIL, "needs Pillow (Hermes ships it): thumbs imports it first")
     def test_command_line_reports_a_missing_recording(self):
         import io
