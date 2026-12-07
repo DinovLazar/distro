@@ -13,10 +13,13 @@
 //                                  the front, if one does
 //   States() -> json               the state of every chat with a dot, for
 //                                  the dots in the app's chat list
-//   Extend(pid, on, side) -> bool  the switch button (Phase 3.03): grow the
-//                                  window by `side` px on both sides for
+//   Extend(pid, on, side, width)   the switch button (Phase 3.03): grow the
+//     -> bool                      window by `side` CSS px on both sides for
 //                                  extended-view's panels, or give the room
-//                                  back; false if the window isn't found
+//                                  back; false if the window isn't found.
+//                                  `width` is the app's own width in CSS px
+//                                  (0 if unknown), so the shell can turn CSS
+//                                  px into screen px at any scale (GAP2-07)
 //   StartRecording(pid) -> id      skill recording (Phase 4.07): the Skills
 //                                  page's "Record a skill"; the window steps
 //                                  aside and comes back when it stops
@@ -73,6 +76,7 @@ const IFACE = `
       <arg type="u" direction="in" name="pid"/>
       <arg type="b" direction="in" name="on"/>
       <arg type="i" direction="in" name="side"/>
+      <arg type="i" direction="in" name="width"/>
       <arg type="b" direction="out" name="done"/>
     </method>
     <method name="StartRecording">
@@ -94,7 +98,7 @@ const IFACE = `
 
 const APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 const BINARY = 'wisp-chat';
-const MIN_WIDTH = 420; // the app's own smallest width (tauri.conf.json)
+const MIN_WIDTH = 420; // the app's own smallest width, CSS px (tauri.conf.json)
 // How long the window takes to grow or shrink for extended-view. Matches the
 // side panels sliding in inside the app (App.svelte, 220 ms).
 const RESIZE_MS = 220;
@@ -174,14 +178,18 @@ export class ChatLink {
     // pop out on both sides, so the window grows by the same width left and
     // right and the chat stays where it was on screen. Wayland apps cannot
     // move their own windows, so the shell does it.
-    Extend(pid, on, side) {
+    Extend(pid, on, side, cssWidth) {
         const win = this._window(pid);
         if (!win)
             return false;
+        // `side` is in the app's CSS px, the frame in stage px: the same in
+        // mutter's logical layout mode, but device px in physical mode, so a
+        // 200% screen would grow by half a panel (GAP2-07).
+        const ratio = stagePxPerCssPx(win, cssWidth);
         if (on)
-            this._grow(pid, win, side);
+            this._grow(pid, win, Math.round(side * ratio));
         else
-            this._shrink(pid, win, side);
+            this._shrink(pid, win, Math.round(side * ratio), Math.round(MIN_WIDTH * ratio));
         return true;
     }
 
@@ -250,6 +258,7 @@ export class ChatLink {
         }
         // Pressed again while still gliding: work from where it was going.
         const r = this._heading(pid) ?? win.get_frame_rect();
+        // The work area of the screen most of the window is on.
         const area = win.get_work_area_current_monitor();
         const width = r.width + 2 * side;
         if (width > area.width) {
@@ -259,12 +268,18 @@ export class ChatLink {
             maximize(win);
             return;
         }
-        // Grow on both sides, then slide back onto the screen if an edge
-        // went past it.
+        // Grow on both sides. An edge that only crosses onto a neighbouring
+        // screen stays there, so the chat keeps its place (GAP2-13); only an
+        // edge that went past every screen slides the window back onto the
+        // one most of it is on.
         let x = r.x - side;
-        x = Math.max(area.x, Math.min(x, area.x + area.width - width));
-        const y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
-        const height = Math.min(r.height, area.height);
+        let y = r.y;
+        let height = r.height;
+        if (!onSomeScreen(x, y, width, height)) {
+            x = Math.max(area.x, Math.min(x, area.x + area.width - width));
+            y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
+            height = Math.min(r.height, area.height);
+        }
         this._moveResize(pid, win, x, y, width, height);
         this._extended.set(pid, {
             how: 'grown',
@@ -273,7 +288,7 @@ export class ChatLink {
         });
     }
 
-    _shrink(pid, win, side) {
+    _shrink(pid, win, side, minWidth) {
         // Pressed again while still growing: it counts as untouched, and
         // glides back from wherever it got to.
         const heading = this._heading(pid);
@@ -299,7 +314,7 @@ export class ChatLink {
         if (was?.how === 'kept' || was?.how === 'maximized')
             return; // it was full size: the panels just close
         // Moved or resized meanwhile: take the panels' room off both sides.
-        const width = Math.max(MIN_WIDTH, r.width - 2 * side);
+        const width = Math.max(minWidth, r.width - 2 * side);
         this._moveResize(pid, win, r.x + Math.round((r.width - width) / 2), r.y, width, r.height);
     }
 
@@ -439,6 +454,32 @@ function unmaximize(win) {
         win.unmaximize();
     else
         win.unmaximize(Meta.MaximizeFlags.BOTH);
+}
+
+// How many stage px one of the app's CSS px is (GAP2-07): 1 in mutter's
+// logical layout mode, the screen's whole-number scale in physical mode.
+// `cssWidth` is the app's window.innerWidth, 0 when the app didn't say. The
+// two widths are read at different moments, so a window still gliding gives
+// a ratio a little off (0.93, 1.9): it snaps to the nearest whole number. A
+// ratio far from any (a window caught mid-change) counts as 1, as before.
+function stagePxPerCssPx(win, cssWidth) {
+    if (!(cssWidth > 0))
+        return 1;
+    const ratio = win.get_frame_rect().width / cssWidth;
+    const whole = Math.round(ratio);
+    return Number.isFinite(ratio) && whole >= 1 && whole <= 4 && Math.abs(ratio - whole) <= 0.25 ? whole : 1;
+}
+
+// Does every corner of this rect lie in the work area of some screen (not
+// necessarily the same one)? Then the window needs no sliding back.
+function onSomeScreen(x, y, width, height) {
+    const layout = Main.layoutManager;
+    const areas = layout.monitors.map((_m, i) => layout.getWorkAreaForMonitor(i));
+    const inside = (px, py) => areas.some(a =>
+        px >= a.x && px < a.x + a.width && py >= a.y && py < a.y + a.height);
+    const right = x + width - 1;
+    const bottom = y + height - 1;
+    return inside(x, y) && inside(right, y) && inside(x, bottom) && inside(right, bottom);
 }
 
 function sameRect(a, b) {

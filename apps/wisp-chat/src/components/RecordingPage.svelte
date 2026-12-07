@@ -3,8 +3,10 @@
   // everything before Will sees anything (D-4.07-3): a name for the job,
   // every step with its screenshot (a ring where the click was) and what was
   // said, each one can be left out. "Teach Will" sends what is left as a new
-  // chat; Will saves it as a skill at once (D-4.07-2). The recording stays on
-  // this PC until it is deleted here.
+  // chat; Will saves it as a skill at once (D-4.07-2), and the chat can undo
+  // it (D-4.07-5). At most `picture_limit` pictures go, spread over the job
+  // (CHB-30). The recording stays on this PC until it is deleted here, also
+  // when it can't be opened.
   import { onMount } from "svelte";
   import { asEngineError, imagePreview } from "../lib/engine";
   import {
@@ -49,6 +51,7 @@
 
   const kept = $derived((rec?.steps ?? []).filter((s) => !s.left_out));
   const keptShots = $derived(kept.filter((s) => s.shot).length);
+  const sentShots = $derived(Math.min(keptShots, rec?.picture_limit ?? keptShots));
   const lastTaught = $derived(rec?.taught.at(-1) ?? null);
 
   async function load() {
@@ -170,8 +173,28 @@
   }
 </script>
 
+{#snippet deleteRow()}
+  <div class="delete">
+    {#if confirmDelete}
+      <span>Delete this recording for good?</span>
+      <span class="hp-actions">
+        <button class="hp-btn small" onclick={() => (confirmDelete = false)}>Keep</button>
+        <button class="hp-btn small red" onclick={remove}>Delete</button>
+      </span>
+    {:else}
+      <button class="hp-link danger" onclick={() => (confirmDelete = true)}>
+        <Icon name="trash" size={13} /><span>Delete recording</span>
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
 {#if problem && !rec}
-  <div class="hp"><p class="hp-note bad">{problem}</p></div>
+  <!-- It can't be opened (its notes can't be read, say): it can still go. -->
+  <div class="hp">
+    <p class="hp-note bad">{problem}</p>
+    {@render deleteRow()}
+  </div>
 {:else if !rec}
   <div class="hp"><div class="hp-loading"><span class="hp-spin"></span>Opening the recording…</div></div>
 {:else}
@@ -183,6 +206,9 @@
       </p>
     {:else}
       <p class="hp-intro">Nothing has gone to Will yet. Leave out any step you don’t want him to see, then press Teach Will.</p>
+    {/if}
+    {#if rec.cut_off}
+      <p class="hp-note warn">This recording was cut off before it was stopped. What was saved before that is below.</p>
     {/if}
 
     <label class="hp-field">
@@ -248,25 +274,18 @@
       <button class="hp-btn blue wide" disabled={teaching || hearing || kept.length === 0} onclick={teach}>
         {#if teaching}<span class="hp-spin light"></span>Getting it ready…{:else}{lastTaught ? "Teach Will again" : "Teach Will"}{/if}
       </button>
+      {#if keptShots > rec.picture_limit}
+        <p class="fine">
+          Will gets {rec.picture_limit} of the {keptShots} pictures, spread over the job. Leave out steps to choose which.
+        </p>
+      {/if}
       <p class="fine">
-        Sends {kept.length} {kept.length === 1 ? "step" : "steps"}{keptShots ? ` and ${keptShots} ${keptShots === 1 ? "picture" : "pictures"}` : ""}
-        to Will through your AI provider, in a new chat. He saves it as a skill straight away.
+        Sends {kept.length} {kept.length === 1 ? "step" : "steps"}{sentShots ? ` and ${sentShots} ${sentShots === 1 ? "picture" : "pictures"}` : ""}
+        to Will through your AI provider, in a new chat. He saves it as a skill straight away. You can undo it in the chat.
       </p>
     </div>
 
-    <div class="delete">
-      {#if confirmDelete}
-        <span>Delete this recording for good?</span>
-        <span class="hp-actions">
-          <button class="hp-btn small" onclick={() => (confirmDelete = false)}>Keep</button>
-          <button class="hp-btn small red" onclick={remove}>Delete</button>
-        </span>
-      {:else}
-        <button class="hp-link danger" onclick={() => (confirmDelete = true)}>
-          <Icon name="trash" size={13} /><span>Delete recording</span>
-        </button>
-      {/if}
-    </div>
+    {@render deleteRow()}
   </div>
 {/if}
 

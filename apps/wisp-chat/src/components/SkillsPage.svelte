@@ -10,6 +10,8 @@
   // (the GNOME extension does the recording, the window steps aside); when
   // it stops, the recording opens here to be checked (RecordingPage). Every
   // recording is listed under Recordings and kept until deleted (D-4.07-3).
+  // Only the one the shell is recording right now can't be opened; one cut
+  // off by GNOME Shell going away opens and deletes like any other (CHB-V01).
   import { onDestroy, onMount, tick } from "svelte";
   import { asEngineError, imagePreview } from "../lib/engine";
   import {
@@ -346,6 +348,8 @@
               <span class="hp-tag red">Recording</span>
             {:else if r.taught}
               <span class="hp-tag green">Taught</span>
+            {:else if r.cut_off}
+              <span class="hp-tag">Cut off</span>
             {:else}
               <span class="hp-tag yellow">Check</span>
             {/if}

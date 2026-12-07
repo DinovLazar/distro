@@ -3,7 +3,7 @@
   // picture) and the microphone on the right (section 7). Enter sends,
   // Shift+Enter makes a new line. While Will works, send turns into stop.
   import { open } from "@tauri-apps/plugin-dialog";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { voiceCancel, voiceStart, voiceStop, type Attachment } from "../lib/engine";
   import type { ModelChoice } from "../lib/models";
   import Chips from "./Chips.svelte";
@@ -41,6 +41,7 @@
   let voiceError = $state("");
   let seconds = $state(0);
   let timer: ReturnType<typeof setInterval> | undefined;
+  let cancelling = $state(false); // Cancel was pressed while transcribing
 
   const canSend = $derived(!disabled && !busy && voice === "idle" && (text.trim().length > 0 || items.length > 0));
 
@@ -111,18 +112,38 @@
       return;
     }
     voice = "transcribing";
+    cancelling = false;
     try {
       const said = await voiceStop();
-      if (said) text = text.trim() ? `${text.trim()} ${said}` : said;
-      else voiceError = "Couldn’t hear any words in that recording.";
+      // Cancel pressed just as it finished: throw the words away too.
+      if (!cancelling) {
+        if (said) text = text.trim() ? `${text.trim()} ${said}` : said;
+        else voiceError = "Couldn’t hear any words in that recording.";
+      }
     } catch (e) {
-      voiceError = String(e);
+      // "cancelled": the user threw it away, so there's nothing to say (CHB-19).
+      if (!cancelling && String(e) !== "cancelled") voiceError = String(e);
     }
     voice = "idle";
+    cancelling = false;
     await tick();
     grow();
     focus();
   }
+
+  /** Throw away the transcription that is running; finishVoice then ends. */
+  function cancelTranscribing() {
+    cancelling = true;
+    voiceCancel().catch(() => {});
+  }
+
+  // If the composer goes, the microphone goes off with it, and a
+  // transcription stops (CHB-02). The app quitting is handled on the Rust
+  // side (voice::stop_now).
+  onDestroy(() => {
+    clearInterval(timer);
+    if (voice !== "idle") voiceCancel().catch(() => {});
+  });
 
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
   const remove = (a: Attachment) => (items = items.filter((i) => i.path !== a.path));
@@ -159,6 +180,10 @@
       </button>
     {:else if voice === "transcribing"}
       <div class="voice"><span class="rec off"></span> Turning your words into text…</div>
+      <button class="ib" aria-label="Stop turning the recording into text" title="Cancel" disabled={cancelling}
+        onclick={cancelTranscribing}>
+        <Icon name="close" size={12} />
+      </button>
     {:else}
       <textarea
         bind:this={field}

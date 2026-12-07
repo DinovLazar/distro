@@ -6,6 +6,13 @@
 //     typed into which box, and which windows opened,
 //   - what the user says out loud (the microphone, in short WAV pieces).
 //
+// One screen (D-4.07-6): a recording takes the screen the pointer is on when
+// it starts. Clicks, opening windows and typing in apps on other screens are
+// not steps, and the screenshots show that screen alone (GAP2-04). Every
+// other screen shows a small "Use this screen instead" button that moves the
+// recording there. When screens come and go, the recording keeps its screen,
+// or moves to the one that now holds its middle, the pointer's, or the main.
+//
 // How, on Wayland: a click or key meant for an app window goes straight to
 // the app, past any event filter the shell has. So clicks come from the
 // pointer's button state, read 50 times a second while recording; typing
@@ -13,25 +20,45 @@
 // (its "surrounding text") and what kind of box it is. Keys that never
 // reach a text box (Enter, shortcuts in an app) can't be seen; the
 // screenshots show what they did, and the user can say them out loud. Keys
-// typed into GNOME itself (the overview, the Wisp spotlight) are seen.
+// typed into GNOME itself are seen; only the Wisp spotlight's and the
+// overview's search text is written down (see the privacy rules).
 // Nothing leaves the PC here. When the user stops, the Wisp app opens the
 // recording so they can check every step before anything goes to Will
 // (D-4.07-3); recordings stay on the PC afterwards.
 //
 // Each recording is a folder in ~/Will/Recordings/<id>/ (Will's agent folder,
 // Phase 6.01; it was ~/.local/share/wisp/recordings, now a link to it):
-//   recording.json   the steps (format: version 1, see _save())
+//   recording.json   the steps (format: version 1, see _record())
 //   shots/0001.png   one screenshot per step that has one
 //   voice-1.wav ...  the microphone, one file per stretch between pauses
+// Places are in GNOME's layout points. Each step keeps the recorded screen
+// as `monitor` {x, y, width, height}, and a click's x/y count from that
+// screen's top-left corner (GAP2-05); `screen` at the top is the recorded
+// screen at the last save. Older recordings have neither: their x/y are
+// on the whole desktop, and `screen` is the desktop's size.
 //
 // Privacy rules kept here:
 //   - typing in a password or PIN box is never written down (GNOME's input
-//     method knows the box's purpose), only "typed a password";
+//     method knows the box's purpose), only "typed a password"; a box whose
+//     purpose can't be read counts as one;
+//   - in GNOME's own boxes only the spotlight and the overview search are
+//     written down. Anything typed elsewhere in GNOME, such as the admin
+//     (polkit), keyring and Wi-Fi password dialogs, is only "typed a
+//     password", or "typed in" for a box that is not a password box (the
+//     run dialog, a network name: `password: false` on the step) (EXT-01,
+//     SEC-09), and no screenshot is taken while such a dialog is open;
+//   - clicks, opening windows and typing in apps count only on the recorded
+//     screen, and only that screen is in the pictures (D-4.07-6). Keys and
+//     typing in GNOME itself (the Super bar, the overview) count on any
+//     screen;
 //   - clicks on the recording button itself are not steps;
 //   - the recording pauses by itself when the screen locks, one still
 //     counting down is dropped, and none starts on the lock screen;
-//   - the red button in the top bar shows the whole time (it hides only on
-//     the lock screen, where the recording is paused anyway).
+//   - the red button in the top bar shows the whole time, on the main
+//     screen like GNOME's top bar (D-2.05-8); it hides only on the lock
+//     screen, where the recording is paused anyway;
+//   - the folder is the user's alone (0700) and the files the shell writes
+//     are 0600 (SEC-23).
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -42,6 +69,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
@@ -95,6 +123,9 @@ const MODIFIER_KEYS = new Set([
 // Keys worth a screenshot: they usually make something happen.
 const SHOT_KEYS = new Set(['Enter', 'Esc', 'F2', 'F5', 'Delete']);
 
+// GNOME's own dialogs: the admin (polkit), keyring, Wi-Fi password ones...
+const SYSTEM_DIALOG = {app: 'GNOME', window: 'System dialog'};
+
 export const RecState = {
     IDLE: 'idle',
     STARTING: 'starting',
@@ -119,26 +150,32 @@ function clock(seconds) {
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-function deleteTree(file) {
-    try {
-        const children = file.enumerate_children('standard::name,standard::type',
-            Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
-        let info;
-        while ((info = children.next_file(null))) {
-            const child = file.get_child(info.get_name());
-            if (info.get_file_type() === Gio.FileType.DIRECTORY)
-                deleteTree(child);
-            else
-                child.delete(null);
-        }
-        children.close(null);
-    } catch (e) {
-        if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.NOT_DIRECTORY))
-            console.warn(`Wisp recorder: ${e.message}`);
+function rectOf(m) {
+    return {x: m.x, y: m.y, width: m.width, height: m.height};
+}
+
+// Throwing a recording away: `rm -rf` in its own process, so a folder full
+// of screenshots never stalls the shell (PERF-17). Only a rec-* folder
+// right inside ~/Will/Recordings is ever removed.
+function removeRecording(dir) {
+    const path = dir?.get_path();
+    const home = Gio.File.new_for_path(recordingsDir()).get_path();
+    if (!path || dir.get_parent()?.get_path() !== home || !dir.get_basename().startsWith('rec-')) {
+        console.warn(`Wisp recorder: not removing ${path}`);
+        return;
     }
     try {
-        file.delete(null);
-    } catch {}
+        const proc = Gio.Subprocess.new(['rm', '-rf', '--', path], Gio.SubprocessFlags.NONE);
+        proc.wait_check_async(null, (p, res) => {
+            try {
+                p.wait_check_finish(res);
+            } catch (e) {
+                console.warn(`Wisp recorder: could not remove ${path}: ${e.message}`);
+            }
+        });
+    } catch (e) {
+        console.warn(`Wisp recorder: could not remove ${path}: ${e.message}`);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -214,6 +251,10 @@ export class Recorder {
         this._state = RecState.IDLE;
         this._id = '';
         this._lastId = '';
+        this._stopping = false;
+        this._monitor = null; // the recorded screen: {index, x, y, width, height}
+        this._switches = []; // "Use this screen instead", one per other screen
+        this._delayed = new Set(); // window pictures waiting for their moment
     }
 
     get active() {
@@ -239,6 +280,13 @@ export class Recorder {
     start(pid = 0) {
         if (this.active || Main.sessionMode.isLocked)
             return '';
+        // D-4.07-6: the screen with the pointer is the one recorded.
+        const lm = Main.layoutManager;
+        const monitor = lm.monitors[global.display.get_current_monitor()] ?? lm.primaryMonitor;
+        if (!monitor) {
+            console.warn('Wisp recorder: no screen to record');
+            return '';
+        }
         this._id = newId();
         this._dir = Gio.File.new_for_path(GLib.build_filenamev([recordingsDir(), this._id]));
         try {
@@ -248,9 +296,15 @@ export class Recorder {
             this._id = '';
             return '';
         }
+        // SEC-23: screenshots, typing and voice are the user's alone.
+        try {
+            this._dir.set_attribute_uint32('unix::mode', 0o700, Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+        } catch (e) {
+            console.warn(`Wisp recorder: could not make the recording folder private: ${e.message}`);
+        }
         this._pid = pid;
         this._steps = [];
-        this._voice = []; // {file, start, end}
+        this._voice = []; // {file, start, end, size once it has ended}
         this._shots = 0;
         this._lastShotAt = 0;
         this._typing = null;
@@ -258,9 +312,18 @@ export class Recorder {
         this._micFound = !!(GLib.find_program_in_path('pw-record') || GLib.find_program_in_path('arecord'));
         this._startedAt = null;
         this._started = GLib.DateTime.new_now_local();
+        this._ended = null;
+        this._seconds = null;
         this._pausedFor = 0;
         this._pausedAt = 0;
         this._dirty = false;
+        this._warnedFull = false;
+        this._stopping = false;
+        this._pending = Promise.resolve(); // screenshots being written
+        this._saving = Promise.resolve(); // saves of recording.json, one after another
+        this._saveCancel = new Gio.Cancellable();
+        this._lastRect = null;
+        this._setMonitor(monitor);
         this._state = RecState.STARTING;
 
         // The Wisp window that asked steps aside, so the desktop shows.
@@ -270,6 +333,7 @@ export class Recorder {
 
         this._button = new RecordButton(this);
         Main.panel.addToStatusArea('wisp-recording', this._button, 0, 'right');
+        this._watchMonitors();
         this._sync();
         this._countdown(COUNTDOWN);
 
@@ -299,8 +363,18 @@ export class Recorder {
     }
 
     _countdown(n) {
-        this._toast(n > 0 ? `Recording starts in ${n}` : 'Recording. Show Will the job, and talk if you like.\nPress the red button at the top to stop.',
-            n > 0 ? 900 : 3200);
+        // GAP2-10: the count shows on the recorded screen, and says which
+        // screen when there are several; the red button is on the main one.
+        const lm = Main.layoutManager;
+        const several = lm.monitors.length > 1;
+        const onMain = !this._monitor || this._monitor.index === lm.primaryIndex;
+        const stopLine = onMain
+            ? 'Press the red button at the top to stop.'
+            : 'Press the red button in the top bar of your main screen to stop.';
+        this._toast(n > 0
+            ? several ? `Recording this screen in ${n}` : `Recording starts in ${n}`
+            : `Recording. Show Will the job, and talk if you like.\n${stopLine}`,
+        n > 0 ? 900 : 3200);
         if (n > 0) {
             this._countId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
                 this._countId = 0;
@@ -321,11 +395,10 @@ export class Recorder {
     _begin() {
         this._state = RecState.RECORDING;
         this._startedAt = GLib.get_monotonic_time();
-        this._buttons = global.get_pointer()[2];
         // A text box that already has the keyboard: what it holds now is
         // the "before" of anything typed into it.
         this._onText();
-        this._pollId = GLib.timeout_add(GLib.PRIORITY_HIGH, POLL_MS, () => this._poll());
+        this._startPoll();
         this._filterId = Clutter.Event.add_filter(global.stage, event => this._onEvent(event));
         this._surroundId = Main.inputMethod.connect('surrounding-text-set', () => this._onText());
         this._windowId = global.display.connect('window-created', (_d, win) => this._onWindow(win));
@@ -336,10 +409,13 @@ export class Recorder {
     }
 
     togglePause() {
+        if (this._stopping)
+            return;
         if (this._state === RecState.RECORDING) {
             this._flushTyping();
             this._state = RecState.PAUSED;
             this._pausedAt = GLib.get_monotonic_time();
+            this._stopPoll();
             this._micStop();
             this._save();
         } else if (this._state === RecState.PAUSED) {
@@ -348,12 +424,16 @@ export class Recorder {
             this._pausedFor += GLib.get_monotonic_time() - this._pausedAt;
             this._pausedAt = 0;
             this._state = RecState.RECORDING;
+            this._startPoll();
             this._micStart();
         }
         this._sync();
     }
 
     toggleMic() {
+        // Stopping: the last voice piece is being closed, none may start.
+        if (this._stopping)
+            return;
         this._micOn = !this._micOn;
         if (this._state === RecState.RECORDING) {
             if (this._micOn)
@@ -366,30 +446,47 @@ export class Recorder {
 
     /** Stop and hand the recording to the Wisp app to check. */
     async stop() {
-        if (!this.active)
+        if (!this.active || this._stopping)
             return false;
         if (this._state === RecState.STARTING) {
             this.discard();
             return false;
         }
-        this._flushTyping();
-        this._unhook();
-        if (this._pausedAt)
-            this._pausedFor += GLib.get_monotonic_time() - this._pausedAt;
-        this._pausedAt = 0;
-        this._ended = GLib.DateTime.new_now_local();
-        this._seconds = this._activeSeconds();
-        await this._micStop();
-        await this._pending;
-        // Thrown away, stopped twice, or the extension turned off meanwhile:
-        // that one already finished it (EXT-23).
-        if (this._state !== RecState.RECORDING && this._state !== RecState.PAUSED)
-            return false;
-        this._save();
+        // EXT-24: claimed at once, so a second Stop (the menu, the app, the
+        // Super bar, the 30-minute limit) does nothing while this one waits.
+        this._stopping = true;
         const id = this._id;
         const pid = this._pid;
+        try {
+            this._flushTyping();
+            this._unhook();
+            this._dropSwitches();
+            if (this._pausedAt)
+                this._pausedFor += GLib.get_monotonic_time() - this._pausedAt;
+            this._pausedAt = 0;
+            this._ended = GLib.DateTime.new_now_local();
+            this._seconds = this._activeSeconds();
+            await this._micStop();
+            await this._pending;
+            // The extension was turned off meanwhile: destroy() saved it; or
+            // it was finished another way while this waited (EXT-23).
+            if (this._id !== id ||
+                (this._state !== RecState.RECORDING && this._state !== RecState.PAUSED))
+                return false;
+            this._save();
+            await this._saving;
+        } catch (e) {
+            // A failure must not leave it half stopped, with a red button
+            // whose menu does nothing (EXT-24): it ends here, and what was
+            // saved goes to the app as usual.
+            logError(e, 'Wisp recorder: could not stop cleanly');
+            this._unhook();
+        }
+        if (this._id !== id)
+            return false;
         this._finish(RecState.STOPPED);
-        this._host.onStopped(id, pid);
+        if (id)
+            this._host.onStopped(id, pid);
         return true;
     }
 
@@ -398,14 +495,16 @@ export class Recorder {
      * message (the screen locked during the countdown, or log-out).
      */
     discard({quiet = false} = {}) {
-        if (!this.active)
+        if (!this.active || this._stopping)
             return;
         this._unhook();
-        this._micStop();
         const dir = this._dir;
+        // The microphone, screenshots and saves still being written finish
+        // first, so nothing lands in the folder after it is gone.
+        this._saveCancel?.cancel();
+        const busy = Promise.all([this._micStop(), this._pending, this._saving]);
         this._finish(RecState.DISCARDED);
-        // Screenshots still being written finish first.
-        (this._pending ?? Promise.resolve()).finally(() => deleteTree(dir));
+        busy.catch(logError).then(() => removeRecording(dir));
         if (!quiet)
             this._toast('Recording thrown away', 1600);
         this._bringBackWindow();
@@ -423,6 +522,7 @@ export class Recorder {
     }
 
     _finish(state) {
+        this._dropDelayedShots();
         this._button?.destroy();
         this._button = null;
         if (this._lockId)
@@ -431,15 +531,15 @@ export class Recorder {
         if (this._countId)
             GLib.source_remove(this._countId);
         this._countId = 0;
+        this._unwatchMonitors();
+        this._stopping = false;
         this._lastId = this._id;
         this._id = '';
         this._state = state;
     }
 
     _unhook() {
-        if (this._pollId)
-            GLib.source_remove(this._pollId);
-        this._pollId = 0;
+        this._stopPoll();
         if (this._surroundId)
             Main.inputMethod.disconnect(this._surroundId);
         this._surroundId = 0;
@@ -461,10 +561,20 @@ export class Recorder {
         if (this.active && this._state !== RecState.STARTING) {
             this._flushTyping();
             this._unhook();
-            this._ended = GLib.DateTime.new_now_local();
-            this._seconds = this._activeSeconds();
+            if (!this._stopping) {
+                this._ended = GLib.DateTime.new_now_local();
+                this._seconds = this._activeSeconds();
+            }
             this._micStop();
-            this._save();
+            // It can't wait for the voice pieces to close: read their sizes
+            // now, once, and save in one go (PERF-17 keeps this the only
+            // blocking save).
+            for (const v of this._voice)
+                v.size ??= this._wavSize(v.file);
+            // A window picture not taken yet never will be: its step is
+            // saved without one.
+            this._dropDelayedShots();
+            this._save(true);
             this._finish(RecState.STOPPED);
             this._bringBackWindow();
         } else if (this.active) {
@@ -492,8 +602,14 @@ export class Recorder {
         this._button?.blink(this._state !== RecState.RECORDING || this._ticks % 2 === 0);
         this._sync();
         if (this._state === RecState.RECORDING && this._activeSeconds() >= MAX_SECONDS) {
-            this._toast('Recordings stop after 30 minutes', 2500);
+            // Stop first: a message that fails (no screen at all) must not
+            // keep the recording going (GAP2-06).
             this.stop().catch(logError);
+            try {
+                this._toast('Recordings stop after 30 minutes', 2500);
+            } catch (e) {
+                logError(e, 'Wisp recorder');
+            }
             return GLib.SOURCE_REMOVE;
         }
         if (this._dirty && this._ticks % (SAVE_EVERY_S * 2) === 0)
@@ -511,7 +627,127 @@ export class Recorder {
         });
     }
 
+    // --- The recorded screen (D-4.07-6) -------------------------------------
+
+    _setMonitor(m) {
+        this._monitor = m ? {index: m.index, ...rectOf(m)} : null;
+        if (m)
+            this._lastRect = rectOf(m);
+    }
+
+    _onRecordedMonitor(win) {
+        return !!this._monitor && win.get_monitor() === this._monitor.index;
+    }
+
+    _watchMonitors() {
+        this._monitorsId = Main.layoutManager.connect('monitors-changed', () => this._onMonitorsChanged());
+        this._workAreasId = global.display.connect('workareas-changed', () => this._syncSwitches());
+        this._buildSwitches();
+    }
+
+    _unwatchMonitors() {
+        if (this._monitorsId)
+            Main.layoutManager.disconnect(this._monitorsId);
+        this._monitorsId = 0;
+        if (this._workAreasId)
+            global.display.disconnect(this._workAreasId);
+        this._workAreasId = 0;
+        this._dropSwitches();
+    }
+
+    // A screen came or went: keep the same screen if it is still there,
+    // else the one that now holds its middle, the pointer's, or the main
+    // one. With no screen at all there are no screenshots and no clicks
+    // until one comes back.
+    _onMonitorsChanged() {
+        const was = this._monitor ?? this._lastRect;
+        const lm = Main.layoutManager;
+        const ms = lm.monitors;
+        let m = null;
+        if (was) {
+            const cx = was.x + was.width / 2;
+            const cy = was.y + was.height / 2;
+            m = ms.find(o => o.x === was.x && o.y === was.y && o.width === was.width && o.height === was.height) ??
+                ms.find(o => cx >= o.x && cx < o.x + o.width && cy >= o.y && cy < o.y + o.height) ?? null;
+        }
+        m ??= ms[global.display.get_current_monitor()] ?? lm.primaryMonitor ?? null;
+        const moved = !!m && !!was && (m.x !== was.x || m.y !== was.y || m.width !== was.width || m.height !== was.height);
+        this._setMonitor(m);
+        this._buildSwitches();
+        if (moved && !this._stopping)
+            this._toast('Recording this screen now', 1600);
+    }
+
+    // "Use this screen instead" at the top of every other screen. One per
+    // screen; the recorded one's is hidden, so a click never destroys the
+    // button it came from.
+    _buildSwitches() {
+        this._dropSwitches();
+        const lm = Main.layoutManager;
+        if (!this.active || this._stopping || lm.monitors.length < 2)
+            return;
+        for (const m of lm.monitors) {
+            const index = m.index;
+            const button = new St.Button({
+                style_class: 'wisp-rec-switch',
+                label: 'Use this screen instead',
+                reactive: true,
+            });
+            button.connect('clicked', () => this._useMonitor(index));
+            lm.addTopChrome(button);
+            this._switches.push({button, index});
+        }
+        this._syncSwitches();
+    }
+
+    _syncSwitches() {
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        for (const {button, index} of this._switches) {
+            // A screen just unplugged: its button goes with the rebuild that
+            // 'monitors-changed' brings next.
+            button.visible = index !== this._monitor?.index && index < Main.layoutManager.monitors.length;
+            if (!button.visible)
+                continue;
+            const area = Main.layoutManager.getWorkAreaForMonitor(index);
+            const [, width] = button.get_preferred_width(-1);
+            button.set_position(
+                area.x + Math.round((area.width - width) / 2),
+                area.y + Math.round(12 * scale));
+        }
+    }
+
+    _dropSwitches() {
+        for (const {button} of this._switches)
+            button.destroy();
+        this._switches = [];
+    }
+
+    _useMonitor(index) {
+        const m = Main.layoutManager.monitors[index];
+        if (!m || !this.active || this._stopping || index === this._monitor?.index)
+            return;
+        this._flushTyping();
+        this._setMonitor(m);
+        this._syncSwitches();
+        this._toast('Recording this screen now', 1600);
+    }
+
     // --- What happens on screen ---------------------------------------------
+
+    // Clicks are read every POLL_MS at high priority, so a quick click is
+    // not missed (D-4.07-4). While paused nothing is read (PERF-17).
+    _startPoll() {
+        if (this._pollId)
+            return;
+        this._buttons = global.get_pointer()[2];
+        this._pollId = GLib.timeout_add(GLib.PRIORITY_HIGH, POLL_MS, () => this._poll());
+    }
+
+    _stopPoll() {
+        if (this._pollId)
+            GLib.source_remove(this._pollId);
+        this._pollId = 0;
+    }
 
     // Clicks: the pointer's buttons, read every POLL_MS.
     _poll() {
@@ -524,8 +760,10 @@ export class Recorder {
                     this._onClick(x, y, button);
             }
             this._buttons = mods;
-            // The text box lost the keyboard: what was typed is one step.
-            if (this._typing && this._typing.focus !== 'shell' &&
+            // An app's text box lost the keyboard: what was typed is one
+            // step. (GNOME's own boxes, 'shell' and 'shell-secret', end at
+            // the next click, key or window.)
+            if (this._typing && typeof this._typing.focus !== 'string' &&
                 Main.inputMethod._currentFocus !== this._typing.focus)
                 this._flushTyping(true);
         } catch (e) {
@@ -551,7 +789,7 @@ export class Recorder {
 
     /** A key the extension handles itself, such as Super (extension.js). */
     noteKey(keys) {
-        if (this._state !== RecState.RECORDING)
+        if (this._state !== RecState.RECORDING || this._stopping)
             return;
         this._flushTyping();
         this._addStep({kind: 'keys', keys, app: 'GNOME', window: Main.overview.visible ? 'Activities overview' : 'Desktop'}, false);
@@ -559,10 +797,35 @@ export class Recorder {
 
     _ownActor(actor) {
         for (let a = actor; a; a = a.get_parent()) {
-            if (a === this._button?.container || a === this._button?.menu.actor)
+            if (a === this._button?.container || a === this._button?.menu.actor ||
+                this._switches.some(s => s.button === a))
                 return true;
         }
         return false;
+    }
+
+    // A GNOME dialog (admin password, keyring, Wi-Fi password...) is open.
+    _systemDialogUp() {
+        return Main.modalActorFocusStack.some(r => r.actor instanceof ModalDialog.ModalDialog);
+    }
+
+    // EXT-01 / SEC-09: may what is typed into GNOME itself be written down?
+    // 'ok' only for the Wisp spotlight and the overview search. A password
+    // box is 'password'; any other box, or a focus we can't tell, is
+    // 'secret' (fail closed): kept out the same, only not called a password.
+    _shellEntryKind() {
+        const focus = global.stage.get_key_focus();
+        if (focus instanceof Clutter.Text) {
+            const parent = focus.get_parent();
+            if (focus.password_char || parent instanceof St.PasswordEntry)
+                return 'password';
+            if ((parent instanceof St.Entry && parent.has_style_class_name('wisp-entry')) ||
+                focus === Main.overview.searchEntry?.clutter_text)
+                return 'ok';
+            return 'secret';
+        }
+        // The overview hands a first key to its search box.
+        return Main.overview.visible && !this._systemDialogUp() ? 'ok' : 'secret';
     }
 
     // Where a point is: the app and window under it, or a part of GNOME.
@@ -570,11 +833,18 @@ export class Recorder {
         for (let a = actor; a; a = a.get_parent()) {
             if (a instanceof Meta.WindowActor)
                 return this._windowPlace(a.meta_window, x, y);
+            if (a === Main.panel)
+                return {app: 'GNOME', window: 'Top bar'};
+            if (a instanceof ModalDialog.ModalDialog)
+                return {...SYSTEM_DIALOG};
         }
         if (Main.overview.visible)
             return {app: 'GNOME', window: 'Activities overview'};
-        const [, py] = Main.panel.get_transformed_position();
-        if (y >= py && y < py + Main.panel.height)
+        // GAP2-15: the top bar only where it really is, not the same strip
+        // at the top of another screen.
+        const [px, py] = Main.panel.get_transformed_position();
+        const [pw, ph] = Main.panel.get_transformed_size();
+        if (x >= px && x < px + pw && y >= py && y < py + ph)
             return {app: 'GNOME', window: 'Top bar'};
         return {app: 'GNOME', window: 'Desktop'};
     }
@@ -591,14 +861,21 @@ export class Recorder {
     }
 
     _onClick(x, y, button) {
+        // D-4.07-6: clicks on other screens (or with no screen) are not steps.
+        const m = this._monitor;
+        if (!m || x < m.x || y < m.y || x >= m.x + m.width || y >= m.y + m.height)
+            return;
         const actor = global.stage.get_actor_at_pos(Clutter.PickMode.REACTIVE, x, y);
         if (this._ownActor(actor))
             return;
+        // Kept from the recorded screen's top-left corner (GAP2-04).
+        const rx = Math.round(x - m.x);
+        const ry = Math.round(y - m.y);
         const now = GLib.get_monotonic_time() / 1000;
         const last = this._steps[this._steps.length - 1];
         // The second click of a double click joins the first.
         if (last?.kind === 'click' && !last.double && last.button === button &&
-            now - this._lastClickAt < DOUBLE_CLICK_MS && Math.hypot(last.x - x, last.y - y) < 8) {
+            now - this._lastClickAt < DOUBLE_CLICK_MS && Math.hypot(last.x - rx, last.y - ry) < 8) {
             last.double = true;
             this._lastClickAt = 0;
             this._dirty = true;
@@ -606,7 +883,7 @@ export class Recorder {
         }
         this._lastClickAt = now;
         this._flushTyping();
-        this._addStep({kind: 'click', button, x: Math.round(x), y: Math.round(y), ...this._placeAt(x, y, actor)}, true);
+        this._addStep({kind: 'click', button, x: rx, y: ry, ...this._placeAt(x, y, actor)}, true);
     }
 
     _onShellKey(event) {
@@ -619,9 +896,24 @@ export class Recorder {
         const shift = (mods & Clutter.ModifierType.SHIFT_MASK) !== 0;
         const named = KEY_NAMES.get(sym);
         const char = event.get_key_unicode();
-        const place = {app: 'GNOME', window: Main.overview.visible ? 'Activities overview' : 'GNOME'};
+        const place = this._systemDialogUp()
+            ? {...SYSTEM_DIALOG}
+            : {app: 'GNOME', window: Main.overview.visible ? 'Activities overview' : 'GNOME'};
 
         if (!ctrl && !alt && !named && char && char >= ' ') {
+            const kind = this._shellEntryKind();
+            if (kind !== 'ok') {
+                // EXT-01 / SEC-09: a GNOME password box (admin, keyring,
+                // Wi-Fi) or a box we can't vouch for. Only that something
+                // was typed is kept; the key itself never is.
+                const password = kind === 'password';
+                if (this._typing && (this._typing.focus !== 'shell-secret' || this._typing.password !== password))
+                    this._flushTyping();
+                this._typing ??= {
+                    focus: 'shell-secret', hidden: true, password, before: '', text: '', changed: true, t: this._t(), place,
+                };
+                return;
+            }
             if (this._typing && this._typing.focus !== 'shell')
                 this._flushTyping();
             this._typing ??= {focus: 'shell', hidden: false, before: '', text: '', t: this._t(), place};
@@ -632,6 +924,8 @@ export class Recorder {
             this._typing.text = this._typing.text.slice(0, -1);
             return;
         }
+        if (sym === Clutter.KEY_BackSpace && this._typing?.focus === 'shell-secret')
+            return;
         const name = named ?? (char && char > ' ' ? char.toUpperCase() : Clutter.keyval_name(sym) ?? '');
         if (!name)
             return;
@@ -650,20 +944,26 @@ export class Recorder {
 
     // Typing in an app: the box's text, each time it changes.
     _onText() {
-        if (this._state !== RecState.RECORDING || inputMethodFieldsMissing().length > 0)
+        if (this._state !== RecState.RECORDING || this._stopping || inputMethodFieldsMissing().length > 0)
             return;
         const im = Main.inputMethod;
         const focus = im._currentFocus;
         // Only app windows' boxes; GNOME's own are seen key by key.
         if (!focus || GObject.type_name_from_instance(focus) !== 'MetaWaylandTextInputFocus')
             return;
-        const secret = SECRET_PURPOSES.has(im._purpose);
+        // Fail closed (EXT-01): if GNOME's private purpose field ever goes
+        // away or changes, every box counts as a password box.
+        const purpose = im._purpose;
+        const secret = typeof purpose !== 'number' || SECRET_PURPOSES.has(purpose);
         const text = secret ? '' : (im._surroundingText ?? '').slice(0, MAX_TEXT);
         if (this._typing && (this._typing.focus !== focus || this._typing.hidden !== secret))
             this._flushTyping();
         if (!this._typing) {
             const win = global.display.focus_window;
-            const place = win ? this._windowPlace(win) : {app: 'An app', window: ''};
+            // D-4.07-6: only boxes in windows on the recorded screen.
+            if (!win || !this._onRecordedMonitor(win))
+                return;
+            const place = this._windowPlace(win);
             // The first text a box reports is what it held before typing.
             this._typing = {focus, hidden: secret, before: text, text, t: this._t(), place, changed: false};
             return;
@@ -680,14 +980,19 @@ export class Recorder {
         this._typing = null;
         if (!typing)
             return;
-        const shell = typing.focus === 'shell';
+        // GNOME's own boxes ('shell', 'shell-secret') are seen key by key.
+        const shell = typeof typing.focus === 'string';
         if (!shell && !typing.changed)
             return;
-        if (shell && !typing.text)
+        if (shell && !typing.hidden && !typing.text)
             return;
         const step = {kind: 'type', ...typing.place};
         if (typing.hidden) {
-            step.hidden = true;
+            step.hidden = true; // never its text
+            // A GNOME box that is not a password box says so; without the
+            // field a hidden step reads as a password, as before.
+            if (shell && !typing.password)
+                step.password = false;
         } else if (shell || (typing.text.startsWith(typing.before) && typing.text.length > typing.before.length)) {
             step.text = shell ? typing.text : typing.text.slice(typing.before.length);
         } else {
@@ -705,7 +1010,8 @@ export class Recorder {
         // Its title and app are only known once it shows.
         const id = win.connect('shown', () => {
             win.disconnect(id);
-            if (this._state !== RecState.RECORDING)
+            // D-4.07-6: windows on other screens are not steps.
+            if (this._state !== RecState.RECORDING || this._stopping || !this._onRecordedMonitor(win))
                 return;
             this._flushTyping();
             // Its picture a moment later, once it has drawn itself.
@@ -723,27 +1029,60 @@ export class Recorder {
             return;
         }
         step = {n: this._steps.length + 1, t: t ?? this._t(), ...step};
+        // The recorded screen at this step (GAP2-05): a click's x/y count
+        // from its top-left corner.
+        if (this._monitor)
+            step.monitor = rectOf(this._monitor);
         this._steps.push(step);
         this._dirty = true;
         const now = GLib.get_monotonic_time() / 1000;
-        if (withShot && this._shots < MAX_SHOTS && (delayMs || now - this._lastShotAt >= SHOT_GAP_MS)) {
+        // No picture without a screen, nor of a GNOME password dialog (EXT-01).
+        if (withShot && this._monitor && !this._systemDialogUp() && this._shots < MAX_SHOTS &&
+            (delayMs || now - this._lastShotAt >= SHOT_GAP_MS)) {
             // The start message must not cover the first screenshot.
             this._toastActor?.destroy();
             this._toastActor = null;
             this._lastShotAt = now + delayMs;
             this._shots++;
+            const dir = this._dir;
+            const id = this._id;
             const name = `shots/${String(step.n).padStart(4, '0')}.png`;
             step.shot = name;
-            const shoot = () => this._screenshot(name).catch(e => {
+            const noShot = () => {
                 delete step.shot;
-                console.warn(`Wisp recorder: screenshot failed: ${e.message}`);
-            });
+                this._dirty = true;
+            };
+            const shoot = () => {
+                // Looked at again when it is taken: a window's picture comes
+                // a moment later, and a dialog may have opened meanwhile.
+                // Never after the recording ended or was thrown away.
+                const m = this._monitor;
+                if (!m || this._systemDialogUp() || this._dir !== dir || this._id !== id) {
+                    noShot();
+                    return Promise.resolve();
+                }
+                step.monitor = rectOf(m);
+                return this._screenshot(dir, name, m).catch(e => {
+                    noShot();
+                    console.warn(`Wisp recorder: screenshot failed: ${e.message}`);
+                });
+            };
             const shot = delayMs
                 ? new Promise(resolve => {
-                    GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
-                        shoot().then(resolve);
-                        return GLib.SOURCE_REMOVE;
-                    });
+                    // Kept, so that ending the recording calls it off
+                    // (_dropDelayedShots) and nothing runs after it.
+                    const timer = {
+                        source: GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
+                            this._delayed.delete(timer);
+                            shoot().then(resolve);
+                            return GLib.SOURCE_REMOVE;
+                        }),
+                        drop: () => {
+                            noShot();
+                            resolve();
+                        },
+                    };
+                    this._delayed.add(timer);
                 })
                 : shoot();
             this._pending = Promise.all([this._pending, shot]);
@@ -751,20 +1090,40 @@ export class Recorder {
         this._sync();
     }
 
-    _screenshot(name) {
+    // When a recording ends (thrown away, or the extension going), window
+    // pictures still waiting are called off: their steps keep no picture,
+    // nothing is written after the end, and discard() doesn't wait for them
+    // (PERF-17). stop() waits for them first, so it keeps them.
+    _dropDelayedShots() {
+        for (const timer of this._delayed) {
+            GLib.source_remove(timer.source);
+            timer.drop();
+        }
+        this._delayed.clear();
+    }
+
+    // Only the recorded screen m, at its own resolution (GAP2-04). The PNG
+    // is made in memory and written off the shell's thread (PERF-17), only
+    // readable by the user (SEC-23).
+    _screenshot(dir, name, m) {
+        const file = dir.resolve_relative_path(name);
         return new Promise((resolve, reject) => {
-            const file = this._dir.resolve_relative_path(name);
-            const stream = file.replace(null, false, Gio.FileCreateFlags.NONE, null);
+            const stream = Gio.MemoryOutputStream.new_resizable();
             const shooter = new Shell.Screenshot();
-            shooter.screenshot(false, stream, (obj, res) => {
+            shooter.screenshot_area(m.x, m.y, m.width, m.height, stream, (obj, res) => {
                 try {
-                    obj.screenshot_finish(res);
+                    obj.screenshot_area_finish(res);
                     stream.close(null);
-                    resolve();
+                    file.replace_contents_bytes_async(stream.steal_as_bytes(), null, false,
+                        Gio.FileCreateFlags.PRIVATE, null, (f, written) => {
+                            try {
+                                f.replace_contents_finish(written);
+                                resolve();
+                            } catch (e) {
+                                reject(e);
+                            }
+                        });
                 } catch (e) {
-                    try {
-                        stream.close(null);
-                    } catch {}
                     reject(e);
                 }
             });
@@ -785,7 +1144,8 @@ export class Recorder {
             const proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE);
             const piece = {file: `voice-${n}.wav`, start: this._t(), end: null};
             this._voice.push(piece);
-            const mic = {proc, piece};
+            const dir = this._dir;
+            const mic = {proc, piece, dir};
             this._mic = mic;
             // A recorder that quits by itself found no microphone.
             proc.wait_async(null, () => {
@@ -793,7 +1153,8 @@ export class Recorder {
                     return;
                 this._mic = null;
                 piece.end = this._t();
-                this._micFound = this._wavSize(piece.file) > 44;
+                piece.size ??= this._wavSize(piece.file, dir);
+                this._micFound = piece.size > 44;
                 if (!this._micFound)
                     this._toast('No microphone found. The steps and screenshots are still recorded.', 2600);
                 this._sync();
@@ -811,54 +1172,104 @@ export class Recorder {
             return Promise.resolve();
         mic.piece.end = this._t();
         return new Promise(resolve => {
+            // The piece is done: its size is read once, here, not at every
+            // save (PERF-17).
+            const ended = () => {
+                mic.piece.size ??= this._wavSize(mic.piece.file, mic.dir);
+                resolve();
+            };
             // SIGINT lets pw-record and arecord finish the WAV header.
             mic.proc.send_signal(2);
-            const timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
+            let timeout = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
+                timeout = 0;
                 mic.proc.force_exit();
-                resolve();
+                ended();
                 return GLib.SOURCE_REMOVE;
             });
             mic.proc.wait_async(null, () => {
-                GLib.source_remove(timeout);
-                resolve();
+                if (timeout)
+                    GLib.source_remove(timeout);
+                timeout = 0;
+                ended();
             });
         });
     }
 
     // --- The record ---------------------------------------------------------------
 
-    _save() {
-        if (!this._dir)
-            return;
-        const monitor = Main.layoutManager.primaryMonitor;
-        const data = {
+    _record() {
+        const screen = this._monitor ?? this._lastRect;
+        return {
             version: VERSION,
             id: this._id,
             name: '',
             started: this._started.format_iso8601(),
             ended: this._ended?.format_iso8601() ?? null,
             seconds: Math.round(this._seconds ?? this._activeSeconds()),
-            screen: {width: global.stage.width, height: global.stage.height,
-                scale: monitor?.geometry_scale ?? 1},
+            // The recorded screen (D-4.07-6); each step has its own as `monitor`.
+            screen: screen
+                ? rectOf(screen)
+                : {x: 0, y: 0, width: global.stage.width, height: global.stage.height},
             mic: this._micFound,
             // Only pieces the microphone really wrote (a missing device
-            // leaves nothing, or a bare 44-byte WAV header).
-            voice: this._voice.filter(v => this._mic?.piece === v || this._wavSize(v.file) > 44),
+            // leaves nothing, or a bare 44-byte WAV header). A piece still
+            // being written, or just stopped, counts until its size is known.
+            voice: this._voice
+                .filter(v => v.size === undefined || v.size > 44)
+                .map(({file, start, end}) => ({file, start, end})),
             steps: this._steps,
         };
-        try {
-            const bytes = new TextEncoder().encode(JSON.stringify(data, null, 1));
-            this._dir.get_child('recording.json').replace_contents(bytes, null, false,
-                Gio.FileCreateFlags.REPLACE_DESTINATION, null);
-            this._dirty = false;
-        } catch (e) {
-            logError(e, 'Wisp recorder: could not save the recording');
-        }
     }
 
-    _wavSize(name) {
+    // PERF-17: the record is taken here (a snapshot) and written off the
+    // shell's thread, one save after the other; stop() waits for them.
+    // destroy() can't wait, so it writes at once (now = true).
+    _save(now = false) {
+        if (!this._dir)
+            return;
+        const dir = this._dir;
+        const file = dir.get_child('recording.json');
+        const data = new TextEncoder().encode(JSON.stringify(this._record(), null, 1));
+        // SEC-23: only the user can read it.
+        const flags = Gio.FileCreateFlags.PRIVATE | Gio.FileCreateFlags.REPLACE_DESTINATION;
+        this._dirty = false;
+        if (now) {
+            // Older saves still on their way must not land on top of this one.
+            this._saveCancel?.cancel();
+            try {
+                file.replace_contents(data, null, false, flags, null);
+            } catch (e) {
+                logError(e, 'Wisp recorder: could not save the recording');
+            }
+            return;
+        }
+        const bytes = new GLib.Bytes(data);
+        const cancel = this._saveCancel;
+        // Each save settles, even one that throws: a broken link would stop
+        // every later save and make stop() fail (EXT-24).
+        this._saving = (this._saving ?? Promise.resolve()).then(() => new Promise(resolve => {
+            file.replace_contents_bytes_async(bytes, null, false, flags, cancel, (f, res) => {
+                try {
+                    f.replace_contents_finish(res);
+                } catch (e) {
+                    if (!e.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) {
+                        logError(e, 'Wisp recorder: could not save the recording');
+                        if (this._dir === dir)
+                            this._dirty = true; // try again at the next save
+                    }
+                }
+                resolve();
+            });
+        })).catch(e => {
+            logError(e, 'Wisp recorder: could not save the recording');
+            if (this._dir === dir)
+                this._dirty = true;
+        });
+    }
+
+    _wavSize(name, dir = this._dir) {
         try {
-            return this._dir.get_child(name).query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size();
+            return dir.get_child(name).query_info('standard::size', Gio.FileQueryInfoFlags.NONE, null).get_size();
         } catch {
             return 0;
         }
@@ -871,10 +1282,16 @@ export class Recorder {
         if (Main.sessionMode.isLocked)
             return;
         this._toastActor?.destroy();
+        this._toastActor = null;
+        // On the recorded screen (GAP2-10); with no screen at all, nothing
+        // shows (GAP2-06).
+        const lm = Main.layoutManager;
+        const monitor = (this._monitor && lm.monitors[this._monitor.index]) || lm.primaryMonitor;
+        if (!monitor)
+            return;
         const label = new St.Label({style_class: 'wisp-rec-toast', text});
         label.clutter_text.line_wrap = true;
         Main.uiGroup.add_child(label);
-        const monitor = Main.layoutManager.primaryMonitor;
         label.set_position(
             monitor.x + Math.round((monitor.width - label.width) / 2),
             monitor.y + Math.round(monitor.height * 0.4));
