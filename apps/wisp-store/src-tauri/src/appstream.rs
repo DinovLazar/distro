@@ -159,6 +159,9 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
     // `<release …/>` becomes a start and an end, so every element closes
     // the same way and the path below stays right.
     xml.config_mut().expand_empty_elements = true;
+    // A stray `&` (not `&amp;`) stays plain text instead of an error that
+    // would end the whole catalog there.
+    xml.config_mut().allow_dangling_amp = true;
     let mut buf = Vec::new();
     let mut out = Vec::new();
     let mut origin = String::new();
@@ -300,7 +303,7 @@ pub fn parse_xml(reader: impl BufRead) -> Vec<Component> {
                         }
                         "description" => {
                             if c.description.is_empty() && !desc.trim().is_empty() {
-                                c.description = desc.trim().replace("> <", "><").replace("> ", ">").replace(" </", "</");
+                                c.description = tidy_description(&desc);
                             }
                             desc.clear();
                         }
@@ -346,6 +349,20 @@ fn entity_text(r: &BytesRef) -> String {
         Some(text) => text.to_string(),
         None => format!("&{name};"),
     }
+}
+
+/// A description's HTML without the XML's indentation. Spaces next to the
+/// block tags (`<p>`, `<ul>`, `<ol>`, `<li>`) only come from the layout of
+/// the file; spaces next to `<em>` and `<code>` belong to the sentence
+/// ("does <em>not</em> include"), so they stay.
+fn tidy_description(html: &str) -> String {
+    let mut s = collapse(html.trim());
+    for tag in ["p", "ul", "ol", "li"] {
+        for t in [format!("<{tag}>"), format!("</{tag}>")] {
+            s = s.replace(&format!("{t} "), &t).replace(&format!(" {t}"), &t);
+        }
+    }
+    s
 }
 
 /// Runs of spaces and line breaks as one space, as HTML shows them.
@@ -694,6 +711,42 @@ mod tests {
         assert_eq!(list[0].name, "Notes & Lists");
         assert_eq!(list[0].summary, "Café menus <and> more");
         assert_eq!(list[0].description, "<p>Tom &amp; Jerry's list</p>");
+    }
+
+    #[test]
+    fn stray_ampersand_and_inline_spaces() {
+        // A bare `&` isn't well-formed XML, but it must not cost the apps
+        // after it; and the space after `</em>` is part of the sentence.
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<components origin="test">
+  <component type="desktop-application">
+    <id>org.example.Toons</id>
+    <pkgname>toons</pkgname>
+    <name>Toons</name>
+    <summary>Tom & Jerry, A & B &amp; C</summary>
+    <project_license>MIT</project_license>
+    <description>
+      <p>It does <em>not</em> include <code>data</code> files.</p>
+      <ul>
+        <li>One</li>
+      </ul>
+    </description>
+  </component>
+  <component type="desktop-application">
+    <id>org.example.Next</id>
+    <pkgname>next</pkgname>
+    <name>Next</name>
+    <project_license>MIT</project_license>
+  </component>
+</components>"#;
+        let list = parse_xml(BufReader::new(xml.as_bytes()));
+        let ids: Vec<&str> = list.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, vec!["org.example.Toons", "org.example.Next"]);
+        assert_eq!(list[0].summary, "Tom & Jerry, A & B & C");
+        assert_eq!(
+            list[0].description,
+            "<p>It does <em>not</em> include <code>data</code> files.</p><ul><li>One</li></ul>"
+        );
     }
 
     #[test]
