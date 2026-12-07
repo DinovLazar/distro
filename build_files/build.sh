@@ -179,6 +179,11 @@ if ldd "$chromium_bin" | grep 'not found'; then
     echo "Will's Chromium is missing the libraries above" >&2
     exit 1
 fi
-test -n "$(find /usr/lib/wisp/hermes/tools -name cua-driver -type f -perm -u+x | head -n1)"
+cua_bin="$(find /usr/lib/wisp/hermes/tools -name cua-driver -type f -perm -u+x | head -n1)"
+test -n "$cua_bin"
+if ldd "$cua_bin" | grep 'not found'; then
+    echo "cua-driver is missing the libraries above" >&2
+    exit 1
+fi
 test -f /usr/share/wisp/hermes-plugins/wisp-desktop/plugin.yaml
 systemctl --global enable wisp-engine.service
