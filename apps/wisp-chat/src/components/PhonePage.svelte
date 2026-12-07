@@ -7,7 +7,7 @@
   // service (Nous Research) makes the bot, and a bot you make yourself
   // with BotFather (D-4.04-3). Every app needs someone on its allow list
   // before it can be turned on (D-4.04-8).
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { wispSlide } from "../lib/motion";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { asEngineError } from "../lib/engine";
@@ -62,6 +62,10 @@
   let values = $state<Record<string, string>>({});
   let saving = $state(false);
   let note = $state<{ tone: string; text: string } | null>(null);
+  // The field "Fill in …" points at: marked invalid and tied to the
+  // note, which is read out when it appears (A11Y-15).
+  let missingKey = $state<string | null>(null);
+  const uid = $props.id();
   let manual = $state(false);
   let confirmForget = $state(false);
   let quick = $state<QuickStart | null>(null);
@@ -103,6 +107,7 @@
     openId = app.id;
     values = {};
     note = null;
+    missingKey = null;
     manual = false;
     confirmForget = false;
     quickBot = null;
@@ -139,8 +144,12 @@
     const missing = app.fields.find((f) => f.required && !f.set && !values[f.key]?.trim());
     if (missing) {
       note = { tone: "bad", text: `Fill in “${words(missing.key, missing.label).label}”.` };
+      missingKey = missing.key;
+      await tick();
+      document.getElementById(fieldId(missing.key))?.focus();
       return;
     }
+    missingKey = null;
     saving = true;
     note = null;
     try {
@@ -217,8 +226,13 @@
     const saved = open?.fields.some((f) => f.key === "WHATSAPP_ALLOWED_USERS" && f.set) ?? false;
     if (waMode === "bot" && !waAllowed.trim() && !saved) {
       note = { tone: "bad", text: `Fill in “${words("WHATSAPP_ALLOWED_USERS", "").label}”.` };
+      // Like a missing field in the form: marked, and the keyboard goes there (A11Y-15).
+      missingKey = "WHATSAPP_ALLOWED_USERS";
+      await tick();
+      document.getElementById(fieldId(missingKey))?.focus();
       return;
     }
+    missingKey = null;
     note = null;
     saving = true;
     try {
@@ -310,6 +324,21 @@
   function canFlip(app: PhoneApp) {
     return setUp(app) && !(app.needs_allow_list && app.state === "off");
   }
+
+  const fieldId = (key: string) => `${uid}-field-${key}`;
+
+  // "Which number": one tab stop, the arrow keys move and choose, like
+  // GNOME's own radio buttons (A11Y-13).
+  const WA_MODES = ["self-chat", "bot"] as const;
+  function modeKeys(e: KeyboardEvent) {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = (WA_MODES.indexOf(waMode) + step + WA_MODES.length) % WA_MODES.length;
+    waMode = WA_MODES[i];
+    const radios = (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[i]?.focus();
+  }
 </script>
 
 {#snippet form(app: PhoneApp)}
@@ -326,9 +355,15 @@
       <label class="hp-field">
         <span class="hp-label">{w.label}{f.required ? "" : " (optional)"}</span>
         <input
+          id={fieldId(f.key)}
           class="hp-input"
           type={f.secret ? "password" : "text"}
           bind:value={values[f.key]}
+          aria-invalid={missingKey === f.key}
+          aria-describedby={missingKey === f.key ? `${uid}-alert` : undefined}
+          oninput={() => {
+            if (missingKey === f.key) missingKey = null;
+          }}
           placeholder={f.set ? `Saved${f.preview && !f.secret ? `: ${f.preview}` : ""}. Type to change` : (w.placeholder ?? "")}
           autocomplete="off"
           spellcheck="false"
@@ -360,12 +395,15 @@
     </div>
     {#if app.needs_allow_list}<p class="hp-note">{allowNote(app)}</p>{/if}
     {#if app.problem}<p class="hp-note bad">{app.problem}</p>{/if}
-    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    <!-- Always there while the app's page is open, so a note is read out
+         when it appears: problems at once, the rest politely (A11Y-15). -->
+    <div id="{uid}-alert" class="hp-live" role="alert">{#if note?.tone === "bad"}<p class="hp-note bad">{note.text}</p>{/if}</div>
+    <div class="hp-live" role="status">{#if note && note.tone !== "bad"}<p class="hp-note {note.tone}">{note.text}</p>{/if}</div>
 
     {#if app.id === "telegram"}
       {#if quick}
         <div class="hp-card qr-card" transition:wispSlide>
-          {#if quick.qr_svg}<div class="qr" aria-label="QR code">{@html quick.qr_svg}</div>{/if}
+          {#if quick.qr_svg}<div class="qr" role="img" aria-label="QR code to scan with your phone">{@html quick.qr_svg}</div>{/if}
           <p class="steps">Scan this with your phone’s camera, or open it here, then press <b>Start</b> in Telegram. Telegram asks you to confirm the new bot.</p>
           <div class="hp-actions">
             <button class="hp-btn" onclick={stopSetups}>Cancel</button>
@@ -394,7 +432,7 @@
       {#if wa}
         <div class="hp-card qr-card" transition:wispSlide>
           {#if wa.qr_svg}
-            <div class="qr" aria-label="QR code">{@html wa.qr_svg}</div>
+            <div class="qr" role="img" aria-label="QR code to scan with your phone">{@html wa.qr_svg}</div>
             <p class="steps">On your phone: WhatsApp › <b>Settings</b> › <b>Linked devices</b> › <b>Link a device</b>, then scan this.</p>
           {:else}
             <div class="hp-loading"><span class="hp-spin"></span>Getting WhatsApp ready… The first time takes about a minute.</div>
@@ -410,11 +448,27 @@
         <div class="hp-card">
           <span class="hp-name">{setUp(app) ? "Link again" : "Link WhatsApp"}</span>
           <div class="choices" role="radiogroup" aria-label="Which number">
-            <button role="radio" aria-checked={waMode === "self-chat"} class="choice" class:on={waMode === "self-chat"} onclick={() => (waMode = "self-chat")}>
+            <button
+              role="radio"
+              aria-checked={waMode === "self-chat"}
+              tabindex={waMode === "self-chat" ? 0 : -1}
+              class="choice"
+              class:on={waMode === "self-chat"}
+              onclick={() => (waMode = "self-chat")}
+              onkeydown={modeKeys}
+            >
               <span class="hp-name">My own number</span>
               <span class="hp-sub">Talk to Will in “Message yourself”. Nobody else can.</span>
             </button>
-            <button role="radio" aria-checked={waMode === "bot"} class="choice" class:on={waMode === "bot"} onclick={() => (waMode = "bot")}>
+            <button
+              role="radio"
+              aria-checked={waMode === "bot"}
+              tabindex={waMode === "bot" ? 0 : -1}
+              class="choice"
+              class:on={waMode === "bot"}
+              onclick={() => (waMode = "bot")}
+              onkeydown={modeKeys}
+            >
               <span class="hp-name">A number just for Will</span>
               <span class="hp-sub">Use a second phone number. Only the numbers you add can message Will.</span>
             </button>
@@ -425,9 +479,15 @@
             <label class="hp-field">
               <span class="hp-label">{w.label}</span>
               <input
+                id={fieldId("WHATSAPP_ALLOWED_USERS")}
                 class="hp-input"
                 type="text"
                 bind:value={waAllowed}
+                aria-invalid={missingKey === "WHATSAPP_ALLOWED_USERS"}
+                aria-describedby={missingKey === "WHATSAPP_ALLOWED_USERS" ? `${uid}-alert` : undefined}
+                oninput={() => {
+                  if (missingKey === "WHATSAPP_ALLOWED_USERS") missingKey = null;
+                }}
                 placeholder={saved ? `Saved${saved.preview ? `: ${saved.preview}` : ""}. Type to change` : (w.placeholder ?? "")}
                 autocomplete="off"
                 spellcheck="false"
@@ -466,24 +526,28 @@
     {:else}
       <div class="hp-list">
         {#each apps as app (app.id)}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="hp-row click app" onclick={() => show(app)}>
-            <span class="tile" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
-            <span class="hp-row-text">
-              <span class="hp-name">{app.name}</span>
-              {#if setUp(app)}
-                <span class="state {app.needs_allow_list ? 'off' : app.state}"><span class="dot"></span>{stateWords(app)}</span>
-              {:else}
-                <span class="hp-sub">{ABOUT[app.id]}</span>
+          <!-- The row is a real button that opens the app's page, so the
+               keyboard and Orca can set an app up; its switch sits beside
+               it, not inside it (A11Y-03, CHF-13). -->
+          <div class="hp-item app-item">
+            <button class="hp-row click app" onclick={() => show(app)}>
+              <span class="tile" aria-hidden="true" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
+              <span class="hp-row-text">
+                <span class="hp-name">{app.name}</span>
+                {#if setUp(app)}
+                  <span class="state {app.needs_allow_list ? 'off' : app.state}"><span class="dot"></span>{stateWords(app)}</span>
+                {:else}
+                  <span class="hp-sub">{ABOUT[app.id]}</span>
+                {/if}
+              </span>
+              {#if !canFlip(app)}
+                <span class="go" aria-hidden="true"><Icon name="next" size={12} /></span>
               {/if}
-            </span>
+            </button>
             {#if canFlip(app)}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <span class="hp-switch" onclick={(e) => e.stopPropagation()}>
+              <span class="hp-switch">
                 <Switch on={app.state !== "off"} busy={busy[app.id]} label="Use {app.name}" onChange={(on) => flip(app, on)} />
               </span>
-            {:else}
-              <span class="go"><Icon name="next" size={12} /></span>
             {/if}
           </div>
         {/each}
@@ -495,6 +559,8 @@
 
 <style>
   .app { align-items: center; }
+  .app-item { align-items: center; }
+  .app-item > .hp-switch { padding: 0 8px 0 0; }
   .tile {
     width: 30px;
     height: 30px;
@@ -512,9 +578,9 @@
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wisp-dot-gray); }
   .state.on .dot { background: var(--wisp-dot-green); }
   .state.on { color: #1E7A4C; }
-  .state.connecting .dot { background: #fff; box-shadow: 0 0 0 1.5px #B9BAC0; }
+  .state.connecting .dot { background: #fff; box-shadow: 0 0 0 1.5px var(--wisp-control-edge); } /* 3:1 ring, A11Y-09 */
   .state.problem .dot { background: var(--danger); }
-  .state.problem { color: var(--danger); }
+  .state.problem { color: var(--wisp-danger-text); }
   .qr-card { align-items: center; text-align: center; }
   .qr { width: 200px; height: 200px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 1px var(--wisp-border); }
   .qr :global(svg) { width: 100%; height: 100%; display: block; }
@@ -537,6 +603,6 @@
   .inline-link { color: var(--accent-text); font-size: inherit; font-weight: 500; padding: 0; }
   .inline-link:hover { text-decoration: underline; }
   code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11.5px; }
-  .hp-link.danger { color: var(--danger); }
+  .hp-link.danger { color: var(--wisp-danger-text); }
   .hp-link.danger:hover { background: rgba(194, 65, 45, 0.08); }
 </style>

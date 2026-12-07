@@ -1,13 +1,14 @@
 /* Wisp Top Bar: GNOME's top bar styled after Ubuntu's (Yaru) top bar.
  * Ubuntu's bar is GNOME's bar with a tighter height and padding, its own font
  * and a solid black background. Wisp keeps that shape and swaps in its own
- * font (Inter) and accent (blue #4F6BFF, design/design-language.md). */
+ * font (Inter) and, for keyboard focus, its accent-on-dark (#7D90FF,
+ * design/design-language.md). */
 
 #panel {
   background-color: #000000;
-  height: 32px;             /* fixed, so the bar does not grow with larger fonts */
+  height: 32px;             /* Ubuntu's height (D-7.04-1); the text inside still grows with Large Text */
   font-family: "Inter", "Adwaita Sans", sans-serif;
-  font-size: 14px;
+  font-size: 10.5pt;        /* pt, not px, so it follows Large Text (EXT-12) */
   font-weight: 600;
   font-feature-settings: "tnum"; /* clock digits do not jump */
 }
@@ -26,14 +27,23 @@
 }
 
 #panel .panel-button:active,
-#panel .panel-button:checked,
-#panel .panel-button:focus {
+#panel .panel-button:checked {
   box-shadow: inset 0 0 0 100px rgba(255, 255, 255, 0.22);
 }
 
-/* Keyboard focus ring in Wisp blue */
+/* Keyboard focus: a ring in Wisp's accent-on-dark (7.3:1 on black) that
+ * follows the pill. It colours the 3px border the buttons already have,
+ * so the one box-shadow St allows stays free for the hover and pressed
+ * fills, and focus looks different from pressed (EXT-10, VIS-21, A11Y-06). */
 #panel .panel-button:focus {
-  outline: 2px solid #4F6BFF;
+  border-color: #7D90FF;
+}
+
+/* The clock is drawn on its .clock child: GNOME takes the border off the
+ * button itself (border: none !important) and gives the child the 3px
+ * border and the fills, so the ring goes there too. */
+#panel .panel-button.clock-display:focus .clock {
+  border-color: #7D90FF;
 }
 
 /* Activities: the workspace pill on the left */

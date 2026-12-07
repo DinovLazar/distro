@@ -4,10 +4,13 @@
   import { EFFORTS, modelOptions, prettyModel, saveChoice, type ModelChoice, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
   import { pop } from "../lib/motion";
+  import { popover, roving } from "../lib/a11y.svelte";
 
   let { choice = $bindable(), disabled }: { choice: ModelChoice; disabled: boolean } = $props();
 
   let open = $state(false);
+  let trigger = $state<HTMLButtonElement>();
+  const uid = $props.id();
   let options = $state<ModelOptions | null>(null);
   let error = $state("");
 
@@ -53,7 +56,7 @@
 </script>
 
 <div class="picker">
-  <button class="pill" {disabled} aria-haspopup="dialog" aria-expanded={open} onclick={toggle}
+  <button class="pill" bind:this={trigger} {disabled} aria-haspopup="dialog" aria-expanded={open} onclick={toggle}
     title="Choose the model and how hard Will thinks">
     <span class="name">{label}</span>
     {#if reasoning && choice.effort}<span class="effort">· {effortLabel}</span>{/if}
@@ -61,13 +64,18 @@
   </button>
 
   {#if open}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="scrim" onclick={() => (open = false)}></div>
-    <div class="panel" role="dialog" aria-label="Model and effort" transition:pop>
-      <p class="caption">Model</p>
-      <div class="list">
+    <!-- A click outside closes the panel; keyboard users have Escape. The
+         panel takes focus on the model in use and gives it back to the
+         button when it closes (A11Y-13, CHF-14). The two lists are
+         radiogroups with one tab stop each: the arrow keys pick. -->
+    <div class="scrim" aria-hidden="true" onclick={() => (open = false)}></div>
+    <div class="panel" role="dialog" aria-label="Model and effort" tabindex="-1" transition:pop
+      use:popover={{ onClose: () => (open = false), returnTo: trigger, initial: '.row[aria-checked="true"]' }}>
+      <p class="caption" id="{uid}-model">Model</p>
+      <div class="list" role="radiogroup" aria-labelledby="{uid}-model" use:roving>
         {#if options}
-          <button class="row" class:on={!choice.model} onclick={() => pick(null, null)}>
+          <button class="row" class:on={!choice.model} role="radio" aria-checked={!choice.model}
+            onclick={() => pick(null, null)}>
             <span class="text">
               <span class="title">Will’s default</span>
               <span class="sub">{prettyModel(options.model)}</span>
@@ -78,7 +86,7 @@
             <p class="group">{p.name}</p>
             {#each p.models as m (m.id)}
               {@const on = choice.provider === p.slug && choice.model === m.id}
-              <button class="row" class:on onclick={() => pick(p.slug, m.id)} title={m.id}>
+              <button class="row" class:on role="radio" aria-checked={on} onclick={() => pick(p.slug, m.id)} title={m.id}>
                 <span class="text"><span class="title">{prettyModel(m.id)}</span></span>
                 {#if on}<Icon name="check" size={14} />{/if}
               </button>
@@ -89,9 +97,9 @@
         {/if}
       </div>
 
-      <p class="caption">Effort</p>
+      <p class="caption" id="{uid}-effort">Effort</p>
       {#if reasoning}
-        <div class="efforts" role="radiogroup" aria-label="Effort">
+        <div class="efforts" role="radiogroup" aria-labelledby="{uid}-effort" use:roving>
           {#each EFFORTS as e (e.label)}
             <button role="radio" aria-checked={choice.effort === e.value} class:on={choice.effort === e.value}
               onclick={() => effort(e.value)}>{e.label}</button>
@@ -158,6 +166,8 @@
     color: var(--wisp-text);
   }
   .row:hover, .row:focus-visible { background: var(--wisp-surface-sunken); }
+  .row:focus-visible, .efforts button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .panel:focus { outline: none; }
   .row :global(svg) { color: var(--wisp-accent); flex: none; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

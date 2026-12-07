@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Settings of the Wisp spotlight extension (wisp-spotlight@dinovlazar.github.io).
+  Compiled with the rest of /usr/share/glib-2.0/schemas/ by build_files/build.sh.
+
+  answer-will: the shortcut that moves the keyboard to Will's question in the
+  popup under the taskbar dots, on Deny (D-2.05-9). approvals.js registers it.
+  Change it with:
+    gsettings set org.gnome.shell.extensions.wisp-spotlight answer-will "['<Super>y']"
+-->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.wisp-spotlight" path="/org/gnome/shell/extensions/wisp-spotlight/">
+    <key name="answer-will" type="as">
+      <default><![CDATA[['<Super>y']]]></default>
+      <summary>Answer Will</summary>
+      <description>Moves the keyboard to Will’s question in the popup under the taskbar dots, so it can be answered without a mouse. Deny has the focus first.</description>
+    </key>
+  </schema>
+</schemalist>

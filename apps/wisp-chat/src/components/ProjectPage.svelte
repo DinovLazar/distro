@@ -7,6 +7,7 @@
   // of the project.
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { wispFly } from "../lib/motion";
+  import { menu as menuKeys } from "../lib/a11y.svelte";
   import {
     chatCount,
     deleteProject,
@@ -51,6 +52,8 @@
   let menu = $state<"closed" | "open" | "remove">("closed");
   let back = $state<HTMLButtonElement>();
   let nameInput = $state<HTMLInputElement>();
+  let options = $state<HTMLButtonElement>();
+  const uid = $props.id();
 
   // A different project (or the same one after a reload): fresh notes,
   // unless the user is typing in them. Notes not saved yet go to the
@@ -143,9 +146,12 @@
     nameInput?.select();
   }
 
-  async function finishRename(save: boolean) {
+  // back: Enter or Escape ended it, so focus returns to the options
+  // button it came from (A11Y-14); a click elsewhere keeps its focus.
+  async function finishRename(save: boolean, back = false) {
     if (!renaming) return;
     renaming = false;
+    if (back) tick().then(() => options?.focus());
     if (!save || !name.trim() || name.trim() === project.name) return;
     try {
       await renameProject(project.id, name);
@@ -175,6 +181,7 @@
     }
   }
 
+  // Escape anywhere on the page goes back (the menu handles its own).
   function onKey(e: KeyboardEvent) {
     if (e.key !== "Escape") return;
     e.stopPropagation();
@@ -184,8 +191,15 @@
       onBack();
     }
   }
+
+  // Escape in the menu: from "Remove?" back to the items, else close.
+  function menuEscape() {
+    menu = menu === "remove" ? "open" : "closed";
+  }
 </script>
 
+<!-- Listens for Escape coming up from the page's own controls; the
+     controls themselves are buttons and fields. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page" onkeydown={onKey} in:wispFly={{ x: 18 }}>
   <div class="panel-head" data-tauri-drag-region>
@@ -201,10 +215,10 @@
         maxlength="80"
         spellcheck="false"
         onkeydown={(e) => {
-          if (e.key === "Enter") finishRename(true);
+          if (e.key === "Enter") finishRename(true, true);
           if (e.key === "Escape") {
             e.stopPropagation();
-            finishRename(false);
+            finishRename(false, true);
           }
         }}
         onblur={() => finishRename(true)}
@@ -213,28 +227,39 @@
       <h2 data-tauri-drag-region title={project.name}>{project.name}</h2>
     {/if}
     <button
+      bind:this={options}
       class="icon-btn"
       class:on={menu !== "closed"}
       title="Project options"
       aria-label="Project options"
       aria-haspopup="menu"
+      aria-expanded={menu !== "closed"}
       onclick={() => (menu = menu === "closed" ? "open" : "closed")}
     >
       <Icon name="more" size={15} />
     </button>
     {#if menu !== "closed"}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div class="scrim" onclick={() => (menu = "closed")}></div>
-      <div class="menu" role="menu">
+      <!-- A click outside closes the menu; keyboard users have Escape. The
+           menu takes focus, moves with the arrow keys and gives focus back
+           to its button (A11Y-13, CHF-14). "Remove?" is a question: an
+           alert dialog that reads it. -->
+      <div class="scrim" aria-hidden="true" onclick={() => (menu = "closed")}></div>
+      <div
+        class="menu"
+        role={menu === "remove" ? "alertdialog" : "menu"}
+        aria-label={menu === "remove" ? "Remove project" : "Project options"}
+        aria-describedby={menu === "remove" ? `${uid}-ask` : undefined}
+        use:menuKeys={{ onClose: menuEscape, returnTo: options, view: menu }}
+      >
         {#if menu === "open"}
           <button role="menuitem" onclick={startRename}><Icon name="compose" size={14} /><span>Rename project</span></button>
           <button role="menuitem" onclick={openFolder}><Icon name="open" size={14} /><span>Open its folder</span></button>
-          <div class="rule"></div>
+          <div class="rule" role="separator"></div>
           <button role="menuitem" class="danger" onclick={() => (menu = "remove")}>
             <Icon name="trash" size={14} /><span>Remove project</span>
           </button>
         {:else}
-          <p class="ask">Remove “{project.name}”? Its chats stay in your chat list, and its folder stays with everything in it.</p>
+          <p class="ask" id="{uid}-ask">Remove “{project.name}”? Its chats stay in your chat list, and its folder stays with everything in it.</p>
           <div class="choices">
             <button class="cancel" onclick={() => (menu = "open")}>Cancel</button>
             <button class="confirm" onclick={remove}>Remove</button>
@@ -314,7 +339,7 @@
     padding: 0 8px;
     border: 0;
     border-radius: 8px;
-    outline: 2px solid var(--wisp-accent);
+    outline: 2px solid var(--wisp-accent-strong);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 14px;
@@ -356,8 +381,10 @@
     text-align: left;
   }
   .menu button[role="menuitem"] :global(svg) { color: var(--wisp-text-secondary); }
-  .menu button[role="menuitem"]:hover { background: var(--wisp-surface-sunken); }
-  .danger, .danger :global(svg) { color: var(--danger) !important; }
+  .menu button[role="menuitem"]:hover, .menu button[role="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); }
+  /* A clear 2 px ring inside the item (A11Y-06). */
+  .menu button[role="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .danger, .danger :global(svg) { color: var(--wisp-danger-text) !important; }
   .rule { height: 1px; background: var(--wisp-border); margin: 4px 6px; }
   .ask { font-size: 13px; padding: 6px 10px 8px; line-height: 1.45; }
   .choices { display: flex; gap: 6px; justify-content: flex-end; padding: 2px 4px 4px; }
@@ -401,6 +428,7 @@
   .label { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); padding: 0 10px; }
   .saved { font-weight: 500; color: var(--t3); opacity: 0; transition: opacity 0.2s ease; }
   .saved.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .saved { transition: none; } }
   textarea {
     resize: vertical;
     min-height: 64px;
@@ -409,13 +437,14 @@
     border: 0;
     border-radius: var(--wisp-radius-control);
     background: var(--wisp-surface-sunken);
+    box-shadow: inset 0 0 0 1px var(--wisp-control-edge); /* a 3:1 edge (D-7.02-9) */
     font: inherit;
     font-size: 13px;
     line-height: 1.45;
     color: var(--wisp-text);
   }
   textarea::placeholder { color: var(--t3); }
-  textarea:focus { outline: 2px solid var(--wisp-accent); background: var(--wisp-surface); }
+  textarea:focus { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
   .section {
     display: flex;
     align-items: baseline;

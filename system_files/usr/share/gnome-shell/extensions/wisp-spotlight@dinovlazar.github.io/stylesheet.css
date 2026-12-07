@@ -1,5 +1,11 @@
 /* Wisp spotlight. Values from design/tokens (light theme, "soft + depth").
-   St supports one box-shadow, so the raised shadow uses its larger layer. */
+   St supports one box-shadow, so the raised shadow uses its larger layer.
+   Text sizes are in pt, so they follow Settings > Accessibility > Large
+   Text; St scales px only by the display scale (A11Y-05, EXT-12). Layout
+   sizes stay in px. Colours pass WCAG AA (D-7.02-9). St has no focus ring
+   of its own, so focus and the picked row get an inset box-shadow ring
+   (A11Y-06). stylesheet-high-contrast.css goes on top of this one while
+   GNOME's High Contrast is on (A11Y-24, extension.js). */
 
 .wisp-spotlight-backdrop {
   background-color: rgba(17, 18, 20, 0.08);
@@ -27,7 +33,7 @@
   background-color: transparent;
   border: none;
   box-shadow: none;
-  font-size: 20px;
+  font-size: 15pt;
   color: #111214;
   caret-color: #4F6BFF;
   selection-background-color: rgba(79, 107, 255, 0.25);
@@ -58,8 +64,11 @@
   transition-duration: 100ms;
 }
 
+/* The row Enter acts on: a tint and a Wisp-blue ring (5.1:1 on the tint),
+   so it reads without the colour (A11Y-02, VIS-V01). */
 .wisp-row:selected {
-  background-color: #F2F1ED;
+  background-color: #EEF1FF;
+  box-shadow: inset 0 0 0 2px #3D55E6;
 }
 
 .wisp-row-box {
@@ -72,16 +81,16 @@
 }
 
 .wisp-row-title {
-  font-size: 15px;
+  font-size: 11.25pt;
 }
 
 .wisp-row-subtitle {
-  font-size: 12px;
+  font-size: 9pt;
   color: #5C5E66;
 }
 
 .wisp-row-hint {
-  font-size: 12px;
+  font-size: 9pt;
   color: #5C5E66;
 }
 
@@ -94,22 +103,28 @@
 }
 
 .wisp-footer {
-  font-size: 12px;
+  font-size: 9pt;
   color: #5C5E66;
   padding: 8px 10px 2px;
 }
 
+/* White text on blue: the darker accent, so it reads at 13.5pt (D-7.02-9). */
 .wisp-flying-prompt {
-  background-color: #4F6BFF;
+  background-color: #3D55E6;
   color: #FFFFFF;
   border-radius: 16px;
-  font-size: 18px;
+  font-size: 13.5pt;
   padding: 0 12px;
   box-shadow: 0 12px 32px rgba(17, 18, 20, 0.16);
 }
 
-/* Taskbar dots (Phase 2.03, D-2.03-1): two rows at the right end of the
-   top bar. Colours from design/tokens dot-white/yellow/green/gray. */
+/* Taskbar dots (Phase 2.03): two rows at the right end of the top bar.
+   D-2.03-1's colours with a shape for each state, so they read without the
+   colour (D-2.03-2): working a white ring, ready a filled green dot, seen a
+   gray ring, needs you a filled yellow dot (blinking, then held with a halo:
+   dots.js), failed a filled red dot, 5.4:1 on the black bar. Every dot is
+   7px across: St counts the border outside the width, so a ring is a 3px
+   box with a 2px border. Colours from design/tokens dot-*. */
 .wisp-dots {
   spacing: 6px;
   padding: 0 8px 0 6px;
@@ -124,31 +139,48 @@
   padding: 0;
   border: none;
   background-color: #FFFFFF;
-  /* Colour changes (white to green, and so on) fade instead of jumping. */
+  /* State changes (white to green, ring to dot) fade instead of jumping. */
   transition-duration: 300ms;
 }
 
-.wisp-dot-white { background-color: #FFFFFF; }
-.wisp-dot-yellow { background-color: #F5B83D; }
-.wisp-dot-green { background-color: #3CCB7F; }
-.wisp-dot-gray { background-color: #B9BAC0; }
+.wisp-dot-working,
+.wisp-dot-seen {
+  width: 3px;
+  height: 3px;
+  min-width: 3px;
+  min-height: 3px;
+  background-color: transparent;
+}
+
+.wisp-dot-working { border: 2px solid #FFFFFF; }
+.wisp-dot-seen { border: 2px solid #B9BAC0; }
+.wisp-dot-ready { background-color: #3CCB7F; }
+.wisp-dot-needs-you { background-color: #F5B83D; }
+.wisp-dot-failed { background-color: #E5484D; }
 
 .wisp-dot:hover {
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
 }
 
+/* Needs you, after the blink (or instead of it with Reduce Animation on):
+   a steady halo keeps it standing out (D-2.03-2). */
+.wisp-dot.wisp-dot-held {
+  box-shadow: 0 0 0 2px rgba(245, 184, 61, 0.45);
+}
+
 .wisp-dots-more {
   font-family: "Inter", "Cantarell", sans-serif;
-  font-size: 11px;
+  font-size: 8.25pt;
   font-weight: 600;
   color: #B9BAC0;
 }
 
-/* Gray autofill on top of the entry. Font and padding must match .wisp-entry. */
+/* Gray autofill on top of the entry. Font and padding must match .wisp-entry.
+   The gray of the autofill itself is #6B6E76, set in extension.js. */
 .wisp-ghost {
-  font-size: 20px;
+  font-size: 15pt;
   padding: 6px 0;
-  color: #9A9CA3; /* not transparent: Clutter multiplies every span by this alpha */
+  color: #6B6E76; /* not transparent: Clutter multiplies every span by this alpha */
 }
 
 /* Chat widget (Phase 2.04): drops down from the dots. "Calm list" redesign
@@ -172,9 +204,10 @@
  * its menu blur is on. The widget is a menu, so keep it light: a frosted white
  * over the blur. bms-popup-blurred is the class Blur my Shell gives a surface
  * it blurs (its docs/extension-integration.md); the extra class wins over its
- * own !important rules. With menu blur off this rule does nothing. */
+ * own !important rules. With menu blur off this rule does nothing. At 0.96
+ * the small gray text keeps 4.5:1 even over black (D-7.02-9, A11Y-08). */
 .wisp-widget .popup-menu-content.bms-popup-blurred {
-  background-color: rgba(255, 255, 255, 0.82) !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
   border: 1px solid rgba(17, 18, 20, 0.08) !important;
 }
 
@@ -195,13 +228,13 @@
 }
 
 .wisp-widget-title {
-  font-size: 15px;
+  font-size: 11.25pt;
   font-weight: 600;
   color: #111214;
 }
 
 .wisp-widget-summary {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 400;
   color: #5C5E66;
   padding-top: 1px;
@@ -228,41 +261,64 @@
   color: #111214;
 }
 
+/* Keyboard focus also gets a ring (A11Y-06, VIS-V01). GNOME's menus give
+   the row under the pointer the focus too, so it shows on hover as well. */
+.wisp-widget .wisp-widget-row:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
+}
+
 .wisp-widget .wisp-widget-row:active {
   background-color: #ECEBE7;
   color: #111214;
 }
 
-/* Status dot: same colours as the top-bar dots (D-2.03-1). */
+/* Status dot: the top-bar dots' colours (D-2.03-1, D-2.03-2), plain and
+   calm (D-2.04-2). Each has a thin darker ring, so it stands out on the
+   white card (3:1, D-7.02-9, A11Y-09). 10px across: St counts the border
+   outside the width, so 8 + 1 + 1. */
 .wisp-widget-dot {
-  width: 10px;
-  height: 10px;
-  min-width: 10px;
-  min-height: 10px;
+  width: 8px;
+  height: 8px;
+  min-width: 8px;
+  min-height: 8px;
   margin: 0 3px;
   border-radius: 5px;
+  border: 1px solid transparent;
 }
 
-/* St counts the border outside the width: 6 + 2 + 2 = 10px, like the rest. */
+/* Working: a ring on white, 6 + 2 + 2 = 10px like the rest. */
 .wisp-widget-dot-white {
   width: 6px;
   height: 6px;
   min-width: 6px;
   min-height: 6px;
   background-color: #FFFFFF;
-  border: 2px solid #A8AAB0;
+  border: 2px solid #8B8D94;
 }
 
 .wisp-widget-dot-yellow {
   background-color: #F5B83D;
+  border-color: #946000;
   box-shadow: 0 0 0 3px rgba(245, 184, 61, 0.22);
 }
 
-.wisp-widget-dot-green { background-color: #3CCB7F; }
-.wisp-widget-dot-gray { background-color: #C9CAD0; }
+.wisp-widget-dot-green {
+  background-color: #3CCB7F;
+  border-color: #1B7A48;
+}
+
+.wisp-widget-dot-gray {
+  background-color: #C9CAD0;
+  border-color: #8B8D94;
+}
+
+.wisp-widget-dot-red {
+  background-color: #E5484D;
+  border-color: #A8361F;
+}
 
 .wisp-widget-chat {
-  font-size: 14px;
+  font-size: 10.5pt;
   font-weight: 500;
   color: #111214;
 }
@@ -273,25 +329,25 @@
 }
 
 .wisp-widget-status {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 400;
   color: #5C5E66;
   padding-top: 2px;
 }
 
 .wisp-widget-row-needs-you .wisp-widget-status {
-  color: #9A6400;
+  color: #946000;
 }
 
 .wisp-widget-row-ready .wisp-widget-status {
-  color: #1F8A52;
+  color: #1B7A48;
 }
 
 .wisp-widget-time {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 400;
   font-feature-settings: "tnum";
-  color: #9A9CA3;
+  color: #6B6E76;
 }
 
 /* "Show all chats  7  >": a plain row under a hairline. */
@@ -308,6 +364,10 @@
   background-color: #F5F4F1;
 }
 
+.wisp-widget .wisp-widget-more:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
+}
+
 .wisp-widget .wisp-widget-more:active {
   background-color: #ECEBE7;
 }
@@ -317,16 +377,16 @@
 }
 
 .wisp-widget-more-label {
-  font-size: 13px;
+  font-size: 9.75pt;
   font-weight: 500;
   color: #111214;
 }
 
 .wisp-widget-more-count {
-  font-size: 13px;
+  font-size: 9.75pt;
   font-weight: 500;
   font-feature-settings: "tnum";
-  color: #9A9CA3;
+  color: #6B6E76;
 }
 
 .wisp-widget-more-icon {
@@ -336,7 +396,8 @@
 
 /* "Will's safety rules are off" (D-4.03-7): a calm note at the top of the
    list in the approval popup's warm tones, not a red alarm. The hint is a
-   shade darker than #9A6400 so it stays readable (4.5:1) on the hover fill. */
+   shade darker than the warning text #946000 so it stays readable (4.5:1)
+   on the hover fill. */
 .wisp-widget .wisp-widget-safety {
   spacing: 12px;
   padding: 10px 10px;
@@ -353,6 +414,10 @@
   color: #111214;
 }
 
+.wisp-widget .wisp-widget-safety:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
+}
+
 .wisp-widget .wisp-widget-safety:active {
   background-color: #F9E2B0;
   color: #111214;
@@ -361,17 +426,17 @@
 .wisp-widget-safety-icon {
   icon-size: 16px;
   margin: 0 1px;
-  color: #9A6400;
+  color: #946000;
 }
 
 .wisp-widget-safety-title {
-  font-size: 14px;
+  font-size: 10.5pt;
   font-weight: 600;
   color: #111214;
 }
 
 .wisp-widget-safety-hint {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 400;
   color: #8A5A00;
   padding-top: 2px;
@@ -414,23 +479,23 @@
 }
 
 .wisp-approval-heading {
-  font-size: 15px;
+  font-size: 11.25pt;
   font-weight: 700;
   color: #111214;
 }
 
 .wisp-approval-chat {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 500;
   color: #5C5E66;
   padding-top: 1px;
 }
 
 .wisp-approval-count {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 600;
   font-feature-settings: "tnum";
-  color: #9A6400;
+  color: #946000;
   background-color: #FFF6E3;
   border-radius: 8px;
   padding: 2px 8px;
@@ -442,7 +507,7 @@
 }
 
 .wisp-approval-title {
-  font-size: 15px;
+  font-size: 11.25pt;
   font-weight: 600;
   color: #111214;
 }
@@ -458,23 +523,28 @@
   padding: 8px 10px;
 }
 
+/* Reached with Tab, to scroll a long command by keyboard (A11Y-06). */
+.wisp-approval-detail-scroll:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
+}
+
 .wisp-approval-detail {
   font-family: "JetBrains Mono", "Source Code Pro", monospace;
-  font-size: 12px;
+  font-size: 9pt;
   color: #2A2C33;
 }
 
 .wisp-approval-note {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 500;
-  color: #9A6400;
+  color: #946000;
 }
 
-/* "Couldn't send your answer. Try again." (EXT-08): the chat app's red. */
+/* "Couldn't send your answer. Try again." (EXT-08): the danger text red. */
 .wisp-approval-error {
-  font-size: 12px;
+  font-size: 9pt;
   font-weight: 500;
-  color: #C2412D;
+  color: #A8361F;
 }
 
 .wisp-approval-buttons {
@@ -482,10 +552,12 @@
   padding-top: 2px;
 }
 
+/* min-height, not height: with Large Text the label grows instead of being
+   cut off (A11Y-05). */
 .wisp-approval-button {
-  font-size: 14px;
+  font-size: 10.5pt;
   font-weight: 600;
-  height: 38px;
+  min-height: 38px;
   border-radius: 12px;
   transition-duration: 120ms;
 }
@@ -501,10 +573,13 @@
 }
 
 .wisp-approval-deny:hover,
-.wisp-approval-deny:focus,
-.wisp-approval-always:hover,
-.wisp-approval-always:focus {
+.wisp-approval-always:hover {
   background-color: #E9E8E3;
+}
+
+.wisp-approval-deny:focus,
+.wisp-approval-always:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
 }
 
 .wisp-approval-deny:active,
@@ -512,26 +587,29 @@
   background-color: #E4E3DE;
 }
 
+/* Allow stays blue (D-2.05-1), in the darker accent so its white label
+   reads at 5.8:1 (D-7.02-9, VIS-03). */
 .wisp-approval-allow {
   color: #FFFFFF;
-  background-color: #4F6BFF;
+  background-color: #3D55E6;
 }
 
 .wisp-approval-allow:hover,
 .wisp-approval-allow:focus {
-  background-color: #3D55E6;
-}
-
-.wisp-approval-allow:active {
   background-color: #3347C7;
 }
 
-.wisp-approval-button:focus {
-  box-shadow: inset 0 0 0 2px rgba(79, 107, 255, 0.45);
+.wisp-approval-allow:focus {
+  box-shadow: inset 0 0 0 2px #FFFFFF;
+}
+
+.wisp-approval-allow:active {
+  background-color: #2B3CB0;
 }
 
 /* Not armed yet (EXT-03, D-2.05-6): for 700 ms after a question appears the
-   buttons are muted and take no clicks, then fade in to their colours. */
+   buttons are muted and take no clicks, then fade in to their colours.
+   Faint on purpose: they can't be used yet. */
 .wisp-approval-deny:insensitive,
 .wisp-approval-always:insensitive {
   color: #9A9CA3;
@@ -543,10 +621,12 @@
   background-color: #A7B5FF;
 }
 
+/* "No answer in … counts as a no": at least 9pt (12px), in the tertiary
+   text gray, 5.1:1 (EXT-21, A11Y-08). */
 .wisp-approval-footer {
-  font-size: 11px;
+  font-size: 9pt;
   font-weight: 500;
-  color: #9A9CA3;
+  color: #6B6E76;
 }
 
 /* Skill recording (Phase 4.07): the red button in the top bar while a
@@ -572,15 +652,16 @@
   background-color: #E5484D;
 }
 
+/* Paused: the top-bar dots' gray, clear on the black bar (9.4:1). */
 .wisp-rec-button:paused .wisp-rec-dot {
-  background-color: #9A9DA4;
+  background-color: #B9BAC0;
 }
 
 .wisp-rec-time {
   font-family: "Inter", "Cantarell", sans-serif;
   font-feature-settings: "tnum";
   font-weight: 600;
-  font-size: 13px;
+  font-size: 9.75pt;
 }
 
 .wisp-rec-mic {
@@ -591,9 +672,11 @@
   font-weight: 600;
 }
 
+/* "3 steps so far" sits in GNOME's own menu, which is dark by default: it
+   keeps the menu's text colour, readable in dark, light and High Contrast
+   alike (A11Y-08). */
 .wisp-rec-count {
-  font-size: 12px;
-  color: #9A9DA4;
+  font-size: 9pt;
 }
 
 .wisp-rec-icon {
@@ -602,7 +685,7 @@
 
 .wisp-rec-toast {
   font-family: "Inter", "Cantarell", sans-serif;
-  font-size: 15px;
+  font-size: 11.25pt;
   text-align: center;
   color: #FFFFFF;
   background-color: rgba(17, 18, 20, 0.82);
@@ -628,20 +711,22 @@
 
 .wisp-desktop-pill-label {
   color: #FFFFFF;
-  font-size: 13px;
+  font-size: 9.75pt;
 }
 
+/* White text on a red fill: the fill red #C2412D (5.1:1), not the dot red,
+   which is only 3.9:1 behind small text (D-7.02-9). */
 .wisp-desktop-pill-stop {
   color: #FFFFFF;
-  font-size: 13px;
+  font-size: 9.75pt;
   font-weight: 600;
-  background-color: #E5484D;
+  background-color: #C2412D;
   border-radius: 999px;
   padding: 4px 14px;
 }
 
 .wisp-desktop-pill-stop:hover {
-  background-color: #D13438;
+  background-color: #A8361F;
 }
 
 .wisp-desktop-click {
@@ -654,7 +739,7 @@
    taking (D-4.07-6). */
 .wisp-rec-switch {
   font-family: "Inter", "Cantarell", sans-serif;
-  font-size: 13px;
+  font-size: 9.75pt;
   font-weight: 600;
   color: #FFFFFF;
   background-color: rgba(17, 18, 20, 0.82);

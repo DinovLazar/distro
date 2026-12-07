@@ -89,7 +89,8 @@
     </button>
   {/if}
   {#each projects as p (p.id)}
-    <button class="row" class:current={p.id === current} data-project={p.id} title={p.name} onclick={() => onOpen(p)}>
+    <button class="row" class:current={p.id === current} aria-current={p.id === current ? "page" : undefined}
+      data-project={p.id} title={p.name} onclick={() => onOpen(p)}>
       <span class="icon"><Icon name="folder" size={14} /></span>
       <span class="text">
         <span class="name">{p.name}</span>
@@ -120,6 +121,8 @@
   }
   button.row:hover { background: var(--wisp-surface-sunken); }
   .row.current { background: #E9E8E3; }
+  /* The tertiary gray is just under 4.5:1 on the current row's darker fill. */
+  .row.current .about { color: var(--wisp-text-secondary); }
   .icon {
     width: 28px;
     height: 28px;
@@ -143,7 +146,7 @@
     margin-left: -8px;
     border: 0;
     border-radius: 7px;
-    outline: 2px solid var(--wisp-accent);
+    outline: 2px solid var(--wisp-accent-strong);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 13.5px;

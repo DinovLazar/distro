@@ -46,7 +46,11 @@
     />
     {#if body}
       <h2 class="h">What it teaches</h2>
-      <div class="md">{@html body}</div>
+      <!-- A scroll box the keyboard can reach and scroll (A11Y-21, A11Y-V02).
+           Svelte flags tabindex on a region, but a scrollable region is
+           the case where it belongs. -->
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="md" tabindex="0" role="region" aria-label="Skill instructions">{@html body}</div>
     {/if}
   {:else}
     <div class="ghost" style="height: 160px; margin: 0 12px"></div>

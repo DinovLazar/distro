@@ -2,14 +2,17 @@
   // Updates (D-5.02-3): newer versions of apps, skills and Will's plugins,
   // one at a time or all at once. Desktop add-ons update by themselves at
   // the next login; the system image updates in the background.
+  import { tick } from "svelte";
   import { api, type Card, type Update } from "../lib/api";
-  import { jobs, key, results, run } from "../lib/jobs.svelte";
+  import { jobs, key, results, run, spoken } from "../lib/jobs.svelte";
   import Icon from "./Icon.svelte";
   import ItemIcon from "./ItemIcon.svelte";
   let { onopen, oncount }: { onopen: (c: Card) => void; oncount: (n: number) => void } = $props();
 
   let list = $state<{ items: Update[]; note: string } | null>(null);
   let checking = $state(false);
+  let page: HTMLElement | undefined = $state();
+  let updated = $state(""); // what a screen reader hears when a row's update worked and the row goes
   async function load() {
     checking = true;
     list = await api.updates().catch(() => ({ items: [], note: "" }));
@@ -18,19 +21,56 @@
   }
   load();
 
+  // The buttons are aria-disabled, not disabled, while busy: a disabled
+  // button drops keyboard focus in WebKit (A11Y-14). These guards do the
+  // disabling.
+  function checkAgain() {
+    if (checking || jobs[ALL]) return;
+    load();
+  }
+
   const ALL = "all:updates";
-  async function one(u: Update) {
-    const ok = await run(key(u.kind, u.id), "update", (on) => api.updateItem(u.kind, u.id, on));
-    if (ok) load();
+  async function one(u: Update, e: MouseEvent) {
+    if (jobs[ALL]) return;
+    const k = key(u.kind, u.id);
+    // The Update button gives way to the progress: keep focus on the row's
+    // name meanwhile, not on the page (A11Y-14).
+    const button = e.currentTarget as HTMLElement;
+    const row = button.closest("li");
+    const at = page && row ? [...page.querySelectorAll("li")].indexOf(row) : -1;
+    if (document.activeElement === button) row?.querySelector<HTMLElement>(".main")?.focus();
+    const ok = await run(k, "update", (on) => api.updateItem(u.kind, u.id, on), u.name);
+    if (!ok) return;
+    updated = spoken[k] ?? "";
+    await load();
+    // The row is gone once up to date: focus the one that took its place,
+    // if focus went with it.
+    await tick();
+    const now = document.activeElement;
+    if (at >= 0 && (!now || now === document.body)) {
+      const rows = page ? [...page.querySelectorAll("li")] : [];
+      rows[Math.min(at, rows.length - 1)]?.querySelector<HTMLElement>(".main")?.focus();
+    }
   }
   async function all() {
-    const ok = await run(ALL, "update", (on) => api.updateAll(on));
+    if (jobs[ALL]) return;
+    const ok = await run(ALL, "update", (on) => api.updateAll(on), "everything");
     if (ok) load();
   }
+  // Update all, for screen readers: the start, about halfway and the end,
+  // never every percent (A11Y-15).
+  const allSpoken = $derived(
+    !jobs[ALL] && results[ALL]?.done?.restart ? "Updated. Restart the computer to finish." : (spoken[ALL] ?? ""),
+  );
   const manual = $derived(list?.items.filter((u) => !u.automatic) ?? []);
   const auto = $derived(list?.items.filter((u) => u.automatic) ?? []);
 </script>
 
+<div bind:this={page}>
+<!-- Live regions stay in the page and only their words change: words that
+     come with a new region are usually not read (A11Y-15). -->
+<p class="sr-only" role="status">{allSpoken}</p>
+<p class="sr-only" role="status">{updated}</p>
 <div class="top">
   <p class="muted">
     {#if !list}Checking for updates…
@@ -38,14 +78,14 @@
     {:else}Everything is up to date{/if}
   </p>
   <div class="row">
-    <button class="pill small" onclick={load} disabled={checking || !!jobs[ALL]}><Icon name="updates" size={13} />Check again</button>
+    <button class="pill small" onclick={checkAgain} aria-disabled={checking || !!jobs[ALL]}><Icon name="updates" size={13} />Check again</button>
     {#if manual.length}
-      <button class="pill small primary" onclick={all} disabled={!!jobs[ALL]}>{jobs[ALL] ? "Updating…" : "Update all"}</button>
+      <button class="pill small primary" onclick={all} aria-disabled={!!jobs[ALL]}>{jobs[ALL] ? "Updating…" : "Update all"}</button>
     {/if}
   </div>
 </div>
 {#if jobs[ALL]}
-  <p class="status">{jobs[ALL].progress.text}{jobs[ALL].progress.percent !== null ? ` · ${jobs[ALL].progress.percent}%` : "…"}</p>
+  <p class="status" aria-hidden="true">{jobs[ALL].progress.text}{jobs[ALL].progress.percent !== null ? ` · ${jobs[ALL].progress.percent}%` : "…"}</p>
 {:else if results[ALL] && !results[ALL].ok}
   <p class="status bad">{results[ALL].text}</p>
 {:else if results[ALL]?.done?.restart}
@@ -67,13 +107,16 @@
               <span class="sub">{u.from && u.to ? `${u.from} → ${u.to}` : u.to ? `New: ${u.to}` : u.summary || "A newer version is ready"}</span>
             </span>
           </button>
+          <!-- Always there: the start, about halfway and a failure with its
+               reason are read out, never every percent (A11Y-15). -->
+          <span class="sr-only" role="status">{jobs[k] || (results[k] && !results[k].ok) ? (spoken[k] ?? "") : ""}</span>
           {#if jobs[k]}
-            <span class="busy">{jobs[k].progress.text}{jobs[k].progress.percent !== null ? ` · ${jobs[k].progress.percent}%` : "…"}</span>
+            <span class="busy" aria-hidden="true">{jobs[k].progress.text}{jobs[k].progress.percent !== null ? ` · ${jobs[k].progress.percent}%` : "…"}</span>
           {:else if results[k] && !results[k].ok}
-            <span class="bad" title={results[k].text}><Icon name="warn" size={14} /> Didn't update</span>
+            <span class="bad" title={results[k].text}><Icon name="warn" size={14} /> Didn't update<span class="sr-only">: {results[k].text}</span></span>
           {/if}
           {#if !jobs[k]}
-            <button class="pill small" disabled={!!jobs[ALL]} onclick={() => one(u)}>Update</button>
+            <button class="pill small" aria-disabled={!!jobs[ALL]} onclick={(e) => one(u, e)}>Update</button>
           {/if}
         </li>
       {/each}
@@ -90,6 +133,7 @@
   {/if}
   {#if list.note}<p class="note"><Icon name="restart" size={14} />{list.note}</p>{/if}
 {/if}
+</div>
 
 <style>
   .top { display: flex; align-items: center; justify-content: space-between; margin: 0 12px 14px; gap: 12px; }

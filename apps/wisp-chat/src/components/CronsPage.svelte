@@ -39,11 +39,18 @@
   let when = $state("");
   let saving = $state(false);
   let formError = $state("");
+  // The field formError is about, marked invalid and tied to the message
+  // (A11Y-15). A problem from Will's engine is about the whole form.
+  let badField = $state<"what" | "when" | null>(null);
+  const uid = $props.id();
   let openId = $state<string | null>(null);
   let runs = $state<ChatSummary[] | null>(null);
   let busy = $state<string | null>(null);
   let confirmDelete = $state(false);
   let whatField = $state<HTMLTextAreaElement>();
+  let whenField = $state<HTMLInputElement>();
+  let listEl = $state<HTMLElement>();
+  let newButton = $state<HTMLButtonElement>();
 
   async function load() {
     try {
@@ -65,6 +72,7 @@
   async function startForm() {
     making = true;
     formError = "";
+    badField = null;
     await tick();
     whatField?.focus();
   }
@@ -72,14 +80,23 @@
   function cancelForm() {
     making = false;
     what = when = formError = "";
+    badField = null;
+  }
+
+  async function missing(field: "what" | "when", message: string) {
+    formError = message;
+    badField = field;
+    await tick();
+    (field === "what" ? whatField : whenField)?.focus();
   }
 
   async function save() {
     if (saving) return;
-    if (!what.trim()) return void (formError = "Say what Will should do.");
-    if (!when.trim()) return void (formError = "Say when, or pick one below.");
+    if (!what.trim()) return missing("what", "Say what Will should do.");
+    if (!when.trim()) return missing("when", "Say when, or pick one below.");
     saving = true;
     formError = "";
+    badField = null;
     try {
       const job = await createJob("", what, when);
       cancelForm();
@@ -121,11 +138,18 @@
   }
 
   async function remove(job: Job) {
+    // Where focus goes once the job is gone: the job that takes its place,
+    // the one before it, or New job (A11Y-14).
+    const rows = [...(listEl?.querySelectorAll<HTMLElement>(".job > .hp-row") ?? [])];
+    const at = rows.findIndex((r) => r.dataset.job === job.id);
     busy = job.id;
     try {
       await deleteJob(job.id);
       openId = null;
       await load();
+      await tick();
+      const left = [...(listEl?.querySelectorAll<HTMLElement>(".job > .hp-row") ?? [])];
+      (left[Math.min(Math.max(at, 0), left.length - 1)] ?? newButton)?.focus();
     } catch (e) {
       problem = asEngineError(e).message;
     } finally {
@@ -163,33 +187,60 @@
           rows="3"
           maxlength="5000"
           placeholder="Sum up my unread email and today’s calendar"
+          aria-invalid={badField === "what"}
+          aria-describedby={badField === "what" ? `${uid}-error` : undefined}
+          oninput={() => {
+            if (badField === "what") badField = null;
+          }}
         ></textarea>
       </label>
       <label class="hp-field">
         <span class="hp-label">When?</span>
-        <input bind:value={when} class="hp-input" placeholder="every weekday at 8am" spellcheck="false" />
+        <input
+          bind:this={whenField}
+          bind:value={when}
+          class="hp-input"
+          placeholder="every weekday at 8am"
+          spellcheck="false"
+          aria-invalid={badField === "when"}
+          aria-describedby={badField === "when" ? `${uid}-error` : undefined}
+          oninput={() => {
+            if (badField === "when") badField = null;
+          }}
+        />
       </label>
       <div class="hp-chips">
         {#each WHEN_PICKS as pick (pick.when)}
-          <button type="button" class="hp-chip" class:on={when === pick.when} onclick={() => (when = pick.when)}>
+          <button
+            type="button"
+            class="hp-chip"
+            class:on={when === pick.when}
+            aria-pressed={when === pick.when}
+            onclick={() => {
+              when = pick.when;
+              if (badField === "when") badField = null;
+            }}
+          >
             {pick.label}
           </button>
         {/each}
       </div>
-      {#if formError}<p class="hp-note bad">{formError}</p>{/if}
+      <!-- Always there while the form is open, so the message is read out
+           when it appears (A11Y-15). -->
+      <div id="{uid}-error" class="hp-live" role="alert">{#if formError}<p class="hp-note bad">{formError}</p>{/if}</div>
       <div class="hp-actions">
         <button type="button" class="hp-btn" onclick={cancelForm}>Cancel</button>
         <button type="submit" class="hp-btn blue" disabled={saving}>{saving ? "Making…" : "Make job"}</button>
       </div>
     </form>
   {:else}
-    <button class="hp-primary" onclick={startForm}><Icon name="plus" size={15} /><span>New job</span></button>
+    <button bind:this={newButton} class="hp-primary" onclick={startForm}><Icon name="plus" size={15} /><span>New job</span></button>
   {/if}
   <button class="hp-link" onclick={() => onAsk("Make a scheduled job: ")}>
     <Icon name="compose" size={13} /><span>Or just ask Will in a chat</span>
   </button>
 
-  {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+  <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
 
   {#if jobs === null}
     <div class="hp-loading"><span class="hp-spin"></span>Looking for jobs…</div>
@@ -199,11 +250,11 @@
     {/if}
   {:else}
     <h3 class="hp-section">Jobs <span class="hp-count">{jobs.length}</span></h3>
-    <div class="hp-list">
+    <div class="hp-list" bind:this={listEl}>
       {#each jobs as job (job.id)}
         {@const open = openId === job.id}
         <div class="job" class:open>
-          <button class="hp-row click" class:open onclick={() => toggle(job)} aria-expanded={open}>
+          <button class="hp-row click" class:open data-job={job.id} onclick={() => toggle(job)} aria-expanded={open}>
             <span class="state {dot(job)}" class:pulse={job.state === "running"}></span>
             <span class="hp-row-text">
               <span class="hp-name">{job.name}</span>
@@ -213,7 +264,9 @@
           </button>
           {#if open}
             <div class="details" transition:wispSlide>
-              <p class="prompt">{job.prompt}</p>
+              <!-- A scroll box the keyboard can reach and scroll (A11Y-V02). -->
+              <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+              <p class="prompt" tabindex="0" role="region" aria-label="What the job asks Will">{job.prompt}</p>
               {#if job.last_run}
                 <p class="hp-sub">
                   Last run {dayTime(new Date(job.last_run))}{job.last_status === "error" ? ", with a problem" : ""}
@@ -245,7 +298,7 @@
               {/if}
               <h4>Past runs</h4>
               {#if runs === null}
-                <div class="hp-loading"><span class="hp-spin"></span></div>
+                <div class="hp-loading"><span class="hp-spin"></span><span class="sr-only">Looking for past runs…</span></div>
               {:else if runs.length === 0}
                 <p class="hp-sub">None yet.</p>
               {:else}
@@ -278,11 +331,13 @@
     border-radius: 50%;
     background: var(--wisp-dot-green);
   }
-  .state.white { background: #fff; box-shadow: 0 0 0 1.5px #B9BAC0; }
+  .state.white { background: #fff; box-shadow: 0 0 0 1.5px var(--wisp-control-edge); } /* 3:1 ring, A11Y-09 */
   .state.gray { background: var(--wisp-dot-gray); }
   .state.red { background: var(--danger); }
   .state.pulse { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.35; } }
+  /* Reduce Animation: a steady ring; "Running now" says the rest (A11Y-19). */
+  @media (prefers-reduced-motion: reduce) { .state.pulse { animation: none; } }
   .details { padding: 0 10px 10px 28px; display: flex; flex-direction: column; gap: 8px; }
   .prompt {
     font-size: 12.5px;

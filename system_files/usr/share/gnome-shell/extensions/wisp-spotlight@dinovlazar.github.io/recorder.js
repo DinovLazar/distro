@@ -60,6 +60,7 @@
 //   - the folder is the user's alone (0700) and the files the shell writes
 //     are 0600 (SEC-23).
 
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -72,6 +73,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import {blinkAllowed} from './dots.js';
 
 const VERSION = 1;
 const COUNTDOWN = 3; // seconds before the first step counts
@@ -222,6 +225,12 @@ class RecordButton extends PanelMenu.Button {
 
     sync({state, seconds, steps, micOn, micFound}) {
         this._time.text = state === RecState.STARTING ? 'Get ready' : clock(seconds);
+        // What the button shows, in words for screen readers (A11Y-16).
+        const name = state === RecState.STARTING
+            ? 'Skill recording, getting ready'
+            : `Skill recording, ${clock(seconds)}${state === RecState.PAUSED ? ', paused' : ''}`;
+        if (this.accessible_name !== name)
+            this.accessible_name = name;
         if (state === RecState.PAUSED)
             this.add_style_pseudo_class('paused');
         else
@@ -375,11 +384,15 @@ export class Recorder {
         const stopLine = onMain
             ? 'Press the red button at the top to stop.'
             : 'Press the red button in the top bar of your main screen to stop.';
+        const started = `Recording. Show Will the job, and talk if you like.\n${stopLine}`;
         this._toast(n > 0
             ? several ? `Recording this screen in ${n}` : `Recording starts in ${n}`
-            : `Recording. Show Will the job, and talk if you like.\n${stopLine}`,
+            : started,
         n > 0 ? 900 : 3200);
         if (n > 0) {
+            // Read out once, not every second (A11Y-16).
+            if (n === COUNTDOWN)
+                this._announce(`Recording starts in ${n}`, true);
             this._countId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1000, () => {
                 this._countId = 0;
                 if (this._state === RecState.STARTING)
@@ -393,6 +406,7 @@ export class Recorder {
             this.discard({quiet: true});
             return;
         }
+        this._announce(started.replace('\n', ' '), true);
         this._begin();
     }
 
@@ -422,6 +436,7 @@ export class Recorder {
             this._stopPoll();
             this._micStop();
             this._save();
+            this._announce('Recording paused');
         } else if (this._state === RecState.PAUSED) {
             if (Main.sessionMode.isLocked)
                 return;
@@ -430,6 +445,7 @@ export class Recorder {
             this._state = RecState.RECORDING;
             this._startPoll();
             this._micStart();
+            this._announce('Recording again', true);
         }
         this._sync();
     }
@@ -459,6 +475,10 @@ export class Recorder {
         // EXT-24: claimed at once, so a second Stop (the menu, the app, the
         // Super bar, the 30-minute limit) does nothing while this one waits.
         this._stopping = true;
+        // From the top bar, which outlives the red button: the button goes
+        // in _finish, and a screen reader may drop words from a gone actor
+        // (A11Y-16).
+        this._announce('Recording stopped', false, Main.panel);
         const id = this._id;
         const pid = this._pid;
         try {
@@ -505,6 +525,9 @@ export class Recorder {
         // first, so nothing lands in the folder after it is gone.
         this._saveCancel?.cancel();
         const busy = Promise.all([this._micStop(), this._pending, this._saving]);
+        // From the top bar: _finish destroys the red button right after.
+        if (!quiet)
+            this._announce('Recording thrown away', false, Main.panel);
         this._finish(RecState.DISCARDED);
         busy.catch(logError).then(() => removeRecording(dir));
         if (!quiet)
@@ -601,7 +624,11 @@ export class Recorder {
 
     _tick() {
         this._ticks++;
-        this._button?.blink(this._state !== RecState.RECORDING || this._ticks % 2 === 0);
+        // A steady dot with Reduced Motion or animations off, the same rule
+        // as the taskbar dots (A11Y-16, D-2.03-2). The tick is 500 ms, so a
+        // change of setting shows within one tick.
+        const steady = this._state !== RecState.RECORDING || !blinkAllowed();
+        this._button?.blink(steady || this._ticks % 2 === 0);
         this._sync();
         if (this._state === RecState.RECORDING && this._activeSeconds() >= MAX_SECONDS) {
             // Stop first: a message that fails (no screen at all) must not
@@ -1278,6 +1305,16 @@ export class Recorder {
     }
 
     // --- A message in the middle of the screen -----------------------------------
+
+    // Screen readers hear that the screen and microphone recording begins,
+    // pauses, goes on and ends (A11Y-16). The red button says it: it is
+    // there for the whole recording; the end is said from the top bar
+    // (`from`), which stays. Assertive for the start, which is about to
+    // record.
+    _announce(text, assertive = false, from = this._button) {
+        from?.get_accessible()?.emit('notification', text,
+            assertive ? Atk.Live.ASSERTIVE : Atk.Live.POLITE);
+    }
 
     _toast(text, ms) {
         // Nothing of Wisp's shows over the lock screen (EXT-02).

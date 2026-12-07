@@ -61,6 +61,12 @@ where there is no Will.
   Anything the store doesn't offer (not open source, another Flatpak source,
   not found) gets a short page saying why, with "Open in GNOME Software" when
   that is installed. One window only: a second run hands its links to it.
+- **Keyboard and screen readers** (A11Y-14, A11Y-15): installs, removals and
+  updates are read out when they start, about halfway and when they end,
+  never every percent; focus stays on the row or the progress bar while a
+  button is busy. Error messages stay until you dismiss them; plain ones go
+  after about 4 s. **Ctrl+plus** and **Ctrl+minus** zoom the window,
+  **Ctrl+0** goes back to normal.
 
 ## Files
 
