@@ -31,7 +31,11 @@ where there is no Will.
 - **Send to agent** (D-5.01-5): on Wisp it calls the Shell extension's
   `Ask(prompt)` D-Bus method, which starts a new chat with Will in the
   background with its own taskbar dot. Elsewhere it copies the prompt
-  ("install and download GIMP") to the clipboard.
+  ("install and download GIMP") to the clipboard. The shell answers `Ask`
+  only from `/usr/bin/wisp-store` (EXT-V01): a development build is refused
+  and copies the prompt instead, unless GNOME Shell has
+  `WISP_LINK_CALLERS=<full path to its binary>` in its environment and is in
+  unsafe mode (Looking Glass, `global.context.unsafe_mode = true`).
 - **Skills** (D-5.01-7): from the Hermes skills index (official, trusted
   makers, community), with each skill's `SKILL.md` on its page. With Hermes
   installed, Download runs `hermes skills install`, which scans it first: a

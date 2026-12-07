@@ -25,9 +25,12 @@
   } = $props();
 
 
-  // Copy the whole answer, as Will wrote it (Markdown). "Copied" is also
-  // said to screen readers, which don't hear the button's text change
-  // behind its label (A11Y-04).
+  // Copy the whole answer, as Will wrote it (Markdown), characters that
+  // reorder text included: on screen only code, inline or in a block, shows
+  // those as ⟨U+…⟩ markers (markdown.ts), and a code block's own Copy
+  // copies what is shown.
+  // "Copied" is also said to screen readers, which don't hear the button's
+  // text change behind its label (A11Y-04).
   let copied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   function copyAnswer() {
@@ -40,16 +43,15 @@
   const hasText = $derived(turn.parts.some((p) => p.kind === "text" && p.text.trim()));
 
   // Links open in the browser, never inside the chat window (D-3.01-7).
-  // The raw href decides: link.href would resolve a path against the app's
-  // own origin, and DOMPurify drops file: hrefs, leaving an <a> with none.
-  // Anything that isn't a web or mail link says so instead of doing
-  // nothing (CHF-25).
+  // markdown.ts keeps only http(s) and mailto addresses; any other link
+  // (a file, a path, an in-page #anchor) arrives here with no href and
+  // says so instead of doing nothing (CHF-25). The raw href decides:
+  // link.href would resolve a path against the app's own origin.
   function onClick(e: MouseEvent) {
     const target = e.target as HTMLElement;
     const link = target.closest("a");
     if (link) {
       const raw = (link.getAttribute("href") ?? "").trim();
-      if (raw.startsWith("#")) return;
       e.preventDefault();
       // new URL() writes the scheme in lower case, as the opener's
       // case-sensitive scope wants it: HTTPS://… opens too.

@@ -56,6 +56,7 @@ Clicking it opens the Wisp app, which shows the fix. A missing or unreadable fil
 - Chats started in the Wisp app get dots too (D-3.02-2); a follow-up in a chat that still has a dot reuses it.
 - A chat on screen in a focused Wisp window turns gray as soon as Will finishes, and its allow/deny question asks inside the chat instead of popping up here; the popup comes back if you switch away.
 - `link.js` puts a D-Bus object on the session bus for the app: `io.github.dinovlazar.Wisp.Chats` at `/io/github/dinovlazar/Wisp/Chats` (bus name `org.gnome.Shell`), with `Started`, `Viewing`, `ActiveRun`, `FocusChat` and `States` (D-3.02-3), and `Extend` (Phase 3.03), which grows a Wisp window by a panel's width on both sides for extended-view and gives the room back (D-3.03-2, D-3.03-3). It also takes the app's own width in CSS px, so the panels come out the right size at any display scale (GAP2-07). `Ask(s prompt) -> b` (Phase 5.02) starts a new chat with Will in the background from another program, the same way as a spotlight prompt, with its own dot: Wisp Store's Send to agent uses it (D-5.01-5).
+- **Who may call `Wisp.Chats`** (EXT-V01, SEC-13): only Wisp's own programs. `link.js` and `desktop.js` read the calling program from `/proc` (`callers.js`), and a path counts only when the caller sees the same files as the shell (same mount namespace and root), so a program in mounts of its own can't pass for Wisp. `Wisp.Chats` answers `/usr/bin/wisp-chat` for every method except `Ask`, which answers only `/usr/bin/wisp-store`; other callers (a Flatpak, a script, `gdbus` or `busctl`, Will himself) get `AccessDenied`. This stops casual use, not a program that already runs as you and is set on it: one can open a bus connection and then become the real app, or wait for its old pid to go to a Wisp app. `Viewing`, `Extend` and `StartRecording` act on the caller's own window, whatever pid it sends. A development build can be let in with `WISP_LINK_CALLERS` (absolute paths, colon-separated) in gnome-shell's environment, honoured only while GNOME Shell is in unsafe mode (in Looking Glass, `global.context.unsafe_mode = true`); those may call every method, and each is logged when the extension starts.
 
 ## Scheduled jobs (Phase 4.03)
 
@@ -121,7 +122,7 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 
 `desktop.js` lets Will see and use the desktop (D-2.06-3). GNOME on Wayland lets no ordinary program look at the screen or move the mouse, so the extension does it: a D-Bus object, `io.github.dinovlazar.Wisp.Desktop` at `/io/github/dinovlazar/Wisp/Desktop` on `org.gnome.Shell`, with `Screenshot`, `Windows`, `Activate`, `Click`, `Move`, `Drag`, `Scroll`, `Type`, `Key` and `Focused`. Will reaches it through the `wisp-desktop` Hermes plugin (`/usr/share/wisp/hermes-plugins/wisp-desktop/`).
 
-- **Who may call:** only Will's engine. A call is answered when the calling program, or one of the programs that started it, runs from `/usr/lib/wisp/hermes`; anything else gets `AccessDenied`. (A test session can add places with `WISP_DESKTOP_CALLERS`, colon-separated, in gnome-shell's environment.)
+- **Who may call:** only Will's engine. A call is answered when the calling program, or one of the programs that started it, runs from `/usr/lib/wisp/hermes`, seen the way the shell sees it (same mount namespace and root, `callers.js`); anything else gets `AccessDenied`. (A test session can add places with `WISP_DESKTOP_CALLERS`, colon-separated, in gnome-shell's environment.)
 - **Clicks and keys** go through a virtual mouse and keyboard (Clutter's virtual input devices, as gnome-remote-desktop uses), so the real pointer moves. **Text** goes to an app's text box whole through GNOME's input method, so accents and emoji type whatever the keyboard layout; elsewhere it is typed key by key. **Password boxes:** `Type` refuses while one has the keyboard.
 - **While Will acts** a Wisp-blue line runs round the screen with a pill, "Will is using your computer", and **Stop**. Stop ends every run Will is working on and refuses his clicks for a few seconds. A ring shows where he clicked. None of it shows in his own screenshots.
 
@@ -134,6 +135,7 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 | `widget.js` | The chat widget that drops down from the dots |
 | `approvals.js` | The allow/deny popups under the dots |
 | `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
+| `callers.js` | Who is calling: the program behind a D-Bus call, for `link.js` and `desktop.js` |
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |

@@ -278,6 +278,10 @@ export type PhoneApp = {
   state: "on" | "connecting" | "problem" | "off" | "not-set-up";
   problem: string | null;
   fields: PhoneField[];
+  /** Set up, but nobody may talk to Will yet, so it can't be turned on (D-4.04-8). */
+  needs_allow_list: boolean;
+  /** WhatsApp only: "self-chat" or "bot"; null when not known. */
+  mode: string | null;
 };
 
 export type QuickStart = { pairing_id: string; link: string; qr_svg: string | null; expires_at: string };
@@ -301,7 +305,8 @@ export const telegramQuickStart = () => invoke<QuickStart>("telegram_quick_start
 export const telegramQuickPoll = (pairingId: string) => invoke<QuickState>("telegram_quick_poll", { pairingId });
 export const telegramQuickFinish = (pairingId: string, ownerUserId: string) =>
   invoke<string | null>("telegram_quick_finish", { pairingId, ownerUserId });
-export const whatsappStart = (mode: string, again: boolean) => invoke<WhatsAppState>("whatsapp_start", { mode, again });
+// "bot" passes the numbers that may message Will; "self-chat" passes "" (D-4.04-8).
+export const whatsappStart = (mode: string, allowed: string) => invoke<WhatsAppState>("whatsapp_start", { mode, allowed });
 export const whatsappPoll = (pairingId: string) => invoke<WhatsAppState>("whatsapp_poll", { pairingId });
 export const whatsappFinish = (pairingId: string, mode: string) => invoke<string | null>("whatsapp_finish", { pairingId, mode });
 export const phoneCancelSetup = (app: string, pairingId: string) => invoke<void>("phone_cancel_setup", { app, pairingId });
@@ -325,7 +330,8 @@ export const FIELD_WORDS: Record<string, { label: string; help: string; placehol
   SLACK_ALLOWED_USERS: { label: "Who may talk to Will", help: "Slack member IDs, separated by commas.", placeholder: "U01ABCDEF" },
   SIGNAL_HTTP_URL: { label: "signal-cli address", help: "Signal needs signal-cli running as a service on this PC or another one.", placeholder: "http://127.0.0.1:8080" },
   SIGNAL_ACCOUNT: { label: "Will’s Signal number", help: "The number signal-cli is registered with, with the country code.", placeholder: "+15551234567" },
-  SIGNAL_ALLOWED_USERS: { label: "Who may talk to Will", help: "Phone numbers, separated by commas.", placeholder: "+15557654321" },
+  SIGNAL_ALLOWED_USERS: { label: "Who may talk to Will", help: "Phone numbers with the country code, separated by commas.", placeholder: "+15557654321" },
+  WHATSAPP_ALLOWED_USERS: { label: "Allowed numbers", help: "Phone numbers that may message Will, with the country code. Separate several with commas.", placeholder: "+15557654321" },
 };
 
 // --- Settings (4.04) -------------------------------------------------------
