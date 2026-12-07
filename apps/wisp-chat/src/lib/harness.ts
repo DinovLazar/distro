@@ -372,8 +372,9 @@ export const setAutonomyLevel = (level: Level) => invoke<void>("set_autonomy_lev
 
 /** The three levels (D-2.01-4), as the wisp-autonomy plugin applies them. */
 export const LEVELS: { id: Level; name: string; about: string }[] = [
-  { id: "careful", name: "Careful", about: "Asks before every change. Reading and looking around is free." },
-  { id: "balanced", name: "Balanced", about: "Works freely in its own folders; asks before installing, changing settings or touching your other files." },
+  { id: "careful", name: "Careful", about: "Asks before every change. Reading and looking around is free, except passwords and keys." },
+  // Balanced: ~/Projects and ~/Will are free (D-2.05-7); scripts and other programs ask (D-2.05-4).
+  { id: "balanced", name: "Balanced", about: "Works freely in your Projects folder and Will’s folder. Asks before running other programs or scripts, installing, changing settings or touching your other files." },
   { id: "free", name: "Free", about: "Only asks before deleting, admin changes, money and passwords." },
 ];
 

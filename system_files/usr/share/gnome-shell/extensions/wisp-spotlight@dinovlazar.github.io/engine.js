@@ -6,6 +6,9 @@
 //
 // The engine listens on 127.0.0.1 (default port 8642) and needs a bearer key.
 // For now both are read from ~/.hermes/.env (API_SERVER_KEY, API_SERVER_PORT).
+// Answers to Will's questions also carry a second secret, the approval key
+// in /run/user/<uid>/wisp/approval.key, which Will's own tools may not read
+// without asking (D-2.05-5, SEC-05).
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -27,6 +30,19 @@ const RECONNECT_WAITS_S = [1, 2, 4];
 
 // A stream that stayed open this long was working, even with no news.
 const WORKED_S = 60;
+
+/**
+ * A file in Wisp's runtime folder, /run/user/<uid>/wisp. The uid comes from
+ * the shell's own credentials, not $XDG_RUNTIME_DIR, so nothing in the
+ * environment can point it elsewhere.
+ *
+ * @param {string} name - the file's name
+ * @returns {string} its path
+ */
+export function runtimePath(name) {
+    const uid = new Gio.Credentials().get_unix_user();
+    return GLib.build_filenamev(['/run/user', `${uid}`, 'wisp', name]);
+}
 
 function readEnvFile() {
     const path = GLib.build_filenamev([GLib.get_home_dir(), '.hermes', '.env']);
@@ -99,6 +115,7 @@ export class Engine {
         this._cancellable = new Gio.Cancellable();
         // Request time limits and reconnect waits, removed in destroy().
         this._sources = new Set();
+        this._keyWarned = false; // the missing approval key is logged once
     }
 
     destroy() {
@@ -116,6 +133,29 @@ export class Engine {
             throw new EngineError('not-set-up', 'Will is not set up yet.');
         const port = Number(env.API_SERVER_PORT) || DEFAULT_PORT;
         return {base: `http://127.0.0.1:${port}`, key};
+    }
+
+    // The approval key, read fresh for every answer: wisp-engine-setup makes
+    // a new one at every engine start. Never logged. Empty when it can't be
+    // read; the engine then refuses the answer, which is the safe way round.
+    _approvalKey() {
+        let problem;
+        try {
+            const [, bytes] = GLib.file_get_contents(runtimePath('approval.key'));
+            const key = new TextDecoder().decode(bytes).trim();
+            if (key) {
+                this._keyWarned = false;
+                return key;
+            }
+            problem = 'the file is empty';
+        } catch (e) {
+            problem = e.message;
+        }
+        if (!this._keyWarned) {
+            this._keyWarned = true;
+            console.warn(`Wisp: no approval key, so Will's engine will refuse answers (${problem})`);
+        }
+        return '';
     }
 
     _message(method, url, key, body = null) {
@@ -261,6 +301,8 @@ export class Engine {
      * @param {string} choice - 'once' | 'always' | 'deny'
      * @returns {Promise<boolean>} true if the engine took the answer, false if
      *   the request had already gone (timed out, or answered elsewhere)
+     * @throws {EngineError} also when the engine refused the approval key
+     *   (403): nothing was answered
      */
     async answer(request, choice) {
         const {base, key} = this._config();
@@ -272,6 +314,9 @@ export class Engine {
         else if (request.requestId)
             body.request_id = request.requestId;
         const msg = this._message('POST', `${base}/v1/runs/${request.runId}/approval`, key, body);
+        const approvalKey = this._approvalKey();
+        if (approvalKey)
+            msg.request_headers.append('X-Wisp-Approval', approvalKey);
         let bytes;
         try {
             bytes = await this._send(msg);
@@ -283,6 +328,11 @@ export class Engine {
             return true;
         if (status === 404 || status === 409)
             return false; // nothing pending any more
+        // The engine did not accept the approval key: nothing was answered.
+        if (status === 403)
+            // The popup lets go of the question after a failed answer (SEC-05);
+            // the chat in the Wisp app still holds it.
+            throw new EngineError('failed', 'Wisp couldn’t confirm this answer. Open the chat in the Wisp app to answer again.');
         const text = new TextDecoder().decode(bytes?.get_data() ?? new Uint8Array());
         throw new EngineError('failed', `Will's engine answered ${status}. ${text.slice(0, 200)}`);
     }

@@ -27,11 +27,13 @@ import os
 import subprocess
 import threading
 
-WORKSHOP_BIN = os.environ.get("WISP_WORKSHOP_BIN", "/usr/libexec/wisp/wisp-workshop")
-SWITCH = os.environ.get("WISP_SELF_BUILDING_SWITCH", "~/.config/wisp/self-building.json")
+# Fixed: no environment variable may point Will at another helper or switch
+# (BLD-V03, SEC-06). Tests patch the module's values.
+WORKSHOP_BIN = "/usr/libexec/wisp/wisp-workshop"
+SWITCH = "~/.config/wisp/self-building.json"
 
 ON_NOTE = """[Wisp] Self-building is ON: you may improve Wisp and yourself.
-To build something for Wisp (a desktop add-on, an app, a command, a background job, a desktop setting, or a tool for yourself), draft it in ~/.local/share/wisp/workshop (read its README.md first). Layout: extensions/<uuid>/ (GNOME Shell extension, folder named after its uuid), apps/<name>.desktop, bin/<name>, services/<unit>.service|.timer, autostart/<name>.desktop, will-tools/<name>/ (a Hermes plugin), settings.ini (lines "schema key = value", applied with gsettings). Check your work, then call wisp_build_apply with a short plain title and why. The user approves each change; nothing in the workshop is live before that. Never edit Wisp's own files in /usr or ~/.local/share/wisp/workshop-live. You can't replace Wisp's own parts: build alongside them. A new desktop add-on loads after the user logs out and back in, and a new tool for you after your engine restarts: say so. wisp_build_list shows past changes, wisp_build_undo takes one back.
+To build something for Wisp (a desktop add-on, an app, a command, a background job, a desktop setting, or a tool for yourself), draft it in ~/.local/share/wisp/workshop (read its README.md first). Layout: extensions/<uuid>/ (GNOME Shell extension, folder named after its uuid), apps/<name>.desktop, bin/<name>, services/<unit>.service|.timer, autostart/<name>.desktop, will-tools/<name>/ (a Hermes plugin), settings.ini (lines "schema key = value", applied with gsettings). Check your work, then call wisp_build_apply with a short plain title and why. The user approves each change and sees every file it adds, changes or removes; nothing in the workshop is live before that, and a draft changed after the yes is refused (ask again). Never edit Wisp's own files in /usr or ~/.local/share/wisp/workshop-live. You can't replace Wisp's own parts or the system's commands, apps and background jobs: build alongside them with another name (not wisp-...). Keep links inside the workshop, and don't change its .git settings. A new desktop add-on loads after the user logs out and back in, and a new tool for you after your engine restarts: say so. wisp_build_list shows past changes, wisp_build_undo takes one back.
 You may also save a workflow you worked out as a skill with skill_manage, and improve a skill you used."""
 
 OFF_NOTE = """[Wisp] Self-building is OFF. Don't build add-ons or changes for Wisp (wisp_build_apply refuses), and only create or change skills when the user asks you to. If the user wants Wisp itself changed or extended, tell them they can switch on Self-building in the Wisp app (open the side panels, then Self-building). What you built before still works; wisp_build_list and wisp_build_undo still work."""

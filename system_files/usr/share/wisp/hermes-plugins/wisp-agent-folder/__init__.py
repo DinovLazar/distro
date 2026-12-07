@@ -19,7 +19,10 @@ import re
 import threading
 from pathlib import Path
 
-FOLDER = Path(os.path.expanduser(os.environ.get("WISP_AGENT_FOLDER", "~/Will")))
+# Fixed: an environment variable that moved it would load Will's
+# instructions from a folder wisp-autonomy doesn't protect (BLD-V03). Tests
+# patch the module's value.
+FOLDER = Path(os.path.expanduser("~/Will"))
 # Enough for a long CLAUDE.md, not enough to drown a chat.
 LIMIT = 8000
 

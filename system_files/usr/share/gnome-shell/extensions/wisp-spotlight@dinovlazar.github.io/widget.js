@@ -4,7 +4,8 @@
 // opens the chat list in the Wisp app until the harness app (extended-view,
 // Part 4) exists (D-2.04-1, D-3.02-1). Clicking a chat opens it in the Wisp
 // app (Phase 3.02, see link.js). Look: the "calm list" the user picked
-// (D-2.04-2).
+// (D-2.04-2). When Will's safety rules are off, a row at the top says so
+// (D-4.03-7).
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -65,6 +66,7 @@ export class ChatWidget {
         // chat id -> {item, chat, dot, title, status, time, state}, newest
         // first, as shown
         this._rows = new Map();
+        this.onSafety = null; // set by the extension: opens the Wisp app
 
         menu.actor.add_style_class_name('wisp-widget');
 
@@ -89,6 +91,43 @@ export class ChatWidget {
         header.add_child(titles);
         menu.box.add_child(header);
         menu.box.add_child(new St.Widget({style_class: 'wisp-widget-divider'}));
+
+        // Will's safety rules are off (D-4.03-7, SEC-24): a calm row at the
+        // top of the list, shown by setSafetyOff(). A click calls onSafety,
+        // which opens the Wisp app; the app shows how to turn them back on.
+        //  (!)  Will’s safety rules are off                 >
+        //       Open Wisp to turn them back on
+        this._safety = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-safety'});
+        this._safety._ornamentIcon?.hide();
+        this._safety.add_child(new St.Icon({
+            icon_name: 'dialog-warning-symbolic',
+            style_class: 'wisp-widget-safety-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const safetyText = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const safetyTitle = new St.Label({
+            style_class: 'wisp-widget-safety-title',
+            text: 'Will’s safety rules are off',
+        });
+        safetyText.add_child(safetyTitle);
+        safetyText.add_child(new St.Label({
+            style_class: 'wisp-widget-safety-hint',
+            text: 'Open Wisp to turn them back on',
+        }));
+        this._safety.add_child(safetyText);
+        this._safety.add_child(new St.Icon({
+            icon_name: 'go-next-symbolic',
+            style_class: 'wisp-widget-more-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        this._safety.label_actor = safetyTitle;
+        this._safety.connect('activate', () => this.onSafety?.());
+        this._safety.visible = false;
+        menu.addMenuItem(this._safety);
 
         this._section = new PopupMenu.PopupMenuSection();
         menu.addMenuItem(this._section);
@@ -129,6 +168,12 @@ export class ChatWidget {
                 this._stopTick();
             }
         });
+    }
+
+    // Show or hide the "safety rules are off" row (D-4.03-7). The dots stay
+    // as they are; only the widget says it.
+    setSafetyOff(off) {
+        this._safety.visible = off;
     }
 
     // The rows are built once and then updated in place. They are built

@@ -26,6 +26,7 @@
   import Icon from "./components/Icon.svelte";
   import ProjectList from "./components/ProjectList.svelte";
   import ProjectPage from "./components/ProjectPage.svelte";
+  import SafetyBanner from "./components/SafetyBanner.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
@@ -707,6 +708,7 @@
       setExtended(true);
     }}
   />
+  <SafetyBanner />
 
   <main bind:this={scroller} onscroll={onScroll}>
     <div class="col" class:empty={turns.length === 0}>
