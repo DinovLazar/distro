@@ -76,8 +76,18 @@ fn folder(id: &str) -> Result<PathBuf, EngineError> {
 // ---------------------------------------------------------------------------
 // What the extension writes (recorder.js, version 1)
 
+/// The recording.json this app knows (recorder.js writes 1). A newer Wisp's
+/// recording may number or mark its steps another way, so it is listed but
+/// never shown, changed or taught here, where left-out steps could land on
+/// the wrong ones (GAP1-10).
+const RAW_VERSION: u32 = 1;
+const NEWER_RECORDING: &str = "This recording was made by a newer Wisp. Update Wisp to open it.";
+
 #[derive(Deserialize, Default)]
 struct Raw {
+    /// 0 in recordings from before there was a version.
+    #[serde(default)]
+    version: u32,
     #[serde(default)]
     id: String,
     #[serde(default)]
@@ -152,15 +162,25 @@ struct RawStep {
     monitor: Option<Screen>,
 }
 
+/// The wisp.json this app writes (GAP1-10): notes a newer Wisp saved still
+/// show here, but are never saved over.
+const NOTES_VERSION: u32 = 1;
+
 /// Wisp's own notes on a recording (wisp.json).
 #[derive(Deserialize, Serialize, Default, Clone)]
 struct Notes {
+    /// 0 in notes from before there was a version.
+    #[serde(default)]
+    version: u32,
     #[serde(default)]
     name: String,
     #[serde(default)]
     left_out: BTreeSet<u32>,
     #[serde(default)]
     taught: Vec<Taught>,
+    /// Whatever a newer Wisp keeps here, saved back as it was (GAP1-10).
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
 }
 
 #[derive(Deserialize, Serialize, Clone)]
@@ -177,6 +197,37 @@ fn read_raw(dir: &Path) -> Result<Raw, EngineError> {
     let text = std::fs::read_to_string(dir.join("recording.json"))
         .map_err(|_| EngineError::failed("That recording isn’t there any more."))?;
     serde_json::from_str(&text).map_err(|_| EngineError::failed("This recording can’t be read."))
+}
+
+/// The recording, for anything that shows, changes or teaches it: not one
+/// a newer Wisp made (GAP1-10).
+fn read_raw_known(dir: &Path) -> Result<Raw, EngineError> {
+    let raw = match read_raw(dir) {
+        Ok(raw) => raw,
+        Err(e) => return Err(if read_raw_newer(dir).is_some() { EngineError::failed(NEWER_RECORDING) } else { e }),
+    };
+    if raw.version > RAW_VERSION {
+        return Err(EngineError::failed(NEWER_RECORDING));
+    }
+    Ok(raw)
+}
+
+/// What the list needs of a newer Wisp's recording that this app can't read
+/// whole, so it still shows there. None unless recording.json says a newer
+/// Wisp made it.
+fn read_raw_newer(dir: &Path) -> Option<Raw> {
+    let text = std::fs::read_to_string(dir.join("recording.json")).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let version = v.get("version")?.as_u64().filter(|n| *n > u64::from(RAW_VERSION))?;
+    let text_of = |key: &str| v.get(key).and_then(Value::as_str).map(str::to_string);
+    Some(Raw {
+        version: u32::try_from(version).unwrap_or(u32::MAX),
+        id: text_of("id").unwrap_or_default(),
+        started: text_of("started").unwrap_or_default(),
+        ended: text_of("ended"),
+        seconds: v.get("seconds").and_then(Value::as_f64).unwrap_or(0.0),
+        ..Default::default()
+    })
 }
 
 /// The notes for the list only: a broken wisp.json must not hide the
@@ -208,8 +259,19 @@ static NOTES_TMP: AtomicU64 = AtomicU64::new(0);
 fn change_notes(dir: &Path, change: impl FnOnce(&mut Notes)) -> Result<(), EngineError> {
     let _guard = NOTES.lock().unwrap_or_else(|e| e.into_inner());
     let mut notes = read_notes_strict(dir)?;
+    if notes.version > NOTES_VERSION {
+        return Err(EngineError::failed("These notes were saved by a newer Wisp. Update Wisp to change them."));
+    }
     change(&mut notes);
+    notes.version = NOTES_VERSION;
     write_notes(dir, &notes)
+}
+
+/// A change to a recording's notes from the page: not on a recording a newer
+/// Wisp made, whose steps this app may number differently (GAP1-10).
+fn change_recording(dir: &Path, change: impl FnOnce(&mut Notes)) -> Result<(), EngineError> {
+    read_raw_known(dir)?;
+    change_notes(dir, change)
 }
 
 /// Written whole and synced, under a name of its own, then moved into place.
@@ -548,7 +610,9 @@ pub struct RecordingView {
 
 /// `live` is the id of the recording the extension is making now, if any.
 fn summary(dir: &Path, live: Option<&str>) -> Option<Summary> {
-    let raw = read_raw(dir).ok()?;
+    // A newer Wisp's recording stays in the list even when this app can't
+    // read it whole; opening it says to update Wisp (GAP1-10).
+    let raw = read_raw(dir).ok().or_else(|| read_raw_newer(dir))?;
     let notes = read_notes(dir);
     let kept: Vec<&RawStep> = raw.steps.iter().filter(|s| !notes.left_out.contains(&s.n)).collect();
     let thumb = kept
@@ -575,7 +639,7 @@ fn summary(dir: &Path, live: Option<&str>) -> Option<Summary> {
 /// `live` as for summary(); `skills` is where Will's skills are, so a first
 /// teach picks a name none of them has.
 fn view(dir: &Path, live: Option<&str>, skills: &Path) -> Result<RecordingView, EngineError> {
-    let raw = read_raw(dir)?;
+    let raw = read_raw_known(dir)?;
     let notes = read_notes_strict(dir)?;
     let said = read_said(dir);
     let has_voice = !raw.voice.is_empty() && raw.mic;
@@ -756,6 +820,7 @@ pub async fn list_recordings() -> Vec<Summary> {
 #[tauri::command]
 pub async fn get_recording(id: String) -> Result<RecordingView, EngineError> {
     let dir = folder(&id)?;
+    read_raw_known(&dir)?; // before the helper touches a newer Wisp's recording
     let path = dir.to_string_lossy().into_owned();
     // Without Pillow the page still works, with the full screenshots.
     let _ = helper(&["thumbs", &path], Duration::from_secs(60)).await;
@@ -767,6 +832,7 @@ pub async fn get_recording(id: String) -> Result<RecordingView, EngineError> {
 #[tauri::command]
 pub async fn transcribe_recording(id: String) -> Result<RecordingView, EngineError> {
     let dir = folder(&id)?;
+    read_raw_known(&dir)?;
     helper(&["transcribe", &dir.to_string_lossy()], Duration::from_secs(900)).await?;
     view(&dir, live_recording().await.as_deref(), &crate::skills::skills_dir())
 }
@@ -775,14 +841,14 @@ pub async fn transcribe_recording(id: String) -> Result<RecordingView, EngineErr
 pub async fn rename_recording(id: String, name: String) -> Result<(), EngineError> {
     let dir = folder(&id)?;
     let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
-    change_notes(&dir, |notes| notes.name = name)
+    change_recording(&dir, |notes| notes.name = name)
 }
 
 /// Leave a step out of what goes to Will, or put it back.
 #[tauri::command]
 pub async fn set_step_left_out(id: String, n: u32, left_out: bool) -> Result<(), EngineError> {
     let dir = folder(&id)?;
-    change_notes(&dir, |notes| {
+    change_recording(&dir, |notes| {
         if left_out {
             notes.left_out.insert(n);
         } else {
@@ -818,6 +884,13 @@ pub struct Lesson {
 #[tauri::command]
 pub async fn teach_recording(id: String) -> Result<Lesson, EngineError> {
     let dir = folder(&id)?;
+    // Notes a newer Wisp saved may leave out more than this app knows how
+    // to: no lesson from them (GAP1-10).
+    if read_notes_strict(&dir)?.version > NOTES_VERSION {
+        return Err(EngineError::failed(
+            "This recording’s notes were saved by a newer Wisp. Update Wisp to teach it.",
+        ));
+    }
     // Whether it was cut off doesn't change the lesson, so no need to ask the shell.
     let v = view(&dir, None, &crate::skills::skills_dir())?;
     let kept: Vec<&StepView> = v.steps.iter().filter(|s| !s.left_out).collect();
@@ -858,7 +931,7 @@ pub async fn recording_taught(id: String, chat: String, skill: String) -> Result
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    change_notes(&dir, |notes| notes.taught.push(Taught { chat, skill, at }))
+    change_recording(&dir, |notes| notes.taught.push(Taught { chat, skill, at }))
 }
 
 // ---------------------------------------------------------------------------
@@ -1062,6 +1135,70 @@ mod tests {
         assert!(change_notes(&dir, |notes| notes.name = "x".into()).is_err());
         assert_eq!(std::fs::read_to_string(dir.join("wisp.json")).unwrap(), broken);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_newer_wisps_files_are_kept_and_never_misread() {
+        // GAP1-10: /var/home is shared by every deployment, so after a
+        // rollback this app meets files a newer Wisp wrote.
+        let root = std::env::temp_dir().join(format!("wisp-rec-test-versions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let skills = root.join("skills");
+        let steps = r#""steps":[{"n":1,"t":1,"kind":"keys","keys":"Ctrl+S","app":"Files","window":"Home"},
+                               {"n":2,"t":2,"kind":"keys","keys":"Ctrl+Q","app":"Files","window":"Home"}]"#;
+        let recording = |version: u32, started: &str| {
+            format!(r#"{{"version":{version},"started":"{started}","ended":"{started}",{steps}}}"#)
+        };
+
+        // Notes from before versions: a change saves version 1, and what a
+        // newer Wisp added to them survives it.
+        let dir = root.join("rec-20261206-120000-0001");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("recording.json"), recording(1, "2026-12-06T12:00:00Z")).unwrap();
+        std::fs::write(dir.join("wisp.json"), r#"{"name":"Old","left_out":[2],"redact":{"1":"box"}}"#).unwrap();
+        change_recording(&dir, |notes| notes.name = "Save it".into()).unwrap();
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("wisp.json")).unwrap()).unwrap();
+        assert_eq!(saved["version"], 1);
+        assert_eq!(saved["name"], "Save it");
+        assert_eq!(saved["left_out"], serde_json::json!([2]));
+        assert_eq!(saved["redact"], serde_json::json!({"1": "box"}));
+
+        // Notes a newer Wisp saved still show, but are never saved over.
+        let newer_notes = r#"{"version":2,"name":"Newer","left_out":[1],"redact":{}}"#;
+        std::fs::write(dir.join("wisp.json"), newer_notes).unwrap();
+        assert_eq!(read_notes(&dir).name, "Newer");
+        assert_eq!(summary(&dir, None).unwrap().steps, 1);
+        assert!(view(&dir, None, &skills).unwrap().steps[0].left_out);
+        let err = change_recording(&dir, |notes| notes.name = "x".into()).unwrap_err();
+        assert!(format!("{err:?}").contains("saved by a newer Wisp"), "{err:?}");
+        assert!(change_notes(&dir, |notes| notes.left_out.clear()).is_err());
+        assert_eq!(std::fs::read_to_string(dir.join("wisp.json")).unwrap(), newer_notes, "left as it was");
+
+        // A recording a newer Wisp made is in the list, but this app never
+        // shows it or writes notes for it.
+        let dir = root.join("rec-20261206-130000-0002");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("recording.json"), recording(2, "2026-12-06T13:00:00Z")).unwrap();
+        let s = summary(&dir, None).unwrap();
+        assert_eq!((s.id.as_str(), s.started.as_str()), ("rec-20261206-130000-0002", "2026-12-06T13:00:00Z"));
+        for err in [view(&dir, None, &skills).err(), change_recording(&dir, |n| n.name = "x".into()).err()] {
+            assert!(format!("{:?}", err.unwrap()).contains("made by a newer Wisp"));
+        }
+        assert!(!dir.join("wisp.json").exists(), "no notes written for it");
+        // ...also when its steps can't be read here at all.
+        std::fs::write(
+            dir.join("recording.json"),
+            r#"{"version":3,"id":"rec-x","started":"2026-12-06T13:00:00Z","ended":null,"steps":{"first":{}}}"#,
+        )
+        .unwrap();
+        let s = summary(&dir, None).unwrap();
+        assert_eq!((s.id.as_str(), s.steps, s.cut_off), ("rec-x", 0, true));
+        assert!(format!("{:?}", view(&dir, None, &skills).err().unwrap()).contains("made by a newer Wisp"));
+        // A version 1 recording that can't be read is still just that.
+        std::fs::write(dir.join("recording.json"), r#"{"version":1,"steps":{"first":{}}}"#).unwrap();
+        assert!(summary(&dir, None).is_none());
+        assert!(format!("{:?}", view(&dir, None, &skills).err().unwrap()).contains("be read"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

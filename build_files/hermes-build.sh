@@ -8,12 +8,19 @@
 # uv.lock, and writes launchers. The tree is read-only on the installed system
 # and Hermes is updated with the image, never by `hermes update`.
 #
-# Usage: hermes-build.sh <git tag> <install root>
+# Usage: hermes-build.sh <git tag> <install root> <commit>
+# The commit is the full 40-character id the tag must point to (BLD-22,
+# SEC-18): a tag can be moved upstream, so the build stops if it was.
 
 set -euo pipefail
 
 TAG="$1"
 ROOT="$2"
+EXPECTED="${3:-}"
+if ! [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "hermes-build.sh: the third argument must be the full 40-character commit of $TAG" >&2
+    exit 1
+fi
 
 # Hermes's package manager wants Python 3.14 to start; Fedora 45's own python3
 # is 3.15, so use its python3.14 package when there is one. (Hermes itself
@@ -31,6 +38,10 @@ EXTRAS=(all anthropic voice messaging documents computer-use)
 git clone --quiet --depth 1 --branch "$TAG" https://github.com/NousResearch/hermes-agent.git "$ROOT"
 cd "$ROOT"
 COMMIT="$(git rev-parse HEAD)"
+if [ "$COMMIT" != "$EXPECTED" ]; then
+    echo "Hermes $TAG is $COMMIT, expected $EXPECTED" >&2
+    exit 1
+fi
 VERSION="${TAG#v}"
 
 # Provenance: Hermes reads this to show its version and to know who updates it

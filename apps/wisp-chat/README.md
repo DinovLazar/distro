@@ -170,8 +170,12 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     through Claude Code, API keys checked before saving, local models), the
     model for new chats, how long Will thinks, how careful Will is
     (always `~/.config/wisp/autonomy.json`, whatever `XDG_CONFIG_HOME` says,
-    the same file the autonomy plugin reads: CHB-20, SEC-22), and apps and
-    services through MCP.
+    the same file the autonomy plugin reads: CHB-20, SEC-22), apps and
+    services through MCP, and Updates: this build (its date, commit and
+    Will's engine) and "Go back to the previous Wisp", which shows first
+    what going back forgets, then asks for an administrator's password
+    (`wisp-go-back` through pkexec) and starts at the next restart
+    (D-1.02-4).
 - **What the window may ask of the engine** (audit batch D, SEC-20):
   `image_preview` only reads real pictures (png, jpg, gif, webp, bmp, checked
   by their first bytes, in the file it actually opened) and never from Wisp's
@@ -219,6 +223,7 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | `src-tauri/src/backend.rs`, `usage.rs`, `activity.rs`, `phone.rs`, `settings.rs` | Usage, Activity, Phone chat and Settings (4.04); `backend.rs` starts and stops `hermes serve` |
 | `src-tauri/src/safety.rs`, `src/components/SafetyBanner.svelte`, `src/lib/safety.ts` | Will's safety-rules status from the engine's health check, the banner and its one-click fix (D-4.03-7) |
 | `src-tauri/src/memory.rs` | Memory (4.05): the switch and Will's two notebooks |
+| `src-tauri/src/updates.rs`, `src/lib/updates.ts`, `src/components/UpdatesSection.svelte` | Settings > Updates (D-1.02-4): this build from `/usr/lib/wisp/image-info.json`, and Go back to the previous Wisp through `/usr/libexec/wisp/wisp-go-back` |
 | `src-tauri/src/live_tests.rs` | 4.04 and 4.05 tests against a real Hermes: `WISP_LIVE_HERMES=1 HERMES_HOME=… WISP_HERMES_BIN=… cargo test --lib live_hermes` (or `live_memory`) `-- --ignored` |
 | `src-tauri/src/harness_tests.rs`, `src-tauri/test-fixtures/` | Tests for 4.03 against stand-ins for Hermes's API server and command line (`cargo test`) |
 | `src-tauri/src/voice.rs` | Recording and local transcription |

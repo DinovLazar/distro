@@ -6,7 +6,12 @@
 # once it runs, wisp-engine-check waits up to about 90 seconds for proof
 # that Will's safety rules loaded and writes what it found to
 # /run/user/<uid>/wisp/engine-status.json (D-4.03-7). The check never fails
-# the engine ("-"), and TimeoutStartSec leaves room for its wait.
+# the engine ("-"). TimeoutStartSec leaves room for its wait and, after a
+# change of Hermes, for wisp-engine-migrate's snapshot (up to 2 minutes),
+# settings migration (up to 1 minute) and key check (20 seconds) in the
+# setup (GAP1-01), plus the setup's few `hermes` commands on a cold start:
+# about 5.5 minutes at worst, so 7 minutes. A start cut off in the middle
+# of a snapshot leaves none, and each retry starts over.
 [Unit]
 Description=Will, Wisp's AI agent
 Documentation=file:///usr/lib/wisp/hermes/README.md
@@ -30,7 +35,7 @@ ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
 ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
 ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
 ExecStartPost=-/usr/libexec/wisp/wisp-engine-check
-TimeoutStartSec=150
+TimeoutStartSec=420
 Restart=on-failure
 RestartSec=10
 

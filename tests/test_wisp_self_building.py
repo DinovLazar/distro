@@ -88,7 +88,8 @@ class Workshop(unittest.TestCase):
         return f.read_text() if f.exists() else ""
 
     def test_off_by_default_and_apply_refused(self):
-        self.assertEqual(self.run_ws("status"), {"on": False, "folder": str(self.ws), "changes": []})
+        self.assertEqual(self.run_ws("status"), {"on": False, "folder": str(self.ws), "changes": [],
+                                                 "skipped": [], "outdated_extensions": [], "gnome": None})
         self.assertIn("off", self.apply("Something")["error"])
 
     def test_apply_links_everything_and_undo_takes_it_back(self):

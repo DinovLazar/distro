@@ -1,0 +1,104 @@
+# Names Wisp ships that users' settings, links and data point to (GAP1-09,
+# GAP1-14). They are API: a wallpaper a user picked, an icon theme, an
+# extension in their enabled list, an app pinned to the dash, a unit they
+# turned off, an app the installer gave them.
+#
+# - Never remove a line. Never rename what a line names without keeping a
+#   compatibility link (a symlink, an alias unit, a second metadata.json) at
+#   the old name for at least one Fedora release.
+# - Add a line for every new name of these kinds when it first ships.
+# - build_files/build.sh checks that every entry is in the image;
+#   tests/test_shipped_paths.py checks the repo and wisp.preinstall.
+#
+# Format: one "<kind> <value>" per line; # starts a comment line.
+# Kinds: path, extension, icon-theme, user-unit, system-unit, flatpak.
+
+# Wallpapers (D-7.03-1 to 3, D-7.03-8) and the list Settings shows them from
+path /usr/share/gnome-background-properties/wisp.xml
+path /usr/share/backgrounds/wisp/wisp-glass-light.png
+path /usr/share/backgrounds/wisp/wisp-glass-dark.png
+path /usr/share/backgrounds/wisp/wisp-ripple-light.png
+path /usr/share/backgrounds/wisp/wisp-ripple-dark.png
+path /usr/share/backgrounds/wisp/wisp-silk.png
+path /usr/share/backgrounds/wisp/wisp-lowpoly-fox.png
+path /usr/share/backgrounds/wisp/wisp-fox-moon.png
+path /usr/share/backgrounds/wisp/wisp-night-valley.png
+path /usr/share/backgrounds/wisp/wisp-green-valley.png
+path /usr/share/backgrounds/wisp/wisp-hills-forest.png
+path /usr/share/backgrounds/wisp/wisp-hills-sea.png
+path /usr/share/backgrounds/wisp/wisp-hills-autumn.png
+path /usr/share/backgrounds/wisp/wisp-hills-dusk.png
+path /usr/share/backgrounds/wisp/wisp-hills-rose.png
+path /usr/share/backgrounds/wisp/wisp-hills-night.png
+path /usr/share/backgrounds/wisp/wisp-ferns.png
+path /usr/share/backgrounds/wisp/wisp-floating-isle.png
+path /usr/share/backgrounds/wisp/wisp-storybook-stream.png
+path /usr/share/backgrounds/wisp/wisp-storybook-waterfall.png
+
+# The apps' launchers, which users pin to the dash
+path /usr/share/applications/io.github.dinovlazar.Wisp.desktop
+path /usr/share/applications/io.github.dinovlazar.WispStore.desktop
+
+# Icon themes (D-7.03-4 to 6)
+icon-theme Yaru
+icon-theme Wisp-Flat
+icon-theme Wisp-Facet
+
+# Extensions Wisp turns on (zz0-wisp.gschema.override)
+extension wisp-spotlight@dinovlazar.github.io
+extension wisp-topbar@dinovlazar.github.io
+extension appindicatorsupport@rgcjonas.gmail.com
+extension blur-my-shell@aunetx
+extension burn-my-windows@schneegans.github.com
+extension compiz-alike-magic-lamp-effect@hermes83.github.com
+
+# Units Wisp starts for every user, and the one for the whole system
+user-unit wisp-engine.service
+user-unit wisp-agent-folder.path
+user-unit wisp-agent-folder.service
+user-unit wisp-window-effects.service
+user-unit wisp-update-ready.service
+user-unit wisp-update-ready.timer
+user-unit wisp-after-update.service
+user-unit wisp-extensions.service
+system-unit wisp-flatpak-apps.service
+
+# Preinstalled apps (wisp.preinstall). Retiring one moves it to the Retired
+# section there; it stays listed here and there.
+flatpak org.gnome.Calculator
+flatpak org.gnome.Calendar
+flatpak org.gnome.clocks
+flatpak org.gnome.Weather
+flatpak org.gnome.Maps
+flatpak org.gnome.Contacts
+flatpak org.gnome.TextEditor
+flatpak org.gnome.Loupe
+flatpak org.gnome.Papers
+flatpak org.gnome.Snapshot
+flatpak org.gnome.Showtime
+flatpak org.gnome.Decibels
+flatpak org.gnome.Characters
+flatpak org.gnome.font-viewer
+flatpak org.gnome.Logs
+flatpak org.gnome.baobab
+flatpak org.gnome.Connections
+flatpak org.gnome.Extensions
+flatpak org.gnome.SimpleScan
+flatpak org.libreoffice.LibreOffice
+flatpak org.videolan.VLC
+flatpak com.vscodium.codium
+flatpak org.gnome.gedit
+flatpak com.mattjakeman.ExtensionManager
+flatpak com.github.tchx84.Flatseal
+flatpak org.gimp.GIMP
+flatpak com.obsproject.Studio
+flatpak net.nokyan.Resources
+flatpak org.gnome.Shotwell
+flatpak org.gnome.Rhythmbox3
+flatpak com.transmissionbt.Transmission
+flatpak org.gnome.DejaDup
+flatpak org.gnome.Aisleriot
+flatpak org.gnome.Mines
+flatpak io.gitlab.adhami3310.Impression
+flatpak org.gnome.FileRoller
+flatpak org.gnome.Firmware

@@ -1,0 +1,43 @@
+---
+# Once a month, flag a newer Hermes Agent release than HERMES_TAG and old
+# runtimes bundled with the pinned one (Python and its OpenSSL, Node, ffmpeg),
+# which Fedora's updates never reach (D-7.01-17, BLD-38). The run fails with a
+# job summary when something is flagged or a source can't be read. It only
+# reads: it never pushes, opens issues or pull requests, or bumps anything.
+name: Watch Hermes and its bundled runtimes
+
+on:
+  schedule:
+    - cron: '17 6 1 * *'  # 06:17 UTC on the 1st of every month
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hermes-watch
+  cancel-in-progress: true
+
+jobs:
+  watch:
+    name: Check Hermes and its runtimes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Containerfile
+            .github/scripts/hermes_watch.py
+          sparse-checkout-cone-mode: false
+
+      # The token only raises GitHub's API rate limit; the script sends it to
+      # api.github.com and nowhere else.
+      - name: Check Hermes and its bundled runtimes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I -B .github/scripts/hermes_watch.py

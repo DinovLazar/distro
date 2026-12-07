@@ -44,7 +44,11 @@ RUN --mount=type=cache,dst=/root/.npm \
 # how Hermes gets updated. Only /usr/lib/wisp/hermes and one /etc marker are
 # copied into the image below.
 FROM quay.io/fedora/fedora:45 AS hermes
+# The release tag and the commit it must point to. A bump changes both
+# together; the build stops if the tag no longer points to that commit
+# (BLD-22, SEC-18). See build_files/README.md.
 ARG HERMES_TAG=v0.23.6
+ARG HERMES_COMMIT=a6d60eda2aa6d0bf59189a79647ca8e35600a141
 # The X11, Wayland and keyboard libraries are only for this stage: Hermes's
 # package manager checks cua-driver (D-2.06-3) by running `cua-driver
 # --version`, which needs the libraries it links (the runtime side of what its
@@ -56,7 +60,7 @@ RUN dnf5 install -y --setopt=install_weak_deps=False git ca-certificates \
     && dnf5 clean all
 COPY build_files/hermes-build.sh /hermes-build.sh
 RUN --mount=type=cache,dst=/tmp/hermes-uv-cache \
-    bash /hermes-build.sh "$HERMES_TAG" /usr/lib/wisp/hermes
+    bash /hermes-build.sh "$HERMES_TAG" /usr/lib/wisp/hermes "$HERMES_COMMIT"
 
 # Base image: Fedora Silverblue 45 (Fedora Atomic, GNOME), unchanged (D-1.01-2)
 FROM quay.io/fedora/fedora-silverblue:45
@@ -66,6 +70,10 @@ COPY --from=wisp-chat /out/ /
 COPY --from=wisp-store /out/ /
 COPY --from=hermes /usr/lib/wisp/hermes /usr/lib/wisp/hermes
 COPY --from=hermes /out-etc/hermes /etc/hermes
+
+# Wisp's public signing key: installed PCs accept only images signed with it
+# (D-1.02-1). build.sh adds the rule that uses it to /etc/containers/policy.json.
+COPY cosign.pub /etc/pki/containers/wisp.pub
 
 # Wisp wallpapers (D-7.03-1 to 3), listed in Settings > Appearance by
 # system_files/usr/share/gnome-background-properties/wisp.xml (D-7.03-8).
@@ -78,6 +86,19 @@ RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
     --mount=type=cache,dst=/var/log \
     --mount=type=tmpfs,dst=/tmp \
     /ctx/build.sh
+
+# Which build this is (D-1.02-4): /usr/lib/wisp/image-info.json and the
+# IMAGE_ID and IMAGE_VERSION lines of os-release. `just build` passes these;
+# they are declared here, after build.sh, so a new date or commit does not
+# rebuild the layers above. A build without `just` gets "unknown" for the
+# commit and the base image.
+ARG WISP_COMMIT=unknown
+ARG WISP_BUILD_DATE=unknown
+ARG WISP_BASE_IMAGE=unknown
+ARG WISP_BASE_DIGEST=unknown
+RUN --mount=type=bind,from=ctx,source=/,target=/ctx \
+    --mount=type=tmpfs,dst=/tmp \
+    bash /ctx/image-info.sh
 
 # Check the finished image
 RUN bootc container lint

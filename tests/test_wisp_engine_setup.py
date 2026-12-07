@@ -38,6 +38,13 @@ fi
 exit 0
 """
 
+# Hermes's Python for wisp-engine-setup's default steps: the computer-use
+# rules come as a script on stdin, read and left; anything else does nothing.
+FAKE_HERMES_PYTHON = """#!/bin/sh
+cat >/dev/null
+exit 0
+"""
+
 
 def free_port():
     with socket.socket() as s:
@@ -253,7 +260,15 @@ class PhoneGate(Env):
     """Phone chat: only the people on an app's allow list reach Will, and
     strangers get no pairing code (D-4.04-8, SEC-15)."""
 
-    setup = Setup.setup  # not a subclass, so Setup's own tests don't run twice
+    def setup(self, *extra):
+        # Not a subclass, so Setup's own tests don't run twice. The config
+        # default is Wisp's default step 2 (GAP1-06), after step 1, which
+        # needs Hermes's Python: a stand-in that only reads its script.
+        python = self.home.parent / "hermes-python"
+        if not python.exists():
+            python.write_text(FAKE_HERMES_PYTHON)
+            python.chmod(0o755)
+        return Setup.setup(self, "--hermes-python", str(python), *extra)
 
     def env_lines(self):
         return (self.home / ".hermes/.env").read_text().splitlines()
@@ -331,6 +346,16 @@ class PhoneGate(Env):
         self.write_env("GATEWAY_ALLOWED_USERS=123\n")
         r = self.setup()
         self.assertNotIn("GATEWAY_ALLOWED_USERS", r.stderr)
+
+    def test_taking_the_line_out_later_sticks(self):
+        # It is default step 2 (GAP1-06): it runs once, and what the user
+        # does with config.yaml after that is theirs.
+        self.setup()
+        config = self.home / ".hermes/config.yaml"
+        config.write_text(re.sub(r"(?m)^unauthorized_dm_behavior: ignore\n", "", config.read_text()))
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotRegex(self.config(), r"(?m)^unauthorized_dm_behavior:")
 
     def test_a_choice_under_gateway_is_left_alone(self):
         (self.home / ".hermes").mkdir()

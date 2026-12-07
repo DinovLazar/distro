@@ -46,6 +46,7 @@
   import { EFFORTS, modelOptions, prettyModel, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
   import Switch from "./Switch.svelte";
+  import UpdatesSection from "./UpdatesSection.svelte";
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
@@ -862,6 +863,8 @@
         <span class="go"><Icon name="next" size={12} /></span>
       </button>
     {/if}
+    <h3 class="hp-section">Updates</h3>
+    <UpdatesSection />
   </div>
 {/if}
 

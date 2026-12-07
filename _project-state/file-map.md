@@ -12,29 +12,51 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - brand.md — branding: logo, colours, fonts, wallpapers, icons, themes (all placeholders for now)
 
 ## Image build (Phase 1.04, adapted from ublue-os/image-template)
-- Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45; copies the wallpapers from design/wallpapers/ into /usr/share/backgrounds/wisp/
-- build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, downloads the pinned window-effect extensions (D-7.04-5), the terminal tools and Tweaks, copies system_files/, enables Wisp's services)
-- build_files/hermes-build.sh — builds Will's engine (Hermes Agent, pinned) into /usr/lib/wisp/hermes in its own Containerfile stage (D-7.01-13)
-- system_files/usr/share/flatpak/preinstall.d/wisp.preinstall — the Flathub apps Wisp preinstalls, one group per app with the decision that picked it (D-7.01-2 to 12)
+- Containerfile — the image recipe; starts from quay.io/fedora/fedora-silverblue:45; copies the wallpapers from design/wallpapers/ into /usr/share/backgrounds/wisp/; ships cosign.pub as /etc/pki/containers/wisp.pub (D-1.02-1), pins Hermes by tag and commit (`HERMES_TAG`, `HERMES_COMMIT`, BLD-22) and runs build_files/image-info.sh after build.sh (D-1.02-4)
+- build_files/build.sh — every change to the system image goes here (installs the tray icons and Blur my Shell extensions, downloads the pinned window-effect extensions (D-7.04-5), the terminal tools and Tweaks, copies system_files/, enables Wisp's services); since audit batch F also writes the signature policy, checks the Flathub file's sha256, stops on a missing GNOME setting key, an extension that doesn't list this GNOME or a missing shipped name, turns on staged updates, runs the Hermes contract (GAP1-03, GAP1-08, BLD-42, D-1.02-1, D-1.02-3)
+- build_files/hermes-build.sh — builds Will's engine (Hermes Agent, pinned) into /usr/lib/wisp/hermes in its own Containerfile stage (D-7.01-13); stops if the tag doesn't point to `HERMES_COMMIT` (BLD-22)
+- build_files/README.md — what is in build_files, how to bump Hermes, why shipped-paths.txt is API, and the plan for moving Wisp folders later (GAP1-15)
+- build_files/hermes-contract.py — run by build.sh: checks that the pinned Hermes still has what Wisp needs (tool arguments, hooks, plugins loading, approve, the parts the app and helpers use, settings migration); its docstring is the list (BLD-05, GAP1-16, GAP1-V01)
+- build_files/signing-policy.py — run by build.sh: writes /etc/containers/policy.json so installed PCs accept only Wisp images signed with Wisp's key, everything else as before (D-1.02-1)
+- tests/test_signing_policy.py — tests for signing-policy.py on a Fedora-shaped root
+- build_files/image-info.sh — writes /usr/lib/wisp/image-info.json and os-release's IMAGE_ID and IMAGE_VERSION: which Wisp build this is (D-1.02-4)
+- build_files/shipped-paths.txt — names users' settings and data point to (wallpapers, launchers, icon themes, extensions, units, Flatpak ids); never remove a line; build.sh checks each is in the image (GAP1-09, GAP1-14)
+- tests/test_shipped_paths.py — checks shipped-paths.txt against the repo and wisp.preinstall, and that no app was ever deleted from wisp.preinstall (GAP1-07)
+- system_files/usr/share/flatpak/preinstall.d/wisp.preinstall — the Flathub apps Wisp preinstalls, one group per app with the decision that picked it (D-7.01-2 to 12); an entry is never deleted (that would uninstall the app from every PC): an app Wisp stops picking moves to the Retired section at the end (GAP1-07)
 - system_files/usr/lib/systemd/system/wisp-flatpak-apps.service — runs wisp-flatpak-apps at every boot to catch up on anything missing from that list (D-7.01-14, D-7.01-15)
 - system_files/usr/lib/systemd/user/wisp-engine.service — starts Will's engine (Hermes gateway and its local API server) at login (D-7.01-13), then runs wisp-engine-check (D-4.03-7)
 - system_files/usr/libexec/wisp/wisp-flatpak-apps — sets up Flathub and installs the preinstall list with `flatpak preinstall`; run by the installer and the boot service (D-7.01-15)
-- system_files/usr/libexec/wisp/wisp-engine-setup — first-start setup for the engine: API server key, autonomy plugin, first config.yaml (D-7.01-13), memory off when the config has no memory section (D-4.05-4), the self-building plugin and Hermes's learning loop off (D-4.06-3), Will's agent folder and its plugin (D-6.01-4), a new approval key in /run/user/<uid>/wisp at every start (D-2.05-5), Wisp's safety plugin enabled once in an older config (D-4.03-7), and for Phone chat `GATEWAY_ALLOW_ALL_USERS=false` in .env and `unauthorized_dm_behavior: ignore` in config.yaml when missing (D-4.04-8)
-- system_files/usr/libexec/wisp/wisp-engine-check — after each engine start, checks that Will's safety rules loaded and writes /run/user/<uid>/wisp/engine-status.json for the widget and the Wisp app (D-4.03-7)
+- system_files/usr/libexec/wisp/wisp-engine-setup — first-start setup for the engine: API server key, autonomy plugin, first config.yaml (D-7.01-13), memory off when the config has no memory section (D-4.05-4), the self-building plugin and Hermes's learning loop off (D-4.06-3), Will's agent folder and its plugin (D-6.01-4), a new approval key in /run/user/<uid>/wisp at every start (D-2.05-5) and Wisp's safety plugin enabled once in an older config (D-4.03-7); since audit batch F runs wisp-engine-migrate first (GAP1-01), stamps a new config.yaml with Hermes's settings version (GAP1-V02), and applies Wisp's defaults as numbered steps and turns on every shipped plugin with one loop (GAP1-06); Phone chat (D-4.04-8): `GATEWAY_ALLOW_ALL_USERS=false` in .env when missing, and `unauthorized_dm_behavior: ignore` in config.yaml as default step 2
+- system_files/usr/libexec/wisp/wisp-engine-check — after each engine start, checks that Will's safety rules loaded and writes /run/user/<uid>/wisp/engine-status.json for the widget and the Wisp app (D-4.03-7); then runs `wisp-engine-migrate commit` (GAP1-01)
+- system_files/usr/libexec/wisp/wisp-engine-migrate — when the Hermes in the image changes (up, down or another build): a snapshot of ~/.hermes, Hermes's own settings migration and a check that Wisp's off-settings still exist, then a stamp once the engine answers (GAP1-01, GAP1-02)
+- system_files/usr/libexec/wisp/wisp-update-check — "Wisp update ready" when an update is staged (D-1.02-3), and the Wisp check after an update: one "Wisp needs a look" notification when Will's engine or safety rules don't work (D-1.02-4)
+- system_files/usr/lib/systemd/user/wisp-update-ready.timer, wisp-update-ready.service — run `wisp-update-check ready` 10 minutes after login, then hourly (D-1.02-3)
+- system_files/usr/lib/systemd/user/wisp-after-update.service — runs `wisp-update-check after-update` at login, once per Wisp build (D-1.02-4)
+- system_files/usr/libexec/wisp/wisp-go-back — Go back to the previous Wisp: `info` says what going back forgets, `apply` (root, through pkexec) runs bootc rollback (D-1.02-4, GAP1-12)
+- system_files/usr/share/polkit-1/actions/io.github.dinovlazar.wisp.go-back.policy — the polkit action for `wisp-go-back apply`: an administrator's password every time (D-1.02-4)
+- system_files/usr/lib/systemd/system/bootc-fetch-apply-updates.service.d/50-wisp-stage-only.conf — updates download and stage in the background without --apply, so the PC never restarts on its own (D-1.02-3)
+- system_files/etc/containers/registries.d/wisp.yaml — tells the PC to fetch Wisp's signatures from the registry (use-sigstore-attachments, D-1.02-1)
+- system_files/usr/share/wisp/flatpak/flathub.flatpakrepo — Flathub's remote file, kept in the repo and checked by sha256 in build.sh instead of downloaded at build (BLD-42)
+- system_files/usr/libexec/wisp/wisp-extensions-setup — at login, turns on default desktop add-ons a newer Wisp added for users who changed their list, once, never one they turned off (BLD-33)
+- system_files/usr/lib/systemd/user/wisp-extensions.service — runs wisp-extensions-setup before GNOME Shell starts (BLD-33)
 - system_files/usr/lib/systemd/user/wisp-window-effects.service — before GNOME Shell starts, gives each user Wisp's window effect once (D-7.04-5)
 - system_files/usr/libexec/wisp/wisp-window-effects-setup — copies the Glide profile into ~/.config/burn-my-windows/profiles/ the first time, if none is there (D-7.04-4, D-7.04-5)
 - system_files/usr/share/wisp/window-effects/wisp-glide.conf — Wisp's Burn My Windows profile: Glide when windows open and close (D-7.04-4)
 - system_files/ — files copied into the image root
 - system_files/usr/lib/bootc/install/20-distro.toml — sets the root filesystem to btrfs (Silverblue's default) so disk images can be built
-- disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:latest, and the installer downloads the preinstalled apps (D-7.01-15)
+- disk_config/iso.toml — installer ISO settings; the installed system follows ghcr.io/dinovlazar/distro:stable and accepts only images signed with Wisp's key (`--enforce-container-sigpolicy`, D-1.02-1, D-1.02-2), and the installer downloads the preinstalled apps (D-7.01-15)
 - disk_config/disk.toml — VM disk image (qcow2) settings
 - image-template.env — image name, owner, description
 - Justfile — build commands used by the workflows (and locally with `just`)
-- .github/workflows/build.yml — builds, signs and pushes the image to ghcr.io on every push to main (not for docs-only changes) and daily; runs the Python tests in tests/ first (audit batch B)
-- .github/workflows/build-disk.yml — builds the ISO and qcow2 when run by hand
+- .github/workflows/build.yml — builds, signs and pushes the image to ghcr.io on every push to main (not for docs-only changes) and daily; runs the Python tests in tests/ first (audit batch B); checks the signature after signing (D-1.02-1) and checks out the whole history for the preinstall test (GAP1-07)
+- .github/workflows/build-disk.yml — builds the ISO and qcow2 when run by hand: the ISO from :stable (none until the first promotion), the qcow2 for the VM test from :latest (D-1.02-2)
 - .github/workflows/checks.yml — checks that need no image build (D-0.00-14): the Wisp app's unit tests (vitest), npm audit and cargo-deny for both apps, on every pull request, push to main, weekly and by hand (audit batch D)
 - deny.toml — cargo-deny's rules for both apps' Rust crates: advisories, the licences the crates may use (not Wisp's own licence), duplicate crates and crate sources (GAP3-07, D-0.00-14)
-- cosign.pub — public signing key (the private key is `cosign.key`, git-ignored, kept only on the Mac and in the SIGNING_SECRET repo secret)
+- .github/workflows/promote-stable.yml — "Promote a build to stable", run by hand: checks a tested build's signature and points :stable at the same digest (D-1.02-2)
+- .github/workflows/hermes-watch.yml — "Watch Hermes and its bundled runtimes", monthly: fails when a newer Hermes is out or its bundled Python, Node or ffmpeg is behind; never changes the repo (D-7.01-17)
+- .github/scripts/hermes_watch.py — the check that workflow runs (standard library only)
+- tests/test_hermes_watch.py — tests for hermes_watch.py, no network
+- cosign.pub — public signing key (the private key is `cosign.key`, git-ignored, kept on the Mac and in the SIGNING_SECRET repo secret, with an offline copy in the user's password manager, D-1.02-1); shipped in the image as /etc/pki/containers/wisp.pub (D-1.02-1); backup and rotation in _project-state/00_stack-and-config.md
 - .gitignore — keeps cosign.key and build output out of git
 - .dockerignore — keeps local app build leftovers (node_modules, dist, target) out of the image build context
 - LICENSES/ublue-os-image-template-Apache-2.0.txt — licence of the template the build files come from (not the distro's own licence)
@@ -48,6 +70,9 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - apps/wisp-chat/src/lib/markdown.wiring.test.ts — checks with a stand-in DOMPurify that renderMarkdown uses its own instance, hook and allow list (GAP3-10)
 - apps/wisp-chat/vitest.config.ts — vitest settings for the app's unit tests: happy-dom, `src/**/*.test.ts` (D-0.00-14)
 - apps/wisp-chat/src/lib/a11y.svelte.ts — the app's screen-reader announcer (one polite and one assertive live region, mounted once) and the keyboard actions for menus, popovers and radio groups (audit batch E, A11Y-04, A11Y-13)
+- apps/wisp-chat/src-tauri/src/updates.rs — Settings > Updates: this build from /usr/lib/wisp/image-info.json, Go back through `wisp-go-back` and pkexec, Restart now (D-1.02-4)
+- apps/wisp-chat/src/components/UpdatesSection.svelte — the Updates area at the end of Settings: This Wisp, Go back to the previous Wisp and its card (D-1.02-4)
+- apps/wisp-chat/src/lib/updates.ts — the app's calls for that area into updates.rs (D-1.02-4)
 - apps/wisp-store/ — Wisp Store, the app store (Phase 5.02, D-5.02-1 to 6): Tauri 2 + Svelte 5 app `wisp-store`. README.md (what it does, build, test overrides, open ends), package.json and package-lock.json, vite.config.ts, svelte.config.js, tsconfig.json, index.html, src/ (App.svelte: window, sidebar and page stack; components/ HomePage, AppsPage, CategoryPage, SkillsPage, AddonsPage, SearchPage, AppPage, SkillPage, AddonPage, InstalledPage, UpdatesPage, plus CardTile, Section, Actions (Download, Send to agent, progress), DetailHeader, Info, Shots, Description, ItemIcon, Icon; LinkPage (a link to something the store doesn't offer, Phase 5.03); lib/ api.ts (every command and type), jobs.svelte.ts (installs in progress and the toast), motion.ts (copy of the Wisp app's); assets/will-avatar.png, app.css), src-tauri/ (Cargo.toml, Cargo.lock, tauri.conf.json, capabilities/default.json, icons/ from wisp-store.svg, src/lib.rs, main.rs, platform.rs (what the computer has), apps.rs (Home, categories, search, app pages, install routing), flathub.rs (Flathub API), flatpak.rs (the flatpak command), appstream.rs (the distro's AppStream catalog, open-source check), packagekit.rs (PackageKit D-Bus), rpmostree.rs (rpm-ostree D-Bus on image-based Fedora), skills.rs (skills index, Hermes or folder download), addons.rs (extensions.gnome.org, GNOME Shell's extensions D-Bus, Will's plugins), library.rs (Installed and Updates), agent.rs (Send to agent), links.rs (store links and .flatpakref files, one window, hand-off to GNOME Software, Phase 5.03), hermes.rs (runs Hermes's command line), model.rs, error.rs, net.rs, proc.rs, icons.rs; test-fixtures/ saved Flathub, AppStream and skills data and a Flathub .flatpakref for the unit tests)
 
 ## system_files/ (Wisp's own pieces, Phase 2.02)
@@ -62,7 +87,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/libexec/wisp/wisp-agent-folder — makes ~/Will, links it into ~/.hermes, pins it in Files, writes Crons.md and MCP apps.md (Phase 6.01, D-6.01-1 to 4)
 - system_files/usr/lib/systemd/user/wisp-agent-folder.path, wisp-agent-folder.service — rewrite the two lists in ~/Will when Hermes's jobs or config change (D-6.01-4)
 - tests/test_wisp_agent_folder.py — tests for wisp-agent-folder, its plugin and the autonomy rules for ~/Will
-- system_files/usr/libexec/wisp/wisp-workshop — Will's workshop: applies, lists and undoes his changes to Wisp and switches self-building on or off (Phase 4.06, D-4.06-3); `draft` records the change the user is asked about, so apply commits only that (audit batch B)
+- system_files/usr/libexec/wisp/wisp-workshop — Will's workshop: applies, lists and undoes his changes to Wisp and switches self-building on or off (Phase 4.06, D-4.06-3); `draft` records the change the user is asked about, so apply commits only that (audit batch B); skips a GNOME setting that is gone or changed after an update instead of stopping, and reports add-ons Will built that may not run on this GNOME (GAP1-13)
 - tests/test_wisp_desktop.py — tests for the wisp-desktop plugin (scaling, actions), with the D-Bus side faked
 - tests/test_wisp_self_building.py — tests for wisp-workshop and the wisp-self-building plugin
 - system_files/usr/libexec/wisp/wisp-recording — skill recordings' small pictures, what was said (Hermes's local speech-to-text) and the pictures for Will (Phase 4.07, D-4.07-4)
@@ -73,6 +98,12 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_engine_setup.py — tests for wisp-engine-setup (the approval key, enabling the safety plugin, the Phone chat defaults of D-4.04-8) and wisp-engine-check (D-4.03-7)
 - tests/test_wisp_contrast.py — checks the design tokens' contrast (D-7.02-9), white text on the shell's coloured fills, that no app page fades text with opacity, and that tokens.css matches tokens.json
 - tests/test_wisp_shell_keys.py — checks the spotlight extension's schema (the Super+Y `answer-will` shortcut), that the popup's keyboard lands on Deny only, pt font sizes in the shell, the High Contrast sheet and the Super double tap reading the system double-click time (D-2.05-9, D-2.02-3)
+- tests/test_wisp_engine_migrate.py — tests for wisp-engine-migrate and wisp-engine-setup's numbered default steps (GAP1-01, GAP1-02, GAP1-06, GAP1-V02)
+- tests/test_wisp_autonomy_args.py — the safety rules fail closed when a tool's argument is missing or renamed, and the snapshot and backup folders count as secrets (GAP1-V01)
+- tests/test_wisp_update_check.py — tests for wisp-update-check (D-1.02-3, D-1.02-4)
+- tests/test_wisp_go_back.py — tests for wisp-go-back (D-1.02-4, GAP1-12)
+- tests/test_wisp_extensions_setup.py — tests for wisp-extensions-setup (BLD-33)
+- tests/test_wisp_workshop_compat.py — wisp-workshop after a GNOME update: settings gone or changed, add-ons that may not run (GAP1-13)
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
@@ -121,3 +152,4 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - completions/Audit-Batch-C-Completion.md — audit batch C: recorder privacy, several screens and display scaling (D-2.05-8, D-4.07-5, D-4.07-6), with its VM checklist and questions for the user
 - completions/Audit-Batch-D-Completion.md — audit batch D: untrusted content and app security (D-0.00-13, D-0.00-14, D-4.04-8), every finding's outcome, the checks run, the VM checklist and questions for the user
 - completions/Audit-Batch-E-Completion.md — audit batch E: the accessibility pass (D-2.05-9, D-2.03-2, D-2.02-3, D-7.02-9), every finding's outcome, the VM checklist and questions for the user
+- completions/Audit-Batch-F-Completion.md — audit batch F: updates, rollback and supply-chain guardrails (D-1.02-1 to 4, D-7.01-17), every finding's outcome, the VM checklist and questions for the user

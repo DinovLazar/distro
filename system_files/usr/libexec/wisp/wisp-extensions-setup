@@ -1,0 +1,142 @@
+#!/usr/bin/python3
+"""Turns on desktop add-ons Wisp adds to its defaults later (BLD-33).
+
+org.gnome.shell enabled-extensions is one list. Once a user turns any
+add-on on or off (in Extensions, Extension Manager, or by Will's workshop),
+their own copy replaces Wisp's default for good, so an add-on a later Wisp
+turns on by default would never reach them. At each login, before GNOME
+Shell starts (wisp-extensions.service), this looks at every default add-on
+the user hasn't met yet, once:
+
+- it is added to the end of their list when it is installed in the image
+  and isn't in their list already;
+- never when they turned it off: GNOME Shell puts an add-on turned off in
+  disabled-extensions, and one listed there is left alone;
+- either way it is remembered in ~/.config/wisp/extensions-seen.json, so an
+  add-on the user takes out later stays out.
+
+The list is written only when something is added: writing it pins a user
+who still follows Wisp's default. Nothing is ever taken out. Errors are
+reported and the login goes on.
+
+Options, for tests: --gsettings CMD, --extensions-dir DIR, --state FILE.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+SCHEMA = "org.gnome.shell"
+STATE_VERSION = 1
+# One string in a GVariant array as gsettings prints it: 'a' or "a'b".
+STRING = re.compile(r"'((?:[^'\\]|\\.)*)'" r'|"((?:[^"\\]|\\.)*)"')
+
+
+class SetupError(Exception):
+    pass
+
+
+def gsettings(cmd: list[str], *args: str, defaults: bool = False) -> str:
+    env = dict(os.environ)
+    if defaults:
+        # Nothing the user set: the image's default, with Wisp's override.
+        env["GSETTINGS_BACKEND"] = "memory"
+    try:
+        p = subprocess.run([*cmd, *args], capture_output=True, text=True, env=env, timeout=60)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise SetupError(f"gsettings could not run: {e}") from e
+    if p.returncode != 0:
+        raise SetupError((p.stderr or p.stdout or f"gsettings {' '.join(args)} failed").strip())
+    return p.stdout.strip()
+
+
+def parse_list(text: str) -> list[str]:
+    """['a', 'b'] or @as [] as gsettings prints a list of names."""
+    text = text.strip().removeprefix("@as").strip()
+    if not (text.startswith("[") and text.endswith("]")):
+        raise SetupError(f"not a list of add-ons: {text}")
+    return [re.sub(r"\\(.)", r"\1", m.group(1) if m.group(1) is not None else m.group(2))
+            for m in STRING.finditer(text[1:-1])]
+
+
+def format_list(names: list[str]) -> str:
+    return "[" + ", ".join("'" + n.replace("\\", "\\\\").replace("'", "\\'") + "'" for n in names) + "]"
+
+
+def read_seen(path: Path) -> tuple[dict, list[str]]:
+    """The file's data (other keys are kept) and the add-ons already seen.
+    A file that is missing or can't be read counts as none seen."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, []
+    if not isinstance(data, dict):
+        return {}, []
+    seen = data.get("seen")
+    return data, [s for s in seen if isinstance(s, str)] if isinstance(seen, list) else []
+
+
+def write_seen(path: Path, data: dict) -> None:
+    """Whole or not at all: written beside it, then moved into place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2) + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def installed(extensions: Path, uuid: str) -> bool:
+    return "/" not in uuid and uuid not in ("", ".", "..") and (extensions / uuid).is_dir()
+
+
+def setup(cmd: list[str], extensions: Path, state: Path) -> list[str]:
+    """Adds what is new to the user's list; returns what it added."""
+    defaults = parse_list(gsettings(cmd, "get", SCHEMA, "enabled-extensions", defaults=True))
+    enabled = parse_list(gsettings(cmd, "get", SCHEMA, "enabled-extensions"))
+    disabled = parse_list(gsettings(cmd, "get", SCHEMA, "disabled-extensions"))
+    data, seen = read_seen(state)
+    new = [u for u in dict.fromkeys(defaults) if u not in seen]
+    if not new:
+        return []
+    added = [u for u in new if u not in enabled and u not in disabled and installed(extensions, u)]
+    if added:
+        gsettings(cmd, "set", SCHEMA, "enabled-extensions", format_list(enabled + added))
+    if not isinstance(data.get("version"), int):
+        data["version"] = STATE_VERSION
+    data["seen"] = seen + new
+    write_seen(state, data)
+    return added
+
+
+def main(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="wisp-extensions-setup", description=__doc__.split("\n", 1)[0])
+    ap.add_argument("--gsettings", default="gsettings", help="the gsettings command (tests)")
+    ap.add_argument("--extensions-dir", default="/usr/share/gnome-shell/extensions", help="the image's add-ons")
+    ap.add_argument("--state", default=str(CONFIG / "wisp/extensions-seen.json"), help="the add-ons seen")
+    args = ap.parse_args(argv)
+    try:
+        added = setup(shlex.split(args.gsettings), Path(args.extensions_dir), Path(args.state))
+    except Exception as e:  # noqa: BLE001 - a login never fails over this
+        print(f"wisp-extensions-setup: {e}", file=sys.stderr)
+        return 0
+    if added:
+        print(f"wisp-extensions-setup: turned on {', '.join(added)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
