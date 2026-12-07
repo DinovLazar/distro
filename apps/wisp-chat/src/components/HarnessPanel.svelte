@@ -6,8 +6,8 @@
   // Activity, Phone chat and Settings too (Phase 4.04), Memory (Phase 4.05)
   // and Self-building (Phase 4.06). Skill recordings open on the Skills page
   // (Phase 4.07).
-  import { onMount, tick } from "svelte";
-  import type { Lesson } from "../lib/harness";
+  import { onMount, tick, untrack } from "svelte";
+  import { getMemoryOn, getSelfBuilding, type Lesson } from "../lib/harness";
   import { wispFly } from "../lib/motion";
   import { GROUPS, PARTS, type Part } from "../lib/parts";
   import ActivityPage from "./ActivityPage.svelte";
@@ -27,6 +27,7 @@
     onOpenChat,
     onTeach,
     openRecording = null,
+    onRecordingShown,
   }: {
     onClose: () => void;
     /** Start a new chat with this text waiting in the message box. */
@@ -36,7 +37,13 @@
     onTeach: (lesson: Lesson, recording: string) => Promise<string | null>;
     /** A recording that just stopped: open Skills on its check page. */
     openRecording?: string | null;
+    /** The recording above is on screen: it needn't open again. */
+    onRecordingShown?: () => void;
   } = $props();
+
+  // The stopped recording opens once. Back in the list, or on a later visit
+  // to Skills, the panel no longer jumps to it (CHF-04).
+  let recording = $state(untrack(() => openRecording));
 
   let open = $state<Part | null>(null);
   let sub = $state<string | null>(null); // a page's own sub-page ("Add skills")
@@ -44,30 +51,63 @@
   let back = $state<HTMLButtonElement>();
   let list = $state<HTMLElement>();
 
-  // Memory's On/Off tag in the list: what the Memory page last saw, kept
-  // between runs so the list needn't wake Hermes's settings backend.
+  // Memory's and Self-building's On/Off tags in the list. Both are privacy
+  // and safety switches, so the panel asks the real state each time it
+  // opens, with two cheap reads that never wake the settings backend. What
+  // was seen last is only a cache, shown meanwhile; null is not known yet,
+  // and never reads as Off (GAP1-11).
   const MEMORY_KEY = "wisp.memory-on";
-  let memoryOn = $state(localStorage.getItem(MEMORY_KEY) === "1");
+  const BUILD_KEY = "wisp.self-building-on";
+  function cached(key: string): boolean | null {
+    const v = localStorage.getItem(key);
+    return v === "1" ? true : v === "0" ? false : null;
+  }
+  let memoryOn = $state(cached(MEMORY_KEY));
+  let buildOn = $state(cached(BUILD_KEY));
+  let checking = $state(true);
   function memoryState(on: boolean) {
     memoryOn = on;
     localStorage.setItem(MEMORY_KEY, on ? "1" : "0");
   }
-  // Self-building's tag the same way.
-  const BUILD_KEY = "wisp.self-building-on";
-  let buildOn = $state(localStorage.getItem(BUILD_KEY) === "1");
   function buildState(on: boolean) {
     buildOn = on;
     localStorage.setItem(BUILD_KEY, on ? "1" : "0");
   }
+  // What a page reports wins over a check that started before it.
+  let memoryTold = false;
+  let buildTold = false;
+  function memoryFromPage(on: boolean) {
+    memoryTold = true;
+    memoryState(on);
+  }
+  function buildFromPage(on: boolean) {
+    buildTold = true;
+    buildState(on);
+  }
   const isOff = (p: Part) =>
-    p.id === "memory" ? !memoryOn : p.id === "self-building" ? !buildOn : !!p.off;
+    p.id === "memory" ? memoryOn === false : p.id === "self-building" ? buildOn === false : !!p.off;
+  const isUnknown = (p: Part) =>
+    checking && ((p.id === "memory" && memoryOn === null) || (p.id === "self-building" && buildOn === null));
 
   onMount(() => {
     const skills = PARTS.find((p) => p.id === "skills");
-    if (openRecording && skills) open = skills;
+    if (recording && skills) {
+      open = skills;
+      onRecordingShown?.();
+    }
+    // On a failed read the cached value stays, or no tag shows.
+    Promise.allSettled([
+      getMemoryOn().then((on) => {
+        if (!memoryTold) memoryState(on);
+      }),
+      getSelfBuilding().then((sb) => {
+        if (!buildTold) buildState(sb.on);
+      }),
+    ]).then(() => (checking = false));
   });
 
   async function show(part: Part) {
+    recording = null;
     open = part;
     sub = null;
     await tick();
@@ -75,6 +115,7 @@
   }
 
   async function goBack() {
+    recording = null;
     if (page?.back()) return;
     const was = open;
     open = null;
@@ -90,6 +131,8 @@
   }
 </script>
 
+<!-- Not a click-only element: it only hears Escape bubbling up from the
+     real controls inside it, to go back a page. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="harness" onkeydown={onKey}>
   <div class="panel-head" data-tauri-drag-region>
@@ -101,7 +144,8 @@
     {:else}
       <h2 data-tauri-drag-region>Harness</h2>
     {/if}
-    <button class="close" title="Close" aria-label="Close" onclick={onClose}>
+    <!-- It closes the whole window, so it says so (A11Y-21). -->
+    <button class="close" title="Close Wisp" aria-label="Close Wisp" onclick={onClose}>
       <Icon name="close" size={10} />
     </button>
   </div>
@@ -113,7 +157,7 @@
         <div in:wispFly={{ x: 18 }}><CronsPage {onAsk} {onOpenChat} /></div>
       {:else if part.id === "skills"}
         <div in:wispFly={{ x: 18 }}>
-          <SkillsPage bind:this={page} {onAsk} {onTeach} {onOpenChat} {openRecording} onSub={(t) => (sub = t)} />
+          <SkillsPage bind:this={page} {onAsk} {onTeach} {onOpenChat} openRecording={recording} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "plugins"}
         <div in:wispFly={{ x: 18 }}>
@@ -128,9 +172,9 @@
           <PhonePage bind:this={page} onSub={(t) => (sub = t)} />
         </div>
       {:else if part.id === "memory"}
-        <div in:wispFly={{ x: 18 }}><MemoryPage onState={memoryState} /></div>
+        <div in:wispFly={{ x: 18 }}><MemoryPage onState={memoryFromPage} /></div>
       {:else if part.id === "self-building"}
-        <div in:wispFly={{ x: 18 }}><SelfBuildingPage onState={buildState} {onAsk} /></div>
+        <div in:wispFly={{ x: 18 }}><SelfBuildingPage onState={buildFromPage} {onAsk} /></div>
       {:else if part.id === "settings"}
         <div in:wispFly={{ x: 18 }}>
           <SettingsPage bind:this={page} onSub={(t) => (sub = t)} />
@@ -162,7 +206,10 @@
                 <span class="name">{part.name}</span>
                 <span class="about">{part.about}</span>
               </span>
-              <span>{#if isOff(part)}<span class="off">Off</span>{/if}</span>
+              <span>
+                {#if isOff(part)}<span class="off">Off</span>
+                {:else if isUnknown(part)}<span class="wait" aria-label="Checking">…</span>{/if}
+              </span>
               <span class="next"><Icon name="next" size={12} /></span>
             </button>
           {/each}
@@ -253,6 +300,7 @@
     padding: 0 7px;
     line-height: 18px;
   }
+  .wait { font-size: 12px; font-weight: 600; color: var(--t3); padding: 0 4px; }
   .next { color: var(--t3); display: grid; place-items: center; }
   .part:hover .next { color: var(--wisp-text-secondary); }
 

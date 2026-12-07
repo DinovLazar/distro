@@ -7,7 +7,12 @@
 #   - wisp-flatpak-apps.service at every boot, which picks up anything the
 #     installer could not get (no internet then) and apps added to the list later.
 # `flatpak preinstall` installs whatever on the list is missing and never puts
-# back an app the user removed, so running it again is safe.
+# back an app the user removed, so running it again is safe. It also
+# uninstalls an app it preinstalled whose entry is gone from the list (the
+# app's data in ~/.var/app stays), so entries are never deleted from
+# wisp.preinstall, only moved to its Retired section; going back to an older
+# Wisp that didn't list an app yet probably uninstalls it too. Still to be
+# checked in the VM (GAP1-07).
 set -euo pipefail
 
 # Flathub is the source of every preinstalled app (D-7.01-2). Add it if it is

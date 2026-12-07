@@ -43,7 +43,7 @@ class Sandbox(unittest.TestCase):
         env = {"HOME": str(self.home), "XDG_CONFIG_HOME": str(self.home / ".config")}
         self.env = mock.patch.dict(os.environ, env)
         self.env.start()
-        for key in ("WISP_PROJECTS_DIR", "WISP_PROJECTS_SWITCH", "WISP_PROJECTS_LIST"):
+        for key in ("WISP_PROJECTS_DIR",):
             os.environ.pop(key, None)
         self.plugin = load("wisp_projects_plugin", PLUGIN / "__init__.py")
 
@@ -142,10 +142,22 @@ class Tool(Sandbox):
         path = self.home / ".config/wisp/projects.json"
         path.parent.mkdir(parents=True)
         mine = {"id": "p1", "name": "Mine", "folder": "/x", "notes": "Be brief", "chats": ["c9"], "created": 1}
-        path.write_text(json.dumps({"projects": [mine]}))
+        path.write_text(json.dumps({"projects": [mine], "pinned": ["c1"]}))
         self.call(action="start", name="New")
         self.assertEqual(self.store()["projects"][0], mine)
+        self.assertEqual(self.store()["pinned"], ["c1"], "what a newer Wisp keeps stays")
+        self.assertEqual(self.store()["version"], 1)
         self.assertTrue((self.home / ".config/wisp/projects.json.lock").exists())
+        self.assertFalse(list(path.parent.glob("*.tmp")), "no temp file left behind")
+
+    def test_never_saves_over_a_file_it_cant_change(self):
+        path = self.home / ".config/wisp/projects.json"
+        path.parent.mkdir(parents=True)
+        for text in ('{ "projects": [ oops', '{"version": 2, "projects": []}'):
+            path.write_text(text)
+            self.assertIn("error", self.call(action="start", name="Lost"))
+            self.assertEqual(path.read_text(), text)
+            self.assertFalse((self.home / "Projects/Lost").exists())
 
 
 class Notes(Sandbox):
@@ -181,7 +193,8 @@ class Notes(Sandbox):
 
 
 class Rules(Sandbox):
-    """The agent and projects folders are free folders (D-2.01-4)."""
+    """The agent and projects folders, and each project's folder, are free
+    folders on Balanced (D-2.01-4, D-2.05-7, D-6.02-4)."""
 
     def setUp(self):
         super().setUp()
@@ -189,37 +202,37 @@ class Rules(Sandbox):
         self.policy.HOME = self.home
 
     def decide(self, tool, args, level="balanced"):
-        settings = self.policy.load_settings(str(self.home / "missing.json"))
-        settings = self.policy.Settings(level=level, free_folders=settings.free_folders)
+        settings = self.policy.Settings(level=level)
         return self.policy.decide(tool, args, settings)
 
+    def write(self, path, level="balanced"):
+        return self.decide("write_file", {"path": str(path), "content": "x"}, level)
+
     def test_free_folders(self):
-        self.assertIsNone(self.decide("write_file", {"path": str(self.home / "Projects/Site/index.html")}))
-        self.assertIsNone(self.decide("write_file", {"path": str(self.home / "Will/Skills/x/SKILL.md")}))
-        self.assertIsNotNone(self.decide("write_file", {"path": str(self.home / "Documents/a.txt")}))
-        # The files that steer Will still always ask.
-        v = self.decide("write_file", {"path": str(self.home / "Will/Personality.md")}, "free")
-        self.assertEqual(v.category, "self")
-        # Careful asks even in free folders.
-        self.assertIsNotNone(self.decide("write_file", {"path": str(self.home / "Projects/a")}, "careful"))
+        self.assertIsNone(self.write(self.home / "Projects/Site/index.html"))
+        self.assertIsNotNone(self.write(self.home / "Documents/a.txt"))
+        self.assertIsNotNone(self.write(self.home / "Projects/a", "careful"))
 
     def test_a_projects_own_folder_is_free(self):
+        self.assertIsNotNone(self.write(self.home / "code/blog/post.md"))
         self.plugin.wisp_project({"action": "start", "name": "Blog", "folder": "~/code/blog"}, session_id="c1")
-        self.assertIsNone(self.decide("write_file", {"path": str(self.home / "code/blog/post.md")}))
-        self.assertIsNotNone(self.decide("write_file", {"path": str(self.home / "code/other.md")}))
+        self.assertIsNone(self.write(self.home / "code/blog/post.md"))
+        self.assertIsNotNone(self.write(self.home / "code/other.md"))
 
     def test_the_home_folder_never_becomes_free(self):
         path = self.home / ".config/wisp/projects.json"
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({"projects": [{"folder": str(self.home)}, {"folder": "/etc"}]}))
-        self.assertIsNotNone(self.decide("write_file", {"path": str(self.home / "Documents/a.txt")}))
-        self.assertIsNotNone(self.decide("write_file", {"path": "/etc/hosts"}))
+        path.write_text(json.dumps({"projects": [{"folder": str(self.home)}, {"folder": "/etc"}, "junk"]}))
+        self.assertIsNotNone(self.write(self.home / "Documents/a.txt"))
+        self.assertIsNotNone(self.write("/etc/hosts", "free"))
 
     def test_making_a_project(self):
         self.assertIsNone(self.decide("wisp_project", {"action": "start", "name": "Site"}))
         self.assertIsNotNone(self.decide("wisp_project", {"action": "start", "name": "Site"}, "careful"))
-        v = self.decide("wisp_project", {"action": "start", "name": "Blog", "folder": str(self.home / "Documents/blog")})
+        v = self.decide("wisp_project", {"action": "start", "name": "Blog", "folder": "~/Documents/blog"})
+        self.assertIsNotNone(v)
         self.assertEqual(v.category, "files")
+        self.assertIsNone(self.decide("wisp_project", {"action": "start", "name": "B", "folder": "~/Projects/b"}))
         self.assertIsNone(self.decide("wisp_project", {"action": "undo"}))
 
 

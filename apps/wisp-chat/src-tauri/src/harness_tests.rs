@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command};
 use std::time::Duration;
 
-use crate::{crons, hermes, plugins, skills};
+use crate::{crons, hermes, memory, plugins, skills};
 
 struct Server(Child);
 impl Drop for Server {
@@ -129,9 +129,46 @@ fn harness_against_stand_ins() {
         assert!(calls(&state).contains(r#"config set skills.disabled ["my-own"]"#), "{}", calls(&state));
         assert!(skills::set_skill_enabled("--force".into(), false).await.is_err());
 
+        // CHB-06: two quick switches of different skills both stick.
+        let (first, second) = tokio::join!(
+            skills::set_skill_enabled("arxiv".into(), false),
+            skills::set_skill_enabled("pptx-maker".into(), false),
+        );
+        first.unwrap();
+        second.unwrap();
+        let off_now = || async {
+            let list = serde_json::to_value(skills::list_skills().await.unwrap()).unwrap();
+            list.as_array().unwrap().iter().filter(|s| s["enabled"] == false).map(|s| s["name"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(off_now().await, vec!["arxiv", "my-own", "pptx-maker"], "{}", calls(&state));
+        // A key set to null is an empty list too.
+        std::fs::write(state.join("disabled.json"), "null").unwrap();
+        assert!(off_now().await.is_empty());
+        // Anything else that isn't a list is an error, and a switch then
+        // writes nothing.
+        std::fs::write(state.join("disabled.json"), "oops").unwrap();
+        assert!(skills::list_skills().await.is_err());
+        assert!(skills::set_skill_enabled("arxiv".into(), false).await.is_err());
+        assert_eq!(std::fs::read_to_string(state.join("disabled.json")).unwrap(), "oops");
+        std::fs::write(state.join("disabled.json"), r#"["my-own"]"#).unwrap();
+
+        // --- Memory switch, read without the settings backend (GAP1-11) ---
+        assert!(!memory::memory_on().await.unwrap(), "Wisp's first config has memory off");
+        std::fs::write(state.join("memory.json"), r#"{"memory_enabled": true, "user_profile_enabled": false}"#).unwrap();
+        assert!(memory::memory_on().await.unwrap());
+        assert!(calls(&state).contains("config get memory --json"));
+
         let hits = serde_json::to_value(skills::search_skills("slides".into()).await.unwrap()).unwrap();
         assert_eq!(hits[0]["identifier"], "official/creative/pptx-maker");
         assert_eq!(hits[0]["trust"], "builtin");
+        // CHB-17: a skill read from some website is not offered, and a link
+        // is not searched for (Hermes would read that site's skill list).
+        assert_eq!(hits.as_array().unwrap().len(), 3, "{hits}");
+        assert!(!hits.to_string().contains("well-known"), "{hits}");
+        assert!(skills::search_skills("https://evil.example".into()).await.is_err());
+        assert!(skills::search_skills("HTTP://evil.example/.well-known/skills".into()).await.is_err());
+        assert!(!calls(&state).contains("evil.example"));
+        assert!(skills::search_skills("http requests".into()).await.is_ok());
 
         let ok = serde_json::to_value(skills::install_skill("official/creative/pptx-maker".into(), false).await.unwrap()).unwrap();
         assert_eq!(ok["kind"], "installed");
@@ -144,6 +181,13 @@ fn harness_against_stand_ins() {
         let no = serde_json::to_value(skills::install_skill("skills-sh/evil-thing".into(), true).await.unwrap()).unwrap();
         assert_eq!(no["kind"], "blocked", "{no}");
         assert!(no["message"].as_str().unwrap().contains("4 risky patterns"));
+        // CHB-17: only what a hub search offered; never a link.
+        assert!(skills::install_skill("https://example.com/evil".into(), false).await.is_err());
+        assert!(skills::install_skill("official/never/seen".into(), false).await.is_err());
+        let site = "well-known:https://evil.example/.well-known/skills/site-thing";
+        assert!(skills::install_skill(site.into(), false).await.is_err());
+        assert!(!calls(&state).contains("example.com/evil") && !calls(&state).contains("never/seen"));
+        assert!(!calls(&state).contains("evil.example"));
 
         // --- Plugins ---
         let list = serde_json::to_value(plugins::list_plugins().await.unwrap()).unwrap();
@@ -164,6 +208,9 @@ fn harness_against_stand_ins() {
         plugins::install_plugin(None, Some("github.com/someone/hermes-thing/".into())).await.unwrap();
         assert!(calls(&state).contains("plugins install https://github.com/someone/hermes-thing --enable --yes-deps"));
         assert!(plugins::install_plugin(None, Some("https://example.com/x/y".into())).await.is_err());
+        // CHB-17: a link given as a catalog name doesn't skip the GitHub path.
+        assert!(plugins::install_plugin(Some("https://evil.example/x.git".into()), None).await.is_err());
+        assert!(!calls(&state).contains("evil.example"));
         assert!(plugins::remove_plugin("wisp-autonomy".into()).await.is_err());
         plugins::remove_plugin("a11y-lens".into()).await.unwrap();
     });
@@ -176,5 +223,14 @@ fn hermes_output_helpers() {
     let v = hermes::json("Note: something\nmore\n[\n {\"a\": 1}\n]\ntrailing words\n").unwrap();
     assert_eq!(v[0]["a"], 1);
     assert!(hermes::json("no json here").is_none());
+    // CHB-21: a log line that starts like JSON is skipped, not the end.
+    assert_eq!(hermes::json("[INFO] starting\n{\"a\": 2}\n").unwrap()["a"], 2);
+    // CRLF lines and multi-byte text before the JSON keep the offsets right.
+    assert_eq!(hermes::json("Note\r\n[\r\n 1\r\n]\r\n").unwrap()[0], 1);
+    assert_eq!(hermes::json("Ünïcode ✓\n{\"a\":1}").unwrap()["a"], 1);
+    assert_eq!(hermes::json("✓ one\r\n✓ two\r\n✓ three\r\n─── ✓\r\n  [\"x\"]\r\n").unwrap()[0], "x");
+    assert!(hermes::json("[12:00:01] INFO\n{ broken\n").is_none());
+    // A broken answer is not replaced by a piece from inside it.
+    assert!(hermes::json("{\n  \"a\": [\n    {\"b\": 1}\n  ],\n  broken\n}\n").is_none());
     assert_eq!(hermes::gist("a\n\n──────\nb\nc\nd\n"), "b c d");
 }

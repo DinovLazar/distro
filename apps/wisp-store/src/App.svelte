@@ -3,10 +3,10 @@
   // and the sections (D-5.02-1), the page on the right.
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { fade } from "svelte/transition";
   import { api, CATEGORIES, errorText, type Card, type Opened, type Platform } from "./lib/api";
-  import { say, toast } from "./lib/jobs.svelte";
+  import { dismiss, say, toast } from "./lib/jobs.svelte";
   import { MOTION, pop, wispFly } from "./lib/motion";
   import AddonPage from "./components/AddonPage.svelte";
   import AddonsPage from "./components/AddonsPage.svelte";
@@ -44,6 +44,7 @@
   let query = $state("");
   let searchBox: HTMLInputElement | undefined = $state();
   let scroller: HTMLElement | undefined = $state();
+  let mainEl: HTMLElement | undefined = $state();
   let scrolled = $state(false);
   let maximized = $state(false);
   let updateCount = $state(0);
@@ -75,19 +76,19 @@
       if (o.kind === "app") go({ page: "item", card: o.card });
       else go({ page: "link", opened: o });
     } catch (e) {
-      say(errorText(e));
+      say(errorText(e), true);
     }
   }
 
   function go(v: View, replace = false) {
     stack = replace ? [...stack.slice(0, -1), v] : [...stack, v];
-    nav += 1;
+    moved();
     scroller?.scrollTo({ top: 0 });
   }
   function goSection(page: View["page"]) {
     query = "";
     stack = [{ page } as View];
-    nav += 1;
+    moved();
     scroller?.scrollTo({ top: 0 });
   }
   function back() {
@@ -95,8 +96,38 @@
       const leaving = stack[stack.length - 1];
       stack = stack.slice(0, -1);
       if (leaving.page === "search") query = "";
-      nav += 1;
+      moved();
     }
+  }
+
+  /**
+   * A new page: replay its entrance and put focus on its heading, so
+   * keyboard and screen-reader users start on the new page instead of at
+   * the top of the window (A11Y-14). Not while you type a search: the
+   * results change under the search box. An item page's heading can come
+   * a moment later, once its details are in.
+   */
+  function moved() {
+    nav += 1;
+    if (document.activeElement === searchBox) return;
+    const n = nav;
+    const from = document.activeElement;
+    tick().then(() => {
+      const land = () => {
+        if (n !== nav) return true; // moved on again
+        const now = document.activeElement;
+        if (now && now !== document.body && now !== from) return true; // you went somewhere yourself
+        const h = mainEl?.querySelector<HTMLElement>("h1");
+        if (!h) return false;
+        h.tabIndex = -1;
+        h.focus({ preventScroll: true });
+        return true;
+      };
+      if (land() || !scroller) return;
+      const watch = new MutationObserver(() => land() && watch.disconnect());
+      watch.observe(scroller, { childList: true, subtree: true });
+      setTimeout(() => watch.disconnect(), 5000);
+    });
   }
   function open(card: Card) {
     go({ page: "item", card });
@@ -191,17 +222,26 @@
     {/if}
   </aside>
 
-  <main>
-    <header data-tauri-drag-region role="toolbar" tabindex="-1" class:scrolled ondblclick={(e) => e.target === e.currentTarget && win.toggleMaximize()}>
+  <main bind:this={mainEl}>
+    <!-- Double-clicking the bare title bar maximises, as on any GNOME window;
+         a pointer gesture, so the Maximise button is the keyboard way. The
+         header is no toolbar, so it gets no made-up role (A11Y-21). -->
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <header data-tauri-drag-region class:scrolled ondblclick={(e) => e.target === e.currentTarget && win.toggleMaximize()}>
       {#if stack.length > 1}
         <button class="ib" title="Back (Esc)" aria-label="Back" onclick={back}><Icon name="back" /></button>
       {:else}
         <span class="spacer"></span>
       {/if}
-      <h1 data-tauri-drag-region>{title}</h1>
+      <!-- An item page has its own h1 (DetailHeader): no empty one here (A11Y-21). -->
+      {#if title}
+        <h1 class="title" data-tauri-drag-region>{title}</h1>
+      {:else}
+        <span class="title" data-tauri-drag-region></span>
+      {/if}
       <div class="wc">
         <button class="ib" title="Minimise" aria-label="Minimise" onclick={() => win.minimize()}><Icon name="minimize" size={14} /></button>
-        <button class="ib" title={maximized ? "Restore" : "Maximise"} aria-label="Maximise" onclick={() => win.toggleMaximize()}><Icon name="maximize" size={12} /></button>
+        <button class="ib" title={maximized ? "Restore" : "Maximise"} aria-label={maximized ? "Restore" : "Maximise"} onclick={() => win.toggleMaximize()}><Icon name="maximize" size={12} /></button>
         <button class="ib close" title="Close" aria-label="Close" onclick={() => win.close()}><Icon name="close" size={11} /></button>
       </div>
     </header>
@@ -240,9 +280,18 @@
         {/key}
       {/if}
     </div>
+    <!-- One region that stays in the page; only its words change, so every
+         message is read, the same words twice too (A11Y-15). The toast
+         below is what you see; its words are here for screen readers. -->
+    <p class="sr-only" role="status">{#key toast.id}<span>{toast.text}</span>{/key}</p>
     {#if toast.text}
       {#key toast.id}
-        <div class="toast" role="status" in:pop out:fade={{ duration: 120 }}>{toast.text}</div>
+        <div class="toast" class:error={toast.error} in:pop out:fade={{ duration: 120 }}>
+          <span aria-hidden="true">{toast.text}</span>
+          {#if toast.error}
+            <button class="x" aria-label="Dismiss" title="Dismiss" onclick={dismiss}><Icon name="close" size={10} /></button>
+          {/if}
+        </div>
       {/key}
     {/if}
   </main>
@@ -288,11 +337,15 @@
     padding: 0 10px 0 12px;
     border-radius: var(--wisp-radius-field);
     background: var(--wisp-surface-sunken);
+    /* A visible 3:1 edge at rest (D-7.02-9); focus swaps it for the ring. */
+    box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
     color: var(--wisp-text-secondary);
     margin-bottom: 14px;
     transition: box-shadow 0.14s ease-out, background-color 0.14s ease-out;
   }
-  .search:focus-within { background: #fff; box-shadow: 0 0 0 1px var(--wisp-border), 0 0 0 4px rgba(79, 107, 255, 0.14); }
+  /* The field's own ring, 5.8:1 on white: the input inside has none (A11Y-06). */
+  .search:focus-within { background: #fff; box-shadow: 0 0 0 2px var(--wisp-accent-strong); }
+  @media (prefers-contrast: more) { .search:focus-within { box-shadow: 0 0 0 3px var(--wisp-accent-strong); } }
   .search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14px; color: var(--wisp-text); }
   .search input::placeholder { color: var(--t3); }
   .search input:focus-visible { outline: none; }
@@ -314,7 +367,7 @@
   .item.on { background: #fff; color: var(--wisp-text); font-weight: 600; box-shadow: 0 1px 2px rgba(17, 18, 20, 0.06), 0 2px 8px rgba(17, 18, 20, 0.05); }
   .item.on :global(svg) { color: var(--wisp-accent); }
   .item span:first-of-type { flex: 1; }
-  .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--wisp-accent); color: #fff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+  .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--wisp-accent-strong); color: #fff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
   .gap { height: 1px; background: var(--wisp-border); margin: 8px 10px; }
   .where { margin-top: auto; padding: 0 10px; font-size: 12px; color: var(--t3); }
 
@@ -333,7 +386,7 @@
     z-index: 2;
   }
   header.scrolled { border-bottom-color: var(--wisp-border); box-shadow: 0 6px 16px -12px rgba(17, 18, 20, 0.25); }
-  h1 { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wc { display: flex; gap: 2px; }
   .wc .ib { width: 28px; height: 28px; border-radius: 50%; }
   .wc .close { background: var(--wisp-surface-sunken); }
@@ -345,6 +398,11 @@
     left: 50%;
     bottom: 22px;
     transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: max-content;
+    max-width: calc(100% - 40px);
     background: var(--wisp-primary-button);
     color: #fff;
     font-size: 14px;
@@ -352,6 +410,10 @@
     border-radius: 999px;
     box-shadow: var(--wisp-shadow-raised);
     z-index: 10;
-    white-space: nowrap;
   }
+  /* An error stays until closed, and may be longer than one line. */
+  .toast.error { padding-right: 8px; border-radius: 20px; }
+  .toast .x { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); color: #fff; }
+  .toast .x:hover { background: rgba(255, 255, 255, 0.28); }
+  .toast .x:focus-visible { outline-color: #fff; }
 </style>

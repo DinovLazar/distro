@@ -1,0 +1,18 @@
+# Desktop add-ons Wisp turns on by default in a later image (BLD-33): adds
+# each new one, once, to the list of a user who already changed theirs,
+# before GNOME Shell starts. Never one the user turned off; nothing is taken
+# out. Runs at every login and does nothing when there is nothing new.
+[Unit]
+Description=Wisp's new default desktop add-ons for this user
+Before=graphical-session-pre.target
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-extensions-setup
+
+[Install]
+WantedBy=graphical-session-pre.target

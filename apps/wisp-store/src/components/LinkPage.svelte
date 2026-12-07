@@ -14,7 +14,7 @@
       await api.openElsewhere(opened.app, opened.file);
       say("Opening it in GNOME Software");
     } catch (e) {
-      say(errorText(e));
+      say(errorText(e), true);
     } finally {
       setTimeout(() => (busy = false), 1500);
     }

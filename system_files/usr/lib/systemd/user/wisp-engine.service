@@ -2,9 +2,24 @@
 # 127.0.0.1:8642, which the spotlight, the taskbar dots and the Wisp app use
 # (D-7.01-13). Starts at login for every user; Hermes itself is in
 # /usr/lib/wisp/hermes and updates with the image.
+# wisp-engine-setup prepares it (and makes a new approval key, D-2.05-5);
+# once it runs, wisp-engine-check waits up to about 90 seconds for proof
+# that Will's safety rules loaded and writes what it found to
+# /run/user/<uid>/wisp/engine-status.json (D-4.03-7). The check never fails
+# the engine ("-"). TimeoutStartSec leaves room for its wait and, after a
+# change of Hermes, for wisp-engine-migrate's snapshot (up to 2 minutes),
+# settings migration (up to 1 minute) and key check (20 seconds) in the
+# setup (GAP1-01), plus the setup's few `hermes` commands on a cold start:
+# about 5.5 minutes at worst, so 7 minutes. A start cut off in the middle
+# of a snapshot leaves none, and each retry starts over.
 [Unit]
 Description=Will, Wisp's AI agent
 Documentation=file:///usr/lib/wisp/hermes/README.md
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+# A crash loop stops after 20 tries in ten minutes, not for ever (BLD-16).
+StartLimitIntervalSec=10min
+StartLimitBurst=20
 
 [Service]
 Type=simple
@@ -15,8 +30,12 @@ Type=simple
 Environment=XDG_SESSION_TYPE=wayland
 Environment=WAYLAND_DISPLAY=wayland-0
 Environment=BH_UPDATE_CHECK=0
+# Not for the greeter's and setup's dynamic users either, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
 ExecStartPre=/usr/libexec/wisp/wisp-engine-setup
 ExecStart=/usr/lib/wisp/hermes/libexec/hermes gateway
+ExecStartPost=-/usr/libexec/wisp/wisp-engine-check
+TimeoutStartSec=420
 Restart=on-failure
 RestartSec=10
 

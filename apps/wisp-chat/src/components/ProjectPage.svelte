@@ -5,8 +5,9 @@
   // its chats (D-4.02-1): New chat starts one inside it, and chats move in
   // and out from their menus (D-4.02-2). Will reads the notes in every chat
   // of the project.
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick, untrack } from "svelte";
   import { wispFly } from "../lib/motion";
+  import { menu as menuKeys } from "../lib/a11y.svelte";
   import {
     chatCount,
     deleteProject,
@@ -44,38 +45,97 @@
   } = $props();
 
   let notes = $state("");
-  let saved = $state("");
+  let saved = $state(""); // what the project on screen has saved
+  let savedCue = $state(false); // "Saved" by the label, for a moment
   let renaming = $state(false);
   let name = $state("");
   let menu = $state<"closed" | "open" | "remove">("closed");
   let back = $state<HTMLButtonElement>();
   let nameInput = $state<HTMLInputElement>();
+  let options = $state<HTMLButtonElement>();
+  const uid = $props.id();
 
   // A different project (or the same one after a reload): fresh notes,
-  // unless the user is typing in them.
+  // unless the user is typing in them. Notes not saved yet go to the
+  // project they were written for first. Only a change to the project's
+  // notes counts, never our own save on its way back: that would put the
+  // old text in the box while the user types (CHF-09).
   let shown = "";
+  let seen = ""; // the project's notes as last loaded
   $effect(() => {
-    if (project.id !== shown || (notes === saved && project.notes !== saved)) {
-      shown = project.id;
-      notes = saved = project.notes;
-    }
+    const id = project.id;
+    const fresh = project.notes;
+    untrack(() => {
+      if (id !== shown) {
+        if (shown) flush(shown);
+        shown = id;
+        seen = fresh;
+        notes = saved = fresh;
+      } else if (fresh !== seen) {
+        seen = fresh;
+        // Our save comes back with its trailing spaces and newlines
+        // trimmed: keep the box as typed, or the newline just typed
+        // would vanish under the caret (CHF-09).
+        if (notes === saved && fresh !== saved.trimEnd()) notes = saved = fresh;
+      }
+    });
   });
 
   onMount(() => {
     back?.focus();
   });
 
-  async function saveNotes() {
-    if (notes === saved) return;
-    const text = notes;
-    try {
-      await setProjectNotes(project.id, text);
-      saved = text;
-      onChanged();
-    } catch (e) {
-      onError(String(e));
-    }
+  // Notes save a moment after the last key, and whenever the page is left:
+  // Escape, Ctrl+B or closing the panel remove it without a blur (CHF-09).
+  const SAVE_AFTER = 600;
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  let cueTimer: ReturnType<typeof setTimeout> | undefined;
+  // One project's saves run one after another, so an older text never
+  // lands after a newer one; a queued save a newer one has overtaken is
+  // skipped, and the same text isn't saved twice (CHF-09).
+  const pending = new Map<string, { text: string; run: Promise<void> }>();
+
+  function typed() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => flush(), SAVE_AFTER);
   }
+
+  /** Save what isn't saved yet, now. */
+  function flush(id = shown) {
+    clearTimeout(saveTimer);
+    if (id && notes !== saved) saveNotes(id, notes);
+  }
+
+  function saveNotes(id: string, text: string) {
+    const before = pending.get(id);
+    if (before?.text === text) return;
+    const mine = { text, run: Promise.resolve() };
+    mine.run = (before?.run ?? Promise.resolve()).then(async () => {
+      if (pending.get(id) !== mine) return;
+      try {
+        await setProjectNotes(id, text);
+        // Only the project still on screen shows it, and only once its
+        // newest text is in; an earlier one just saves.
+        if (id === shown && pending.get(id) === mine) {
+          saved = text;
+          savedCue = true;
+          clearTimeout(cueTimer);
+          cueTimer = setTimeout(() => (savedCue = false), 1500);
+        }
+        onChanged();
+      } catch (e) {
+        onError(String(e));
+      } finally {
+        if (pending.get(id) === mine) pending.delete(id);
+      }
+    });
+    pending.set(id, mine);
+  }
+
+  onDestroy(() => {
+    clearTimeout(cueTimer);
+    flush();
+  });
 
   async function startRename() {
     menu = "closed";
@@ -86,9 +146,12 @@
     nameInput?.select();
   }
 
-  async function finishRename(save: boolean) {
+  // back: Enter or Escape ended it, so focus returns to the options
+  // button it came from (A11Y-14); a click elsewhere keeps its focus.
+  async function finishRename(save: boolean, back = false) {
     if (!renaming) return;
     renaming = false;
+    if (back) tick().then(() => options?.focus());
     if (!save || !name.trim() || name.trim() === project.name) return;
     try {
       await renameProject(project.id, name);
@@ -118,14 +181,25 @@
     }
   }
 
+  // Escape anywhere on the page goes back (the menu handles its own).
   function onKey(e: KeyboardEvent) {
     if (e.key !== "Escape") return;
     e.stopPropagation();
     if (menu !== "closed") menu = "closed";
-    else onBack();
+    else {
+      flush();
+      onBack();
+    }
+  }
+
+  // Escape in the menu: from "Remove?" back to the items, else close.
+  function menuEscape() {
+    menu = menu === "remove" ? "open" : "closed";
   }
 </script>
 
+<!-- Listens for Escape coming up from the page's own controls; the
+     controls themselves are buttons and fields. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="page" onkeydown={onKey} in:wispFly={{ x: 18 }}>
   <div class="panel-head" data-tauri-drag-region>
@@ -141,10 +215,10 @@
         maxlength="80"
         spellcheck="false"
         onkeydown={(e) => {
-          if (e.key === "Enter") finishRename(true);
+          if (e.key === "Enter") finishRename(true, true);
           if (e.key === "Escape") {
             e.stopPropagation();
-            finishRename(false);
+            finishRename(false, true);
           }
         }}
         onblur={() => finishRename(true)}
@@ -153,28 +227,39 @@
       <h2 data-tauri-drag-region title={project.name}>{project.name}</h2>
     {/if}
     <button
+      bind:this={options}
       class="icon-btn"
       class:on={menu !== "closed"}
       title="Project options"
       aria-label="Project options"
       aria-haspopup="menu"
+      aria-expanded={menu !== "closed"}
       onclick={() => (menu = menu === "closed" ? "open" : "closed")}
     >
       <Icon name="more" size={15} />
     </button>
     {#if menu !== "closed"}
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <div class="scrim" onclick={() => (menu = "closed")}></div>
-      <div class="menu" role="menu">
+      <!-- A click outside closes the menu; keyboard users have Escape. The
+           menu takes focus, moves with the arrow keys and gives focus back
+           to its button (A11Y-13, CHF-14). "Remove?" is a question: an
+           alert dialog that reads it. -->
+      <div class="scrim" aria-hidden="true" onclick={() => (menu = "closed")}></div>
+      <div
+        class="menu"
+        role={menu === "remove" ? "alertdialog" : "menu"}
+        aria-label={menu === "remove" ? "Remove project" : "Project options"}
+        aria-describedby={menu === "remove" ? `${uid}-ask` : undefined}
+        use:menuKeys={{ onClose: menuEscape, returnTo: options, view: menu }}
+      >
         {#if menu === "open"}
           <button role="menuitem" onclick={startRename}><Icon name="compose" size={14} /><span>Rename project</span></button>
           <button role="menuitem" onclick={openFolder}><Icon name="open" size={14} /><span>Open its folder</span></button>
-          <div class="rule"></div>
+          <div class="rule" role="separator"></div>
           <button role="menuitem" class="danger" onclick={() => (menu = "remove")}>
             <Icon name="trash" size={14} /><span>Remove project</span>
           </button>
         {:else}
-          <p class="ask">Remove “{project.name}”? Its chats stay in your chat list, and its folder stays with everything in it.</p>
+          <p class="ask" id="{uid}-ask">Remove “{project.name}”? Its chats stay in your chat list, and its folder stays with everything in it.</p>
           <div class="choices">
             <button class="cancel" onclick={() => (menu = "open")}>Cancel</button>
             <button class="confirm" onclick={remove}>Remove</button>
@@ -198,12 +283,16 @@
       </button>
 
       <label class="notes">
-        <span class="label">Notes for Will</span>
+        <span class="label">
+          Notes for Will
+          <span class="saved" class:on={savedCue} aria-hidden="true">Saved</span>
+        </span>
         <textarea
           bind:value={notes}
           rows="3"
           placeholder="What Will should know in every chat here: goals, rules, who it’s for…"
-          onblur={saveNotes}
+          oninput={typed}
+          onblur={() => flush()}
         ></textarea>
       </label>
     </div>
@@ -250,7 +339,7 @@
     padding: 0 8px;
     border: 0;
     border-radius: 8px;
-    outline: 2px solid var(--wisp-accent);
+    outline: 2px solid var(--wisp-accent-strong);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 14px;
@@ -292,8 +381,10 @@
     text-align: left;
   }
   .menu button[role="menuitem"] :global(svg) { color: var(--wisp-text-secondary); }
-  .menu button[role="menuitem"]:hover { background: var(--wisp-surface-sunken); }
-  .danger, .danger :global(svg) { color: var(--danger) !important; }
+  .menu button[role="menuitem"]:hover, .menu button[role="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); }
+  /* A clear 2 px ring inside the item (A11Y-06). */
+  .menu button[role="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .danger, .danger :global(svg) { color: var(--wisp-danger-text) !important; }
   .rule { height: 1px; background: var(--wisp-border); margin: 4px 6px; }
   .ask { font-size: 13px; padding: 6px 10px 8px; line-height: 1.45; }
   .choices { display: flex; gap: 6px; justify-content: flex-end; padding: 2px 4px 4px; }
@@ -334,7 +425,10 @@
   .go { opacity: 0; display: grid; place-items: center; }
   .folder:hover .go { opacity: 1; }
   .notes { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 0; }
-  .label { font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); padding: 0 10px; }
+  .label { display: flex; align-items: baseline; gap: 8px; font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); padding: 0 10px; }
+  .saved { font-weight: 500; color: var(--t3); opacity: 0; transition: opacity 0.2s ease; }
+  .saved.on { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { .saved { transition: none; } }
   textarea {
     resize: vertical;
     min-height: 64px;
@@ -343,13 +437,14 @@
     border: 0;
     border-radius: var(--wisp-radius-control);
     background: var(--wisp-surface-sunken);
+    box-shadow: inset 0 0 0 1px var(--wisp-control-edge); /* a 3:1 edge (D-7.02-9) */
     font: inherit;
     font-size: 13px;
     line-height: 1.45;
     color: var(--wisp-text);
   }
   textarea::placeholder { color: var(--t3); }
-  textarea:focus { outline: 2px solid var(--wisp-accent); background: var(--wisp-surface); }
+  textarea:focus { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
   .section {
     display: flex;
     align-items: baseline;

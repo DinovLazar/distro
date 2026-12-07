@@ -21,12 +21,14 @@ use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::io::AsRawFd;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::backend;
 use crate::engine::EngineError;
+use crate::hermes;
 
 /// Hermes's `ENTRY_DELIMITER`.
 const DELIMITER: &str = "\n§\n";
@@ -259,6 +261,25 @@ async fn settings() -> Result<Settings, EngineError> {
     Ok(settings_from(&backend::get("/api/config").await?))
 }
 
+/// The same settings through Hermes's own command line, `hermes config get
+/// memory`, which needs no settings backend.
+async fn settings_by_command_line() -> Result<Settings, EngineError> {
+    let out = hermes::run(&["config", "get", "memory", "--json"], Duration::from_secs(30)).await?;
+    if !out.ok {
+        // Nothing about memory in the config: Hermes's own defaults, on.
+        return if out.text.contains("Config key not set") {
+            Ok(settings_from(&Value::Null))
+        } else {
+            Err(EngineError::Failed(hermes::gist(&out.text)))
+        };
+    }
+    // `memory: null` reads like no settings at all, so Hermes's defaults too.
+    let v = hermes::json(&out.text)
+        .or_else(|| out.text.lines().any(|l| l.trim() == "null").then_some(Value::Null))
+        .ok_or_else(|| EngineError::Failed(hermes::gist(&out.text)))?;
+    Ok(settings_from(&json!({ "memory": v })))
+}
+
 fn limit_of(s: &Settings, book: Book) -> usize {
     match book {
         Book::AboutYou => s.about_you_limit,
@@ -276,7 +297,15 @@ fn notebook(dir: &Path, book: Book, limit: usize) -> Result<Notebook, EngineErro
 /// Whether memory is on, and everything Will remembers.
 #[tauri::command]
 pub async fn memory() -> Result<Memory, EngineError> {
-    let s = settings().await?;
+    // When the settings backend can't start, Hermes's command line says the
+    // same, so the page still shows memory and can turn it off (CHB-08).
+    let s = match settings().await {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("wisp: memory: Will's settings didn't answer ({e:?}); using Hermes's command line");
+            settings_by_command_line().await.map_err(|_| e)?
+        }
+    };
     let dir = memories_dir();
     Ok(Memory {
         on: s.on,
@@ -285,16 +314,51 @@ pub async fn memory() -> Result<Memory, EngineError> {
     })
 }
 
+/// Just whether memory is on, for the harness panel (GAP1-11). It reads
+/// Hermes's config through its own command line, `hermes config get
+/// memory`, so a glance at the panel never starts the much bigger settings
+/// backend.
+#[tauri::command]
+pub async fn memory_on() -> Result<bool, EngineError> {
+    Ok(settings_by_command_line().await?.on)
+}
+
 /// Memory on or off: both of Hermes's notebooks together. What is already
 /// written stays; with memory off Will neither reads nor writes it.
+///
+/// Off must work even when Hermes's settings backend can't start (CHB-08):
+/// then it goes through Hermes's own command line, and the engine restarts
+/// so it counts.
 #[tauri::command]
 pub async fn set_memory(on: bool) -> Result<(), EngineError> {
-    backend::send(
+    let sent = backend::send(
         reqwest::Method::PUT,
         "/api/config",
         json!({"config": {"memory": {"memory_enabled": on, "user_profile_enabled": on}}}),
     )
-    .await?;
+    .await;
+    match sent {
+        Ok(_) => Ok(()),
+        Err(e) if on => Err(e),
+        Err(e) => {
+            eprintln!("wisp: memory off: Will's settings didn't answer ({e:?}); using Hermes's command line");
+            memory_off_by_command_line().await
+        }
+    }
+}
+
+/// Memory off through `hermes config set`, then an engine restart. Off counts
+/// once both notebooks are off; the restart only logs a failure.
+async fn memory_off_by_command_line() -> Result<(), EngineError> {
+    for key in ["memory.memory_enabled", "memory.user_profile_enabled"] {
+        let out = hermes::run(&["config", "set", key, "false"], Duration::from_secs(60)).await?;
+        if !out.ok {
+            return Err(EngineError::Failed(hermes::gist(&out.text)));
+        }
+    }
+    if let Err(e) = backend::restart_engine().await {
+        eprintln!("wisp: couldn't restart Will's engine: {e:?}");
+    }
     Ok(())
 }
 
@@ -393,6 +457,7 @@ mod tests {
         assert!(!s.on);
         assert_eq!((s.about_you_limit, s.notes_limit), (999, NOTES_LIMIT));
         assert!(settings_from(&json!({})).on, "Hermes's own default is on");
+        assert!(settings_from(&Value::Null).on, "no memory settings at all: Hermes's default too");
         assert!(Book::parse("../x").is_err());
     }
 }

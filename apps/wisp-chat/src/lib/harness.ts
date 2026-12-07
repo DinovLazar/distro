@@ -278,6 +278,10 @@ export type PhoneApp = {
   state: "on" | "connecting" | "problem" | "off" | "not-set-up";
   problem: string | null;
   fields: PhoneField[];
+  /** Set up, but nobody may talk to Will yet, so it can't be turned on (D-4.04-8). */
+  needs_allow_list: boolean;
+  /** WhatsApp only: "self-chat" or "bot"; null when not known. */
+  mode: string | null;
 };
 
 export type QuickStart = { pairing_id: string; link: string; qr_svg: string | null; expires_at: string };
@@ -292,16 +296,19 @@ export type WhatsAppState = {
 };
 
 export const phoneApps = () => invoke<PhoneApp[]>("phone_apps");
-export const phoneSetEnabled = (id: string, enabled: boolean) => invoke<void>("phone_set_enabled", { id, enabled });
-export const phoneSave = (id: string, values: Record<string, string>) => invoke<void>("phone_save", { id, values });
-export const phoneForget = (id: string) => invoke<void>("phone_forget", { id });
+// A phone change answers with a note when it waits for Will to be free
+// before the engine restarts (CHB-07): saved, so not a failure.
+export const phoneSetEnabled = (id: string, enabled: boolean) => invoke<string | null>("phone_set_enabled", { id, enabled });
+export const phoneSave = (id: string, values: Record<string, string>) => invoke<string | null>("phone_save", { id, values });
+export const phoneForget = (id: string) => invoke<string | null>("phone_forget", { id });
 export const telegramQuickStart = () => invoke<QuickStart>("telegram_quick_start");
 export const telegramQuickPoll = (pairingId: string) => invoke<QuickState>("telegram_quick_poll", { pairingId });
 export const telegramQuickFinish = (pairingId: string, ownerUserId: string) =>
-  invoke<void>("telegram_quick_finish", { pairingId, ownerUserId });
-export const whatsappStart = (mode: string, again: boolean) => invoke<WhatsAppState>("whatsapp_start", { mode, again });
+  invoke<string | null>("telegram_quick_finish", { pairingId, ownerUserId });
+// "bot" passes the numbers that may message Will; "self-chat" passes "" (D-4.04-8).
+export const whatsappStart = (mode: string, allowed: string) => invoke<WhatsAppState>("whatsapp_start", { mode, allowed });
 export const whatsappPoll = (pairingId: string) => invoke<WhatsAppState>("whatsapp_poll", { pairingId });
-export const whatsappFinish = (pairingId: string, mode: string) => invoke<void>("whatsapp_finish", { pairingId, mode });
+export const whatsappFinish = (pairingId: string, mode: string) => invoke<string | null>("whatsapp_finish", { pairingId, mode });
 export const phoneCancelSetup = (app: string, pairingId: string) => invoke<void>("phone_cancel_setup", { app, pairingId });
 
 export const PHONE_STATE: Record<PhoneApp["state"], string> = {
@@ -323,7 +330,8 @@ export const FIELD_WORDS: Record<string, { label: string; help: string; placehol
   SLACK_ALLOWED_USERS: { label: "Who may talk to Will", help: "Slack member IDs, separated by commas.", placeholder: "U01ABCDEF" },
   SIGNAL_HTTP_URL: { label: "signal-cli address", help: "Signal needs signal-cli running as a service on this PC or another one.", placeholder: "http://127.0.0.1:8080" },
   SIGNAL_ACCOUNT: { label: "Will’s Signal number", help: "The number signal-cli is registered with, with the country code.", placeholder: "+15551234567" },
-  SIGNAL_ALLOWED_USERS: { label: "Who may talk to Will", help: "Phone numbers, separated by commas.", placeholder: "+15557654321" },
+  SIGNAL_ALLOWED_USERS: { label: "Who may talk to Will", help: "Phone numbers with the country code, separated by commas.", placeholder: "+15557654321" },
+  WHATSAPP_ALLOWED_USERS: { label: "Allowed numbers", help: "Phone numbers that may message Will, with the country code. Separate several with commas.", placeholder: "+15557654321" },
 };
 
 // --- Settings (4.04) -------------------------------------------------------
@@ -370,8 +378,9 @@ export const setAutonomyLevel = (level: Level) => invoke<void>("set_autonomy_lev
 
 /** The three levels (D-2.01-4), as the wisp-autonomy plugin applies them. */
 export const LEVELS: { id: Level; name: string; about: string }[] = [
-  { id: "careful", name: "Careful", about: "Asks before every change. Reading and looking around is free." },
-  { id: "balanced", name: "Balanced", about: "Works freely in its own folders; asks before installing, changing settings or touching your other files." },
+  { id: "careful", name: "Careful", about: "Asks before every change. Reading and looking around is free, except passwords and keys." },
+  // Balanced: ~/Projects and ~/Will are free (D-2.05-7); scripts and other programs ask (D-2.05-4).
+  { id: "balanced", name: "Balanced", about: "Works freely in your Projects folder and Will’s folder. Asks before running other programs or scripts, installing, changing settings or touching your other files." },
   { id: "free", name: "Free", about: "Only asks before deleting, admin changes, money and passwords." },
 ];
 
@@ -383,6 +392,10 @@ export type Notebook = { entries: string[]; used: number; limit: number };
 export type Memory = { on: boolean; about_you: Notebook; notes: Notebook };
 
 export const getMemory = () => invoke<Memory>("memory");
+/** Just whether memory is on, read straight from Hermes's config: cheap
+ *  enough for the harness panel's tag, and never wakes the settings
+ *  backend (GAP1-11). */
+export const getMemoryOn = () => invoke<boolean>("memory_on");
 export const setMemory = (on: boolean) => invoke<void>("set_memory", { on });
 export const addMemory = (book: BookId, text: string) => invoke<Notebook>("add_memory", { book, text });
 export const changeMemory = (book: BookId, old: string, text: string) =>
@@ -424,7 +437,10 @@ export type RecordingSummary = {
   shots: number;
   thumb: string | null;
   taught: Taught | null;
+  /** Still being recorded right now. */
   recording: boolean;
+  /** Never stopped: GNOME Shell went away mid-recording. It opens and deletes as usual. */
+  cut_off: boolean;
 };
 export type RecordingStep = {
   n: number;
@@ -449,6 +465,10 @@ export type Recording = {
   transcribed: boolean;
   taught: Taught[];
   skill: string;
+  /** Never stopped: what was saved before it was cut off. */
+  cut_off: boolean;
+  /** At most this many pictures go to Will, spread over the job. */
+  picture_limit: number;
 };
 export type RecordingState = {
   state: "idle" | "starting" | "recording" | "paused" | "stopped" | "discarded";

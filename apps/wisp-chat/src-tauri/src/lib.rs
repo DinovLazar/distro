@@ -13,7 +13,9 @@
 //! Memory (Phase 4.05) is `memory.rs`: the switch through that backend,
 //! Will's two notebooks read and changed on disk. Self-building (Phase
 //! 4.06) is `selfbuild.rs`: Will's workshop through `wisp-workshop`, his
-//! learning loop through the same backend.
+//! learning loop through the same backend. `safety.rs` says whether Will's
+//! safety rules are on and turns them back on (D-4.03-7). `taught.rs` keeps
+//! the Undo for the skill Will saves when taught a recording (D-4.07-5).
 
 mod activity;
 mod backend;
@@ -26,9 +28,12 @@ mod phone;
 mod plugins;
 mod projects;
 mod recordings;
+mod safety;
 mod selfbuild;
 mod settings;
 mod skills;
+mod taught;
+mod updates;
 mod usage;
 mod voice;
 
@@ -117,11 +122,34 @@ fn new_chat_id() -> String {
     format!("wisp-{}-{:06x}", now.as_secs(), now.subsec_nanos() & 0xff_ffff)
 }
 
+/// Wisp's own pages: `tauri://localhost` (Wisp is Linux only; the
+/// `http://tauri.localhost` other systems use would let any local program
+/// on a port serve a page here), and the Vite dev server (`devUrl`) in
+/// debug builds only.
+fn app_url(url: &tauri::Url) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("tauri", Some("localhost")) => true,
+        ("http", Some("localhost" | "127.0.0.1")) => cfg!(debug_assertions) && url.port() == Some(1420),
+        _ => false,
+    }
+}
+
+/// The window never leaves Wisp (CHF-01, SEC-10): a form or a stray link in
+/// an answer can't turn it into someone else's page. A refused navigation
+/// just does nothing; links in answers open in the browser through the
+/// opener (WillMessage).
+fn stay_in_app<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("wisp-stay-in-app")
+        .on_navigation(|_webview, url| app_url(url))
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(stay_in_app())
         .invoke_handler(tauri::generate_handler![
             describe_paths,
             launch,
@@ -204,6 +232,7 @@ pub fn run() {
             settings::autonomy_level,
             settings::set_autonomy_level,
             memory::memory,
+            memory::memory_on,
             memory::set_memory,
             memory::add_memory,
             memory::change_memory,
@@ -220,10 +249,21 @@ pub fn run() {
             recordings::delete_recording,
             recordings::teach_recording,
             recordings::recording_taught,
+            taught::prepare_skill_undo,
+            taught::bind_skill_undo,
+            taught::taught_skill,
+            taught::undo_taught_skill,
+            taught::open_taught_skill,
             selfbuild::self_building,
             selfbuild::set_self_building,
             selfbuild::undo_build,
             selfbuild::open_workshop,
+            safety::safety_status,
+            safety::fix_safety_rules,
+            updates::wisp_build,
+            updates::go_back_preview,
+            updates::go_back,
+            updates::restart_now,
             link::shell_started,
             link::shell_viewing,
             link::shell_active_run,
@@ -234,6 +274,55 @@ pub fn run() {
             voice::voice_stop,
             voice::voice_cancel,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Wisp chat");
+        .build(tauri::generate_context!())
+        .expect("error while running Wisp chat")
+        .run(|_app, event| {
+            // A voice message still recording stops with the app (CHB-02).
+            if let tauri::RunEvent::Exit = event {
+                voice::stop_now();
+            }
+        });
+}
+
+#[cfg(test)]
+mod nav_tests {
+    use super::app_url;
+
+    /// None when the string isn't a URL at all (nothing to navigate to).
+    fn allowed(s: &str) -> Option<bool> {
+        tauri::Url::parse(s).ok().map(|u| app_url(&u))
+    }
+
+    #[test]
+    fn the_app_itself_is_allowed() {
+        assert_eq!(allowed("tauri://localhost/index.html"), Some(true));
+    }
+
+    #[test]
+    fn the_dev_server_only_in_debug_builds() {
+        assert_eq!(allowed("http://localhost:1420/"), Some(cfg!(debug_assertions)));
+        assert_eq!(allowed("http://127.0.0.1:1420/"), Some(cfg!(debug_assertions)));
+        assert_eq!(allowed("http://localhost:8080/"), Some(false));
+        assert_eq!(allowed("https://localhost:1420/"), Some(false));
+    }
+
+    #[test]
+    fn anything_else_is_refused() {
+        for s in [
+            "https://evil.example/",
+            "http://tauri.localhost/",
+            "http://tauri.localhost:8080/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost.evil.example/",
+            "tauri://evil.example/",
+            "file:///etc/passwd",
+            "data:text/html,x",
+            "javascript:alert(1)",
+            "about:blank",
+        ] {
+            if let Some(ok) = allowed(s) {
+                assert!(!ok, "{s} must be refused");
+            }
+        }
+    }
 }

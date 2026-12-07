@@ -31,6 +31,7 @@ The user expects to add and change a lot during testing.
 - One dot per **active chat**, however many there are.
 - The dots sit in **two rows**.
 - Dot colours show the progress of the chats (D-2.03-1, the user, 2026-12-05): **white** = Will is working, **yellow, blinking** = Will needs you, **green** = an answer is ready, **gray** = seen.
+- The dots also differ by **shape**, so colour is never the only cue: working is a hollow white ring, ready a filled green dot, seen a hollow gray ring. The yellow blink stops after about 5 seconds and the dot stays yellow with a ring; with Reduced Motion on it never blinks. A chat that didn't finish gets a **red** dot until it is opened. Screen readers hear each dot's chat and state in words (the user, 2026-12-07; D-2.03-2).
 - The dots sit just left of the tray icons and the volume, network and power icons, which stay at the far right (the user, 2026-12-05). The newest chat is on the right of the dots; the two rows fill column by column. Past 12 chats the oldest hide behind a "+N". A seen dot leaves 10 minutes later.
 
 ### The small widget
@@ -44,10 +45,12 @@ The user expects to add and change a lot during testing.
 - When the agent needs a yes, the **allow/deny popup appears above the dots**, in the same place as the widget (the user, 2026-12-05; D-2.01-3).
 - How often it asks depends on the level the user picks: **Careful, Balanced (default) or Free**. Deleting files, admin or system changes, and anything with money or passwords **always ask** (D-2.01-4).
 - It **drops down by itself** but **does not take the keyboard**, so a stray Enter in another app can't answer it (the user, 2026-12-05; D-2.05-2).
+- The keyboard comes to it only on purpose, with **Super+Y**, Ctrl+Alt+Tab or the **Answer** button of the notification that comes with each question, or by itself while a **screen reader** is on; it always lands on **Deny**, never Allow (the user, 2026-12-07; D-2.05-9).
 - Buttons: **Deny**, **Allow**, **Always allow** (the user, 2026-12-05; D-2.05-1). Steps on the always-ask list get only **Deny** and **Allow once**. No answer in an hour counts as a no.
 
 How it decides (D-2.02-1, D-2.02-2, the user, 2026-12-05):
 - **One tap** of Super opens the spotlight; a **double tap** opens GNOME's overview; **Super+A** opens the apps view.
+- The double tap follows the system's **double-click time**. With Slow Keys or Bounce Keys on there is no double tap (the overview is the Activities button or Super+A), and with Sticky Keys on a Super tap does nothing, as in stock GNOME (the user, 2026-12-07; D-2.02-3).
 - Like Apple's Spotlight: **suggestions appear under the bar**, and the picked one **autofills in gray** after the typed text ("fire" + "fox — Open app"). **Tab** or the **mouse** picks another suggestion; you can also just keep typing.
 - The **last suggestion is always "Ask Will"**. A sentence with no matching name goes to Will; **Ctrl+Enter** always does.
 - An app that is not installed gets an **"Ask Will to install"** suggestion.

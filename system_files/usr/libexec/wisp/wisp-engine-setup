@@ -1,36 +1,88 @@
 #!/bin/bash
 # Prepares Will's engine (Hermes Agent, D-7.01-13) for this user, before
 # wisp-engine.service starts it. Safe to run every time: it only adds what is
-# missing and never changes a setting the user already has.
+# missing. It enables Wisp's safety plugin once (a marker remembers that), then
+# leaves the user's own choice alone.
 #  - ~/.hermes/.env: turns on Hermes's local API server, which the spotlight,
 #    the dots and the Wisp app talk to, with a long random key (Hermes refuses
 #    a short one).
-#  - Wisp's autonomy plugin (D-2.05-3) and self-building plugin (D-4.06-1),
-#    linked into ~/.hermes/plugins.
+#  - Every Hermes plugin Wisp ships (/usr/share/wisp/hermes-plugins: the
+#    autonomy plugin D-2.05-3, self-building D-4.06-1, the agent folder,
+#    the desktop), linked into ~/.hermes/plugins and on by default (GAP1-06):
+#    each is enabled once, while config.yaml doesn't name it, so the user's
+#    own on or off stands after that.
 #  - ~/.hermes/config.yaml, only if there is none yet: manual approvals, a one
-#    hour answer window and both plugins on (see their READMEs).
+#    hour answer window and Wisp's plugins on (see their READMEs), stamped
+#    with the settings format of the Hermes in the image (GAP1-V02).
+#  - A change of Hermes (an update or going back to the previous Wisp):
+#    wisp-engine-migrate takes a snapshot and runs Hermes's settings
+#    migration before the engine starts (GAP1-01, GAP1-02).
 #  - Memory off (D-0.00-6; Hermes's own default is on). A config without a
-#    memory section gets one saying off; one that has it is the user's
-#    choice (the Wisp app's Memory page, Phase 4.05) and is left alone.
+#    memory section gets one saying off (once per account, and again in a
+#    config.yaml Wisp writes new); one that has it is the user's choice (the
+#    Wisp app's Memory page, Phase 4.05) and is left alone.
 #  - Self-building off (D-0.00-6, Phase 4.06): Hermes's own learning loop
 #    (saving skills on its own after long tasks, and the curator tidying
-#    them) is on in Hermes; Wisp writes it off once, the same way. The
-#    self-building plugin is enabled once in an older config; Will's build
-#    tools only appear while ~/.config/wisp/self-building.json says on.
+#    them) is on in Hermes; Wisp writes it off once, the same way. Will's
+#    build tools only appear while ~/.config/wisp/self-building.json says on.
 #  - Will's agent folder, ~/Will (Phase 6.01): wisp-agent-folder makes it and
 #    links his personality, notebooks and skills into ~/.hermes, and the
-#    wisp-agent-folder Hermes plugin (enabled once, like self-building) reads
-#    Instructions.md and How I use Wisp.md into every chat.
-#  - The projects folder, ~/Projects (Phase 6.02): wisp-projects-folder makes
-#    it and pins it in Files once; the wisp-projects Hermes plugin (enabled
-#    once, like self-building) lets Will make a project with its own folder
-#    there when a chat turns into new work.
-#  - Will's hands (Phase 2.06): the wisp-desktop plugin (enabled once, like
-#    self-building) gives him the desktop through the Wisp extension, and a
-#    computer_use section lets Hermes's cua-driver read windows through
-#    accessibility on GNOME's Wayland (D-2.06-3). His browser (Chromium,
-#    D-2.06-2) and web search (no key, D-2.06-1) need nothing here.
+#    wisp-agent-folder Hermes plugin reads Instructions.md and How I use
+#    Wisp.md into every chat.
+#  - Will's hands (Phase 2.06): the wisp-desktop plugin gives him the desktop
+#    through the Wisp extension, and a computer_use section lets Hermes's
+#    cua-driver read windows through accessibility on GNOME's Wayland
+#    (D-2.06-3). His browser (Chromium, D-2.06-2) and web search (no key,
+#    D-2.06-1) need nothing here.
+#  - Memory, self-building and computer_use are Wisp's numbered default
+#    steps (GAP1-06): each runs once per account, recorded in
+#    ~/.hermes/.wisp-engine-stamp.json, and a step that fails runs again at
+#    the next start. When this run writes a new config.yaml (a new account,
+#    or one deleted to reset Will's settings), all the steps run again, so
+#    the new file is off by default too.
+#  - Phone chat (D-4.04-8, SEC-15): only the people on an app's allow list
+#    reach Will. ~/.hermes/.env says GATEWAY_ALLOW_ALL_USERS=false (checked
+#    at every start), and default step 2 adds config.yaml
+#    unauthorized_dm_behavior: ignore, so strangers get no answer and no
+#    pairing code. An allow-all value already in .env is the user's own and
+#    stays; it is logged, like a "*" in GATEWAY_ALLOWED_USERS.
+#  - The approval key (D-2.05-5, SEC-05): a new random key at every start in
+#    /run/user/<uid>/wisp/approval.key (0600, folder 0700). Only answers to
+#    Will's questions that carry it are accepted (wisp-autonomy's guard.py);
+#    Wisp's popup and the Wisp app read it, Will's tools may not. The old
+#    marker and health status go, so each start proves itself again
+#    (wisp-engine-check, D-4.03-7).
+#  - Will's safety rules on in an older config too (BLD-04): wisp-autonomy is
+#    enabled once, like self-building, and a warning is logged when
+#    approvals.mode is not manual. The mode itself stays the user's choice;
+#    the health check shows it.
+# For the tests only: --runtime-dir DIR replaces /run/user/<uid>,
+# --plugins-dir DIR /usr/share/wisp/hermes-plugins, --config-version-file
+# FILE /usr/lib/wisp/hermes-config-version and --hermes-python FILE
+# Hermes's own Python.
 set -eu
+
+runtime_base="/run/user/$(id -u)"
+plugins_dir=/usr/share/wisp/hermes-plugins
+config_version_file=/usr/lib/wisp/hermes-config-version
+hermes_python=/usr/lib/wisp/hermes/.venv/bin/python
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --runtime-dir) runtime_base="${2:-}"; shift 2 || shift ;;
+        --runtime-dir=*) runtime_base="${1#*=}"; shift ;;
+        --plugins-dir) plugins_dir="${2:-}"; shift 2 || shift ;;
+        --config-version-file) config_version_file="${2:-}"; shift 2 || shift ;;
+        --hermes-python) hermes_python="${2:-}"; shift 2 || shift ;;
+        *) shift ;;
+    esac
+done
+
+# wisp-engine-migrate sits beside this script (in the image and in the tests).
+case "${BASH_SOURCE[0]}" in
+    */*) here="${BASH_SOURCE[0]%/*}" ;;
+    *) here=. ;;
+esac
+migrate="$here/wisp-engine-migrate"
 
 HERMES_BIN="$(command -v hermes || echo /usr/lib/wisp/hermes/libexec/hermes)"
 
@@ -40,28 +92,85 @@ chmod 700 "$HERMES_HOME"
 
 # Will's folder first, so Hermes finds SOUL.md, memories and skills in it.
 HERMES_HOME="$HERMES_HOME" /usr/libexec/wisp/wisp-agent-folder setup || true
+# The projects folder, ~/Projects (D-6.02-1): made if missing, pinned in
+# Files once. The wisp-projects plugin (enabled below with the others) lets
+# Will make a project with its own folder there (D-6.02-2).
 /usr/libexec/wisp/wisp-projects-folder setup || true
 
 env_file="$HERMES_HOME/.env"
 touch "$env_file"
 chmod 600 "$env_file"
+
+# A line Hermes reads as setting this key in .env: plain, after "export",
+# or with spaces round the "=" (its own _env_line_defines_key).
+env_sets() {
+    grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$env_file"
+}
+
+# Add a line to .env. A hand edit can leave the last line without a newline;
+# the new line would then join it and spoil both, so end that line first, as
+# Hermes's own writer does (SEC-15).
+env_append() {
+    if [ -s "$env_file" ] && [ -n "$(tail -c1 "$env_file")" ]; then
+        printf '\n' >> "$env_file"
+    fi
+    printf '%s\n' "$1" >> "$env_file"
+}
+
 if ! grep -q '^API_SERVER_ENABLED=' "$env_file"; then
-    printf 'API_SERVER_ENABLED=true\n' >> "$env_file"
+    env_append 'API_SERVER_ENABLED=true'
 fi
 if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
-    printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
+    env_append "API_SERVER_KEY=$key"
 fi
 
-for name in wisp-autonomy wisp-self-building wisp-agent-folder wisp-desktop wisp-projects; do
-    plugin="/usr/share/wisp/hermes-plugins/$name"
-    if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/$name" ]; then
-        ln -s "$plugin" "$HERMES_HOME/plugins/$name"
+# The approval key: new at every start, written whole (a temp file, then a
+# rename) so a reader never sees half of it.
+if [ -n "$runtime_base" ] && [ -d "$runtime_base" ]; then
+    (
+        umask 077
+        dir="$runtime_base/wisp"
+        if [ -L "$dir" ]; then rm -f "$dir"; fi
+        mkdir -p "$dir"
+        chmod 700 "$dir"
+        tmp="$(mktemp "$dir/.approval.key.XXXXXX")"
+        printf '%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" > "$tmp"
+        chmod 600 "$tmp"
+        mv -f "$tmp" "$dir/approval.key"
+        rm -f "$dir/autonomy-loaded.json" "$dir/engine-status.json"
+    )
+else
+    echo "wisp: $runtime_base is missing; no approval key was made, so answers to Will's questions will be refused" >&2
+fi
+
+# Wisp's Hermes plugins, linked into ~/.hermes/plugins: every folder Wisp
+# ships, so a new plugin needs no change here. A name that is already there
+# (a link or a folder of the user's) is left alone.
+for plugin in "$plugins_dir"/*; do
+    [ -d "$plugin" ] || continue
+    name="${plugin##*/}"
+    link="$HERMES_HOME/plugins/$name"
+    if [ ! -e "$link" ] && [ ! -L "$link" ]; then
+        ln -s "$plugin" "$link" || echo "wisp: could not link Wisp's $name plugin into $HERMES_HOME/plugins" >&2
     fi
 done
 
+fresh_config=0
 if [ ! -e "$HERMES_HOME/config.yaml" ]; then
-    cat > "$HERMES_HOME/config.yaml" <<'YAML'
+    fresh_config=1
+    # The settings format of the Hermes in the image (GAP1-V02), so its
+    # migration knows where this config starts. Only a plain number is
+    # written; without one the line is left out and the migration adds it.
+    config_version=""
+    if [ -r "$config_version_file" ]; then
+        read -r config_version < "$config_version_file" || true
+    fi
+    case "$config_version" in
+        ''|*[!0-9]*|???????*) config_version="" ;;
+    esac
+    {
+        cat <<'YAML'
 # Written by Wisp the first time Will's engine started. Yours to change.
 approvals:
   mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
@@ -69,63 +178,144 @@ approvals:
 plugins:
   enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop, wisp-projects]
 YAML
+        if [ -n "$config_version" ]; then
+            printf '%s\n' "# The settings format this file follows (Will's engine keeps it up to date)." \
+                "_config_version: $config_version"
+        fi
+    } > "$HERMES_HOME/config.yaml"
 fi
 
-# An older config: enable the self-building plugin once. A config that
-# names it already (on or off) is the user's choice.
-if ! grep -q 'wisp-self-building' "$HERMES_HOME/config.yaml"; then
-    "$HERMES_BIN" plugins enable wisp-self-building >/dev/null 2>&1 || true
+# A change of Hermes, newer or older (an update, or going back to the
+# previous Wisp): a snapshot of Will's chats and settings, then Hermes's own
+# settings migration, before this image's Hermes touches them (GAP1-01,
+# GAP1-02). Here, before any `hermes` command below saves config.yaml. It
+# never stops the engine.
+"$migrate" prepare --hermes-home "$HERMES_HOME" --hermes-python "$hermes_python" </dev/null ||
+    echo "wisp: Will's engine was not checked for a change (wisp-engine-migrate failed)" >&2
+
+# Every plugin Wisp ships is on by default: enabled once, only while
+# config.yaml doesn't name it anywhere (on or off), so the user's own choice
+# stands after that. The whole name counts (wisp-desktop is not
+# wisp-desktop-extra). wisp-autonomy, Will's safety rules, has its own block.
+for plugin in "$plugins_dir"/*; do
+    [ -d "$plugin" ] || continue
+    name="${plugin##*/}"
+    case "$name" in
+        wisp-autonomy) continue ;;
+        -*|*[!A-Za-z0-9_-]*)
+            echo "wisp: Wisp's plugin folder $name has an odd name; it was not turned on" >&2
+            continue ;;
+    esac
+    if ! grep -qE "(^|[^A-Za-z0-9_-])$name([^A-Za-z0-9_-]|\$)" "$HERMES_HOME/config.yaml"; then
+        "$HERMES_BIN" plugins enable "$name" </dev/null >/dev/null ||
+            echo "wisp: could not turn on Wisp's $name plugin; trying again at the next start" >&2
+    fi
+done
+
+# Will's safety rules (BLD-04): an older config (one Wisp didn't write, or
+# one rewritten by `hermes setup`) may not name wisp-autonomy. Enable it
+# once; after that the user's own choice, on or off, stands.
+# The marker is set only once that worked, so a failed first try is tried
+# again at the next start (BLD-04).
+mark="$HOME/.config/wisp/.autonomy-enabled"
+if [ ! -e "$mark" ]; then
+    if ! grep -q 'wisp-autonomy' "$HERMES_HOME/config.yaml"; then
+        "$HERMES_BIN" plugins enable wisp-autonomy --no-allow-tool-override </dev/null >/dev/null 2>&1 || true
+    fi
+    if grep -q 'wisp-autonomy' "$HERMES_HOME/config.yaml"; then
+        mkdir -p "$(dirname "$mark")"
+        touch "$mark"
+    fi
 fi
-if ! grep -q 'wisp-agent-folder' "$HERMES_HOME/config.yaml"; then
-    "$HERMES_BIN" plugins enable wisp-agent-folder >/dev/null 2>&1 || true
-fi
-if ! grep -q 'wisp-desktop' "$HERMES_HOME/config.yaml"; then
-    "$HERMES_BIN" plugins enable wisp-desktop >/dev/null 2>&1 || true
-fi
-if ! grep -q 'wisp-projects' "$HERMES_HOME/config.yaml"; then
-    "$HERMES_BIN" plugins enable wisp-projects >/dev/null 2>&1 || true
+mode="$("$HERMES_BIN" config get approvals.mode 2>/dev/null </dev/null || true)"
+if [ "$mode" != manual ]; then
+    echo 'wisp: approvals.mode is not manual; Will’s safety questions are off' >&2
 fi
 
-if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then
-    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+# Phone chat (D-4.04-8): Hermes already refuses senders who aren't on an
+# allow list; saying so in .env keeps an allow_all_users line in config.yaml
+# from opening it (an explicit .env value wins). A value already there, on
+# any app, is the user's own choice and stays, but one that lets everyone
+# in is logged, and so is a "*" (everyone) in GATEWAY_ALLOWED_USERS, which
+# Hermes adds to every app's list.
+if ! env_sets GATEWAY_ALLOW_ALL_USERS; then
+    env_append 'GATEWAY_ALLOW_ALL_USERS=false'
+fi
+grep -E '^[[:space:]]*(export[[:space:]]+)?([A-Z_]*ALLOW_ALL_USERS|GATEWAY_ALLOWED_USERS)[[:space:]]*=' "$env_file" |
+while IFS= read -r line; do
+    name="$(printf '%s' "${line%%=*}" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/[[:space:]]*$//')"
+    value="$(printf '%s' "${line#*=}" | sed -E 's/[[:space:]]+#.*$//' | tr -d "\"'[:space:]" | tr '[:upper:]' '[:lower:]')"
+    case "$name:$value" in
+        GATEWAY_ALLOWED_USERS:*'*'*) echo "wisp: GATEWAY_ALLOWED_USERS has \"*\", which lets anyone message Will on phone apps" >&2 ;;
+        GATEWAY_ALLOWED_USERS:*) ;;
+        *:true|*:1|*:yes) echo "wisp: $name lets anyone message Will on phone apps" >&2 ;;
+    esac
+done
+
+# Wisp's defaults for Will's engine, as numbered steps (GAP1-06). The stamp
+# in ~/.hermes records the last step that worked (wisp-engine-migrate
+# defaults); the steps after it run once, in order. A step that fails is not
+# recorded: it runs again at the next start, and the ones after it wait. An
+# account from before the steps has none recorded, so step 1 runs once there
+# too; it adds only what is still missing, as Wisp always did.
+# Rules for a new step (wisp_defaults_3, then raise WISP_DEFAULTS_LATEST):
+#  - Never overwrite a value the user set: look in the raw config.yaml first
+#    and add only what is missing. A key Hermes renamed is for Hermes's own
+#    migration (wisp-engine-migrate), not for a step.
+#  - A step may run again after a half-done try, so every part of it must be
+#    safe to repeat.
+#  - Return non-zero if any part failed, and say on stderr what failed.
+WISP_DEFAULTS_LATEST=2
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
+
+# Step 1: the defaults Wisp wrote before the steps existed, unchanged.
+wisp_defaults_1() {
+    local config="$HERMES_HOME/config.yaml" failed=0
+
+    # Will's memory is off until you turn it on (D-0.00-6, Phase 4.05).
+    if ! grep -q '^memory:' "$config"; then
+        cat >> "$config" <<'YAML' || failed=1
 
 # Will's memory is off until you turn it on (Wisp app > Memory).
 memory:
   memory_enabled: false
   user_profile_enabled: false
 YAML
-fi
+    fi
 
-# Will's learning loop is off until you turn self-building on (Wisp app >
-# Self-building). A config that already says is left alone.
-if ! grep -q 'creation_nudge_interval' "$HERMES_HOME/config.yaml"; then
-    if grep -q '^skills:' "$HERMES_HOME/config.yaml"; then
-        "$HERMES_BIN" config set skills.creation_nudge_interval 0 >/dev/null 2>&1 || true
-    else
-        cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+    # Will's learning loop is off until you turn self-building on (Wisp app >
+    # Self-building). A config that already says is left alone.
+    if ! grep -q 'creation_nudge_interval' "$config"; then
+        if grep -q '^skills:' "$config"; then
+            "$HERMES_BIN" config set skills.creation_nudge_interval 0 </dev/null >/dev/null || {
+                echo "wisp: could not turn off skills.creation_nudge_interval (Will saving skills on his own)" >&2
+                failed=1
+            }
+        else
+            cat >> "$config" <<'YAML' || failed=1
 
 # Will doesn't save skills on his own until self-building is on.
 skills:
   creation_nudge_interval: 0
 YAML
+        fi
     fi
-fi
-if ! grep -q '^curator:' "$HERMES_HOME/config.yaml"; then
-    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+    if ! grep -q '^curator:' "$config"; then
+        cat >> "$config" <<'YAML' || failed=1
 
 # Will doesn't tidy his skills on his own until self-building is on.
 curator:
   enabled: false
 YAML
-fi
+    fi
 
-# Hermes's computer_use (cua-driver, D-2.06-3) on GNOME's Wayland: talk to
-# windows natively through accessibility. Its own GNOME helper isn't used (its
-# makers keep it off on GNOME 50 and newer), so no cursor overlay either: the
-# Wisp extension shows when Will acts. A config that already has the section
-# is left alone.
-if ! grep -q '^computer_use:' "$HERMES_HOME/config.yaml"; then
-    cat >> "$HERMES_HOME/config.yaml" <<'YAML'
+    # Hermes's computer_use (cua-driver, D-2.06-3) on GNOME's Wayland: talk to
+    # windows natively through accessibility. Its own GNOME helper isn't used
+    # (its makers keep it off on GNOME 50 and newer), so no cursor overlay
+    # either: the Wisp extension shows when Will acts. A config that already
+    # has the section is left alone.
+    if ! grep -q '^computer_use:' "$config"; then
+        cat >> "$config" <<'YAML' || failed=1
 
 # How Will reads windows (buttons and fields by name). Clicks, typing and
 # screenshots go through Wisp's desktop tool.
@@ -133,19 +323,21 @@ computer_use:
   native_wayland: true
   no_overlay: true
 YAML
-fi
+    fi
 
-# Hermes's computer_use also asks its own question before every click or key,
-# on every level. Wisp's autonomy rules already decide those (Careful asks,
-# Balanced and Free don't), so the two questions would be one too many: once,
-# Hermes is told to leave its background clicks, keys and typing to Wisp's
-# rules. Removing the lines from command_allowlist later is the user's choice
-# and sticks.
-state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
-hermes_python=/usr/lib/wisp/hermes/.venv/bin/python
-if [ ! -e "$state_dir/computer-use-rules" ] && [ -x "$hermes_python" ]; then
-    mkdir -p "$state_dir"
-    if "$hermes_python" -I - "$HERMES_HOME/config.yaml" <<'PY'
+    # Hermes's computer_use also asks its own question before every click or
+    # key, on every level. Wisp's autonomy rules already decide those (Careful
+    # asks for all of them, Balanced for typing and keys, D-2.05-4; Free for
+    # none), so the two questions would be one too many: once, Hermes is told
+    # to leave its background clicks, keys and typing to Wisp's rules.
+    # Removing the lines from command_allowlist later is the user's choice and
+    # sticks (its own marker, which older accounts already have), until
+    # Wisp writes a new config.yaml.
+    if [ ! -e "$state_dir/computer-use-rules" ] || [ "$fresh_config" = 1 ]; then
+        if [ ! -x "$hermes_python" ]; then
+            echo "wisp: Will's engine has no Python at $hermes_python; its own click and key questions stay on" >&2
+            failed=1
+        elif mkdir -p "$state_dir" && "$hermes_python" -I - "$config" <<'PY'
 import sys
 from ruamel.yaml import YAML
 path = sys.argv[1]
@@ -164,8 +356,62 @@ for action in ("click", "double_click", "right_click", "middle_click", "drag", "
 with open(path, "w", encoding="utf-8") as f:
     yaml.dump(config, f)
 PY
-    then
-        touch "$state_dir/computer-use-rules"
+        then
+            touch "$state_dir/computer-use-rules" || failed=1
+        else
+            echo "wisp: could not leave Will's background clicks and keys to Wisp's rules (command_allowlist)" >&2
+            failed=1
+        fi
     fi
-fi
 
+    return "$failed"
+}
+
+# Step 2 (D-4.04-8, SEC-15): Hermes answers a stranger with a pairing code,
+# and on WhatsApp it does so even past an allow list. Wisp has no way to
+# approve one, so strangers get no answer at all. A config that already
+# says, at the top or under gateway:, is left alone (an app's own setting
+# wins over either anyway).
+wisp_defaults_2() {
+    local config="$HERMES_HOME/config.yaml"
+    if awk '/^[^[:space:]#]/ { top = $0 }
+            /^unauthorized_dm_behavior:/ || (/^[[:space:]]+unauthorized_dm_behavior:/ && top ~ /^gateway:/) { found = 1 }
+            END { exit !found }' "$config"; then
+        return 0
+    fi
+    cat >> "$config" <<'YAML' || {
+
+# Strangers who message Will on a phone app get no answer and no pairing
+# code: only the people on the app's allow list can talk to him.
+unauthorized_dm_behavior: ignore
+YAML
+        echo "wisp: could not tell Will's engine to ignore strangers on phone apps (unauthorized_dm_behavior)" >&2
+        return 1
+    }
+}
+
+defaults_done="$("$migrate" defaults --hermes-home "$HERMES_HOME" </dev/null || true)"
+case "$defaults_done" in
+    ''|*[!0-9]*|??????*) defaults_done=0 ;;
+esac
+# A config.yaml written new above has none of the steps' settings, even if
+# the stamp says they ran (the user deleted it to reset Will's settings):
+# they run again from step 1, and only add what is missing (GAP1-06). The
+# stamp goes back to 0 first, so a step that fails here runs again at the
+# next start, when this config.yaml is no longer new.
+if [ "$fresh_config" = 1 ] && [ "$defaults_done" != 0 ]; then
+    "$migrate" defaults --set 0 --hermes-home "$HERMES_HOME" </dev/null ||
+        echo "wisp: could not reset Wisp's default steps for the new config.yaml" >&2
+    defaults_done=0
+fi
+step=$((10#$defaults_done + 1))
+while [ "$step" -le "$WISP_DEFAULTS_LATEST" ]; do
+    if "wisp_defaults_$step"; then
+        "$migrate" defaults --set "$step" --hermes-home "$HERMES_HOME" </dev/null ||
+            echo "wisp: could not record Wisp's default step $step; it runs again at the next start" >&2
+    else
+        echo "wisp: Wisp's default step $step for Will's engine did not finish; it runs again at the next start" >&2
+        break
+    fi
+    step=$((step + 1))
+done

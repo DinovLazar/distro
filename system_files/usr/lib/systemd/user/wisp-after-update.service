@@ -1,0 +1,22 @@
+# The Wisp check after an update (D-1.02-4, GAP1-05): once per Wisp build, at
+# login, it waits for Will's engine to check itself (wisp-engine-check) and
+# looks at his safety rules and the default desktop add-ons. If something is
+# wrong, one notification says what and points to Go back in Wisp > Settings.
+# It never goes back or restarts by itself.
+[Unit]
+Description=Check Wisp after an update
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+After=graphical-session.target wisp-engine.service
+PartOf=graphical-session.target
+
+[Service]
+Type=oneshot
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-update-check after-update
+# It waits up to three minutes for Will's engine.
+TimeoutStartSec=300
+
+[Install]
+WantedBy=graphical-session.target

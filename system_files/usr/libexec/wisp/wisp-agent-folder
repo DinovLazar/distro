@@ -48,7 +48,9 @@ HOME = Path(os.path.expanduser("~"))
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
 HERMES_HOME = Path(os.environ.get("HERMES_HOME") or HOME / ".hermes")
-FOLDER = Path(os.environ.get("WISP_AGENT_FOLDER") or HOME / "Will")
+# Fixed, like the plugin's (BLD-V03): wisp-autonomy protects the files in
+# ~/Will that steer Will, so no environment variable may move them.
+FOLDER = HOME / "Will"
 STATE = CONFIG / "wisp/agent-folder.json"
 HERMES_PYTHON = "/usr/lib/wisp/hermes/.venv/bin/python"
 ICON = "io.github.dinovlazar.Wisp"  # Will's head, in every icon theme (D-7.03-7)

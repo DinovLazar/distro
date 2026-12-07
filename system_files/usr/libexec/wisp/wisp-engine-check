@@ -1,0 +1,286 @@
+#!/usr/bin/python3
+"""Is Will's engine running with his safety rules on? (D-4.03-7, SEC-24)
+
+Run by wisp-engine.service right after the engine starts (ExecStartPost=).
+It waits for the wisp-autonomy plugin's marker, which the engine writes from
+its own process when the rules load, and writes what it found to
+/run/user/<uid>/wisp/engine-status.json (0600) for the taskbar widget and the
+Wisp app:
+
+  {"version": 1, "checked_at": "<UTC ISO 8601>", "engine_pid": 1234,
+   "safety": "on" | "off" | "unknown",
+   "problems": ["autonomy-off", "approvals-not-manual", "approval-guard-off"],
+   "approvals_mode": "manual", "approval_guard": true}
+
+  on       the rules loaded in the engine and approvals.mode is manual
+  off      the engine answers but the rules did not load (autonomy-off),
+           Hermes's approvals are not manual (approvals-not-manual), or the
+           approval key check is missing, so any program could answer
+           Will's questions (approval-guard-off, D-2.05-5)
+  unknown  neither the rules nor the engine answered in time
+
+Readers warn only when safety is off; a missing file means no warning.
+wisp-engine-setup removes the marker and this file at every start, so each
+start proves itself again.
+
+Once the engine has answered (on or off, not unknown), it runs
+`wisp-engine-migrate commit`: a change of Hermes that wisp-engine-setup
+recorded is then done, and ~/.hermes's stamp names this Hermes (GAP1-01).
+
+It never fails the engine: any error ends it quietly with exit code 0.
+Options, for the tests only: --runtime-dir DIR (instead of /run/user/<uid>),
+--timeout SECONDS (90) and --port PORT (instead of API_SERVER_PORT).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+ENV_FILE = HOME / ".hermes/.env"
+HERMES_FALLBACK = "/usr/lib/wisp/hermes/libexec/hermes"
+# Beside this script, in the image and in the tests.
+MIGRATE = Path(__file__).resolve().with_name("wisp-engine-migrate")
+COMMIT_TIMEOUT = 20
+DEFAULT_PORT = 8642
+# Once the engine answers, how long its marker may still take.
+MARKER_GRACE = 5.0
+POLL = 0.5
+
+
+def parse_args(argv: list[str]) -> dict:
+    opts = {"runtime_dir": f"/run/user/{os.getuid()}", "timeout": 90.0, "port": None}
+    i = 0
+    while i < len(argv):
+        arg, value = argv[i], argv[i + 1] if i + 1 < len(argv) else None
+        if arg == "--runtime-dir" and value is not None:
+            opts["runtime_dir"] = value
+        elif arg == "--timeout" and value is not None:
+            opts["timeout"] = float(value)
+        elif arg == "--port" and value is not None:
+            opts["port"] = int(value)
+        else:
+            i += 1
+            continue
+        i += 2
+    return opts
+
+
+def read_env_file() -> dict[str, str]:
+    """API_SERVER_PORT and API_SERVER_KEY from ~/.hermes/.env."""
+    out: dict[str, str] = {}
+    try:
+        text = ENV_FILE.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return out
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        name, sep, value = line.partition("=")
+        if sep and name.strip() in ("API_SERVER_PORT", "API_SERVER_KEY"):
+            out[name.strip()] = value.strip().strip("'\"")
+    return out
+
+
+def alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def parent_of(pid: int) -> int | None:
+    try:
+        stat = Path(f"/proc/{pid}/stat").read_text()
+    except OSError:
+        return None
+    try:
+        # "pid (comm) state ppid ...": comm may hold spaces and brackets.
+        return int(stat[stat.rindex(")") + 1:].split()[1])
+    except (ValueError, IndexError):
+        return None
+
+
+def from_engine(pid: int, engine_pid: int | None) -> bool:
+    """The marker's pid is the engine or runs under it."""
+    if engine_pid is None:
+        return alive(pid)  # started by hand: nothing to compare with
+    if pid == engine_pid:
+        return True
+    if not Path("/proc").is_dir():
+        return False
+    seen = 0
+    while pid > 1 and seen < 64:
+        pid = parent_of(pid)
+        if pid is None:
+            return False
+        if pid == engine_pid:
+            return True
+        seen += 1
+    return False
+
+
+def read_marker(runtime: Path, engine_pid: int | None) -> dict | None:
+    try:
+        data = json.loads((runtime / "autonomy-loaded.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("version") != 1:
+        return None
+    pid = data.get("pid")
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    return data if from_engine(pid, engine_pid) else None
+
+
+def health_answers(port: int, key: str | None) -> bool:
+    """GET /health; the key is sent only if the engine asks for one."""
+    url = f"http://127.0.0.1:{port}/health"
+    # No proxy: the request (and the key) must stay on this computer.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+    def status(headers: dict) -> int | None:
+        try:
+            with opener.open(urllib.request.Request(url, headers=headers), timeout=2) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+        except (OSError, ValueError):
+            return None
+
+    code = status({})
+    if code in (401, 403) and key:
+        code = status({"Authorization": f"Bearer {key}"}) or code
+    return code is not None and code < 500
+
+
+def normal_mode(mode) -> str | None:
+    if mode is None:
+        return None
+    if isinstance(mode, bool):  # YAML reads a bare `off` as false
+        return "off" if mode is False else "manual"
+    mode = str(mode).strip().lower()
+    return {"false": "off", "true": "manual"}.get(mode, mode) or None
+
+
+def hermes_mode() -> str | None:
+    """approvals.mode as `hermes config get` prints it, or None."""
+    hermes = shutil.which("hermes") or HERMES_FALLBACK
+    try:
+        p = subprocess.run([hermes, "config", "get", "approvals.mode"], capture_output=True, text=True,
+                           timeout=20, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if p.returncode != 0:
+        return None
+    lines = p.stdout.strip().splitlines()
+    return normal_mode(lines[-1]) if lines else None
+
+
+def check(runtime: Path, engine_pid: int | None, timeout: float, port: int, key: str | None) -> dict | None:
+    """What the engine's safety looks like, or None when the engine went away."""
+    start = time.monotonic()
+    answered_at = None
+    last_probe = -1.0
+    while True:
+        marker = read_marker(runtime, engine_pid)
+        if marker is not None:
+            mode = normal_mode(marker.get("approvals_mode")) or hermes_mode()
+            guard = marker.get("approval_guard") is True
+            problems = (["approvals-not-manual"] if mode is not None and mode != "manual" else []) + \
+                ([] if guard else ["approval-guard-off"])
+            return {"safety": "off" if problems else "on", "problems": problems,
+                    "approvals_mode": mode, "approval_guard": guard}
+        if engine_pid is not None and not alive(engine_pid):
+            return None  # Restart= starts the engine, and this check, again
+        now = time.monotonic()
+        if answered_at is None and now - last_probe >= 1.0:
+            last_probe = now
+            if health_answers(port, key):
+                answered_at = now
+        if answered_at is not None and now - answered_at >= MARKER_GRACE:
+            mode = hermes_mode()
+            problems = ["autonomy-off"] + (["approvals-not-manual"] if mode is not None and mode != "manual" else [])
+            return {"safety": "off", "problems": problems, "approvals_mode": mode, "approval_guard": None}
+        if now - start >= timeout:
+            return {"safety": "unknown", "problems": [], "approvals_mode": None, "approval_guard": None}
+        time.sleep(POLL)
+
+
+def write_status(runtime: Path, status: dict) -> None:
+    runtime.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=runtime, prefix=".engine-status.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(status, f)
+            f.write("\n")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, runtime / "engine-status.json")
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def commit_engine_change() -> None:
+    """The engine answered on this Hermes, so a recorded change is done
+    (GAP1-01). A failure only means the change is checked again next time."""
+    try:
+        subprocess.run([sys.executable, str(MIGRATE), "commit"], timeout=COMMIT_TIMEOUT,
+                       stdin=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"wisp-engine-check: wisp-engine-migrate commit: {e}", file=sys.stderr)
+
+
+def main(argv: list[str]) -> int:
+    opts = parse_args(argv)
+    runtime = Path(opts["runtime_dir"]) / "wisp"
+    try:
+        engine_pid = int(os.environ.get("MAINPID", "")) or None
+    except ValueError:
+        engine_pid = None
+    env = read_env_file()
+    port = opts["port"]
+    if port is None:
+        try:
+            port = int(env.get("API_SERVER_PORT") or DEFAULT_PORT)
+        except ValueError:
+            port = DEFAULT_PORT
+    result = check(runtime, engine_pid, opts["timeout"], port, env.get("API_SERVER_KEY") or None)
+    if result is None:
+        return 0
+    status = {"version": 1, "checked_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "engine_pid": engine_pid, **result}
+    write_status(runtime, status)
+    print(f"wisp-engine-check: Will's safety rules: {status['safety']}"
+          + (f" ({', '.join(status['problems'])})" if status["problems"] else ""), flush=True)
+    if status["safety"] in ("on", "off"):
+        commit_engine_change()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except BaseException as e:  # never fail the engine's start
+        if not isinstance(e, (KeyboardInterrupt, SystemExit)):
+            print(f"wisp-engine-check: {e}", file=sys.stderr)
+    sys.exit(0)

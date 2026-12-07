@@ -1,0 +1,6 @@
+# Wisp's images are signed with cosign, which stores the signature next to the
+# image in the registry. This tells the PC to fetch it from there, so the rule
+# in /etc/containers/policy.json can check it against Wisp's key (D-1.02-1).
+docker:
+  ghcr.io/dinovlazar/distro:
+    use-sigstore-attachments: true

@@ -5,9 +5,10 @@
 // is top-left, the second sits under it, the third starts the next column.
 // The newest chat is always on the right, nearest the corner.
 //
-// What each colour means is D-2.03-1 (STATE_COLOURS below). Hovering or
-// clicking the dots opens the chat widget (widget.js, Phase 2.04). When Will
-// needs a yes, the allow/deny popup (approvals.js, Phase 2.05) hangs under them.
+// What each colour means is D-2.03-1, with shapes added by D-2.03-2
+// (STATE_CLASSES below). Hovering or clicking the dots opens the chat widget
+// (widget.js, Phase 2.04). When Will needs a yes, the allow/deny popup
+// (approvals.js, Phase 2.05) hangs under them.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -16,7 +17,7 @@ import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 
-import {ChatWidget} from './widget.js';
+import {ChatWidget, chatSummary, stateWords} from './widget.js';
 
 // A chat's state, as the engine reports it.
 //   working   - Will is on it
@@ -34,19 +35,43 @@ export const ChatState = Object.freeze({
 
 // Q15, answered by the user (D-2.03-1): white while Will works, yellow and
 // blinking when Will needs you, green when an answer is ready, gray once
-// seen. Colours are design/tokens dot-white, dot-yellow, dot-green, dot-gray.
-const STATE_COLOURS = {
-    [ChatState.WORKING]: {colour: 'white', pulse: false},
-    [ChatState.NEEDS_YOU]: {colour: 'yellow', pulse: true},
-    [ChatState.READY]: {colour: 'green', pulse: false},
-    [ChatState.SEEN]: {colour: 'gray', pulse: false},
-    [ChatState.FAILED]: {colour: 'gray', pulse: false},
+// seen. D-2.03-2 adds shapes, so colour is not the only cue: working is a
+// white ring, ready a filled green dot, seen a hollow gray ring, and a chat
+// that didn't finish gets its own red dot that stays until seen. The look is
+// in stylesheet.css, from design/tokens.
+const STATE_CLASSES = {
+    [ChatState.WORKING]: 'wisp-dot-working',
+    [ChatState.NEEDS_YOU]: 'wisp-dot-needs-you',
+    [ChatState.READY]: 'wisp-dot-ready',
+    [ChatState.SEEN]: 'wisp-dot-seen',
+    [ChatState.FAILED]: 'wisp-dot-failed',
 };
+// A needs-you dot once its blink is over, or at once with Reduce
+// Animation: steady, with a ring so it still stands out (D-2.03-2).
+const HELD_CLASS = 'wisp-dot-held';
 
 const COLUMNS = 6; // 2 rows x 6 = 12 dots; more shows a "+N" count
+const DOT_GAP = 4; // CSS px between dots, times the display scale
 const SEEN_KEEP_MS = 10 * 60 * 1000; // a seen chat's dot stays this long
+// The blink: every BLINK_MS a short fade, then a hold, for every blinking
+// dot at once (PERF-16). It stops BLINK_FOR_MS after the dot turned yellow.
 const BLINK_MS = 600;
+const BLINK_FADE_MS = 120;
+const BLINK_FOR_MS = 5000;
+const DIM_OPACITY = 60;
 const REMOVE_MS = 200;
+
+// Whether a dot may blink. Not with Reduce Animation (D-2.03-2): GNOME 51's
+// Settings switch is "Reduced Motion" (org.gnome.desktop.a11y.interface
+// reduced-motion); animations turned off (enable-animations, or no 3D
+// graphics) count too. recorder.js uses it for the red recording dot, so
+// both blinks follow the same settings.
+export function blinkAllowed() {
+    const settings = St.Settings.get();
+    const reduce = St.ReducedMotion?.REDUCE;
+    return settings.enable_animations &&
+        (reduce === undefined || settings.reduced_motion !== reduce);
+}
 
 let nextChatId = 1;
 
@@ -78,7 +103,10 @@ export class Dots {
         this._chats = [];
         this._dots = new Map(); // chat id -> St.Widget
         this._expireIds = new Map(); // chat id -> timeout id
-        this._blinkIds = new Map(); // chat id -> timeout id
+        this._blinking = new Map(); // chat id -> monotonic µs its blink ends
+        this._blinkId = 0; // the one blink timer, while any dot blinks
+        this._dim = false;
+        this._targetWaits = new Set(); // target() calls still waiting: each gives up
 
         this.box = new St.BoxLayout({
             style_class: 'wisp-dots',
@@ -88,11 +116,15 @@ export class Dots {
             style_class: 'wisp-dots-grid',
             layout_manager: new Clutter.GridLayout({
                 orientation: Clutter.Orientation.VERTICAL,
-                row_spacing: 4,
-                column_spacing: 4,
             }),
             y_align: Clutter.ActorAlign.CENTER,
         });
+        // The grid's gaps are stage pixels while the dots' CSS size is
+        // scaled: keep them in step with the display scale (EXT-13).
+        this._themeContext = St.ThemeContext.get_for_stage(global.stage);
+        this._scaleId = this._themeContext.connect('notify::scale-factor',
+            () => this._updateSpacing());
+        this._updateSpacing();
         this._more = new St.Label({
             style_class: 'wisp-dots-more',
             y_align: Clutter.ActorAlign.CENTER,
@@ -107,25 +139,53 @@ export class Dots {
         this.button.add_style_class_name('wisp-dots-button');
         this.button.add_child(this.box);
         this.button.hide();
-        this.widget = new ChatWidget(this.button.menu,
-            extDir.get_child('will-icon.svg'), () => this.chats,
-            chat => this.onChatClicked?.(chat), () => this.onShowAll?.());
+        try {
+            this.widget = new ChatWidget(this.button.menu,
+                extDir.get_child('will-icon.svg'), () => this.chats,
+                chat => this.onChatClicked?.(chat), () => this.onShowAll?.());
+        } catch (e) {
+            // The button's menu already sits in the stage: take it away
+            // with the button rather than leave it there (EXT-27).
+            this._themeContext.disconnect(this._scaleId);
+            this.button.destroy();
+            throw e;
+        }
         this.button.connect('enter-event', () => {
-            if (!this.button.menu.isOpen)
+            if (!this.button.menu.isOpen && !Main.sessionMode.isLocked)
                 this.button.menu.open();
         });
-        Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
+        // Into the top bar: if that or anything below throws, take it all
+        // down again, since disable() never gets a half-built Dots (EXT-27).
+        try {
+            Main.panel.addToStatusArea('wisp-dots', this.button, 0, 'right');
 
-        // Left of everything on the right of the top bar (tray icons, then
-        // volume, network and power stay at the far right; the user, 5 Dec).
-        // Tray icons can arrive later and land at the start too, so keep
-        // the dots first.
-        const right = Main.panel._rightBox;
-        const container = this.button.container;
-        this._childAddedId = right.connect('child-added', (_box, child) => {
-            if (child !== container && right.get_child_at_index(0) !== container)
-                right.set_child_at_index(container, 0);
-        });
+            // Left of everything on the right of the top bar (tray icons,
+            // then volume, network and power stay at the far right; the
+            // user, 5 Dec). Tray icons can arrive later and land at the
+            // start too, so keep the dots first. _rightBox is GNOME's
+            // private field: without it the dots just stay where the top
+            // bar put them (EXT-27).
+            const right = this._rightBox = Main.panel._rightBox ?? null;
+            const container = this.button.container;
+            this._childAddedId = right?.connect('child-added', (_box, child) => {
+                if (child !== container && right.get_child_at_index(0) !== container)
+                    right.set_child_at_index(container, 0);
+            }) ?? 0;
+
+            // The extension stays on while the screen is locked (EXT-02):
+            // the chats and their timers carry on, but the dots and the
+            // widget don't show on the lock screen.
+            this._lockId = Main.sessionMode.connect('updated', () => this._syncLock());
+            this._syncLock();
+
+            // Reduce Animation turned on: a blink running now stops at once.
+            const settings = St.Settings.get();
+            this._motionIds = ['notify::enable-animations', 'notify::reduced-motion']
+                .map(signal => settings.connect(signal, () => this._syncMotion()));
+        } catch (e) {
+            this.destroy();
+            throw e;
+        }
     }
 
     get chats() {
@@ -168,27 +228,38 @@ export class Dots {
         const dot = this._dots.get(chat.id);
         if (!dot)
             return;
-        const look = STATE_COLOURS[chat.state];
-        for (const c of ['white', 'yellow', 'green', 'gray'])
-            dot.remove_style_class_name(`wisp-dot-${c}`);
-        dot.add_style_class_name(`wisp-dot-${look.colour}`);
-        dot.accessible_name = `${chat.title}: ${chat.state}`;
+        const was = dot._wispState;
+        if (was !== chat.state) {
+            if (was)
+                dot.remove_style_class_name(STATE_CLASSES[was]);
+            dot.add_style_class_name(STATE_CLASSES[chat.state]);
+            dot._wispState = chat.state;
+            // Turning yellow (again) starts the blink afresh.
+            if (chat.state === ChatState.NEEDS_YOU)
+                dot._wispBlinkUntil = GLib.get_monotonic_time() + BLINK_FOR_MS * 1000;
+        }
+        // "Tidy Downloads: waiting for your yes", not the state's id (UX-16).
+        dot.accessible_name = `${chat.title}: ${stateWords(chat.state)}`;
 
-        if (chat.state === ChatState.SEEN || chat.state === ChatState.FAILED)
+        // A seen dot goes after a while; a failed one stays until it is
+        // seen (D-2.03-2).
+        if (chat.state === ChatState.SEEN)
             this._expireLater(chat);
         else
             this._cancelExpire(chat);
 
         this._pulse(chat);
+        this._updateName();
         this.widget.refresh();
     }
 
     remove(chat) {
         this._cancelExpire(chat);
-        this._stopBlink(chat);
+        this._stopBlink(chat.id);
         const dot = this._dots.get(chat.id);
         this._dots.delete(chat.id);
         this._chats = this._chats.filter(c => c !== chat);
+        this._updateName();
         if (!dot?.get_parent() || !dot._wispRevealed) {
             dot?.remove_all_transitions();
             dot?.destroy();
@@ -214,11 +285,14 @@ export class Dots {
     // Where the chat's dot is, in stage coordinates (its centre). A new dot
     // has no place on screen until the top bar lays it out, so this waits
     // for its first allocation (at most a few frames).
+    // Resolves null if the chat or the dots go away meanwhile (EXT-23).
     target(chat) {
         const dot = this._dots.get(chat.id);
-        if (!dot)
+        if (!dot || this._destroyed)
             return Promise.resolve(null);
         const centre = () => {
+            if (this._destroyed || this._dots.get(chat.id) !== dot)
+                return null;
             const [x, y] = dot.get_transformed_position();
             const [w, h] = dot.get_transformed_size();
             return [x + w / 2, y + h / 2];
@@ -227,18 +301,25 @@ export class Dots {
             return Promise.resolve(centre());
         return new Promise(resolve => {
             let timeoutId = 0;
-            const handlerId = dot.connect('notify::allocation', () => done());
-            const done = () => {
-                dot.disconnect(handlerId);
+            let handlerId = 0;
+            const finish = place => {
+                this._targetWaits.delete(giveUp);
+                if (handlerId)
+                    dot.disconnect(handlerId);
+                handlerId = 0;
                 if (timeoutId)
                     GLib.source_remove(timeoutId);
-                resolve(centre());
+                timeoutId = 0;
+                resolve(place);
             };
+            const giveUp = () => finish(null);
+            handlerId = dot.connect('notify::allocation', () => finish(centre()));
             timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
                 timeoutId = 0;
-                done();
+                finish(centre());
                 return GLib.SOURCE_REMOVE;
             });
+            this._targetWaits.add(giveUp);
         });
     }
 
@@ -256,55 +337,104 @@ export class Dots {
         });
         this._more.text = `+${hidden}`;
         this._more.visible = hidden > 0;
-        this.button.visible = this._chats.length > 0;
-        if (!this.button.visible)
-            this.button.menu.close();
+        this._syncLock();
+        this._updateName();
         this.widget?.refresh();
     }
 
-    // Blink a dot that needs you. A timer drives it, not an ease() loop:
-    // with animations off (slow graphics, many VMs) ease() finishes at once,
-    // and the dot must still blink. With animations on, each step fades.
+    // The button says in words what is going on, for screen readers:
+    // "Will’s chats: 1 waiting for your yes, 2 working" (A11Y-11).
+    _updateName() {
+        const name = `Will’s chats: ${chatSummary(this._chats)}`;
+        if (this.button.accessible_name !== name)
+            this.button.accessible_name = name;
+    }
+
+    // The button shows while there are chats, and never on the lock screen.
+    _syncLock() {
+        this.button.visible = this._chats.length > 0 && !Main.sessionMode.isLocked;
+        if (!this.button.visible)
+            this.button.menu.close();
+    }
+
+    _updateSpacing() {
+        const layout = this._grid.layout_manager;
+        layout.row_spacing = layout.column_spacing = DOT_GAP * this._themeContext.scale_factor;
+    }
+
+    // A dot that needs you blinks for about 5 s from when it turned yellow,
+    // then stays steady with a ring (D-2.03-2, WCAG 2.2.2). With Reduce
+    // Animation it never blinks: it is steady with the ring at once.
     _pulse(chat) {
         const dot = this._dots.get(chat.id);
         if (!dot?._wispRevealed)
             return;
-        const wanted = STATE_COLOURS[chat.state].pulse;
-        if (!wanted) {
-            this._stopBlink(chat);
+        if (chat.state !== ChatState.NEEDS_YOU) {
+            this._stopBlink(chat.id);
+            dot.remove_style_class_name(HELD_CLASS);
             return;
         }
-        if (this._blinkIds.has(chat.id))
+        const until = dot._wispBlinkUntil ?? 0;
+        if (!blinkAllowed() || GLib.get_monotonic_time() >= until) {
+            this._hold(chat.id);
             return;
-        let dim = false;
-        const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, BLINK_MS, () => {
-            dim = !dim;
-            const opacity = dim ? 60 : 255;
-            if (St.Settings.get().enable_animations) {
-                dot.ease({
-                    opacity,
-                    duration: BLINK_MS - 100,
-                    mode: Clutter.AnimationMode.EASE_IN_OUT_SINE,
-                });
-            } else {
-                dot.opacity = opacity;
-            }
-            return GLib.SOURCE_CONTINUE;
-        });
-        this._blinkIds.set(chat.id, id);
+        }
+        dot.remove_style_class_name(HELD_CLASS);
+        this._blinking.set(chat.id, until);
+        // One timer for every blinking dot, so they blink together (PERF-16).
+        this._blinkId ||= GLib.timeout_add(GLib.PRIORITY_DEFAULT, BLINK_MS,
+            () => this._blinkStep());
     }
 
-    _stopBlink(chat) {
-        const id = this._blinkIds.get(chat.id);
-        if (id) {
-            GLib.source_remove(id);
-            this._blinkIds.delete(chat.id);
+    // One blink step for every blinking dot: a 120 ms fade, then a hold
+    // until the next step, so the screen is redrawn for a fifth of the
+    // time instead of all of it (PERF-16). A dot whose time is up holds.
+    _blinkStep() {
+        const now = GLib.get_monotonic_time();
+        this._dim = !this._dim;
+        for (const [id, until] of [...this._blinking]) {
+            if (now >= until) {
+                this._hold(id);
+                continue;
+            }
+            this._dots.get(id)?.ease({
+                opacity: this._dim ? DIM_OPACITY : 255,
+                duration: BLINK_FADE_MS,
+                mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+            });
         }
-        const dot = this._dots.get(chat.id);
-        if (dot?._wispRevealed) {
+        if (this._blinking.size)
+            return GLib.SOURCE_CONTINUE;
+        this._blinkId = 0;
+        this._dim = false;
+        return GLib.SOURCE_REMOVE;
+    }
+
+    // Steady at full opacity with the ring.
+    _hold(id) {
+        this._stopBlink(id);
+        this._dots.get(id)?.add_style_class_name(HELD_CLASS);
+    }
+
+    // Takes the dot out of the blink; the timer goes by itself once no dot
+    // blinks. Only a dot that was blinking is touched, so a reveal still
+    // fading in is left alone.
+    _stopBlink(id) {
+        if (!this._blinking.delete(id))
+            return;
+        const dot = this._dots.get(id);
+        if (dot) {
             dot.remove_transition('opacity');
             dot.opacity = 255;
         }
+    }
+
+    // Reduce Animation turned on: every blink stops and holds now.
+    _syncMotion() {
+        if (this._destroyed || blinkAllowed())
+            return;
+        for (const id of [...this._blinking.keys()])
+            this._hold(id);
     }
 
     _expireLater(chat) {
@@ -328,18 +458,33 @@ export class Dots {
 
     destroy() {
         this._destroyed = true;
+        if (this._lockId)
+            Main.sessionMode.disconnect(this._lockId);
+        this._lockId = 0;
+        const settings = St.Settings.get();
+        for (const id of this._motionIds ?? [])
+            settings.disconnect(id);
+        this._motionIds = [];
+        // A fly animation waiting for its dot's place gets null and stops.
+        for (const giveUp of [...this._targetWaits])
+            giveUp();
+        this._targetWaits.clear();
         for (const id of this._expireIds.values())
             GLib.source_remove(id);
         this._expireIds.clear();
-        for (const id of this._blinkIds.values())
-            GLib.source_remove(id);
-        this._blinkIds.clear();
+        if (this._blinkId)
+            GLib.source_remove(this._blinkId);
+        this._blinkId = 0;
+        this._blinking.clear();
         for (const dot of this._dots.values()) {
             dot.remove_all_transitions();
             dot.destroy(); // hidden dots (past 12) have no parent
         }
         this._dots.clear();
-        Main.panel._rightBox.disconnect(this._childAddedId);
+        this._themeContext.disconnect(this._scaleId);
+        if (this._childAddedId)
+            this._rightBox?.disconnect(this._childAddedId);
+        this._childAddedId = 0;
         this.widget.destroy();
         this.button.destroy();
     }

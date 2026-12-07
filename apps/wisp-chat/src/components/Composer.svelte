@@ -3,13 +3,14 @@
   // picture) and the microphone on the right (section 7). Enter sends,
   // Shift+Enter makes a new line. While Will works, send turns into stop.
   import { open } from "@tauri-apps/plugin-dialog";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { voiceCancel, voiceStart, voiceStop, type Attachment } from "../lib/engine";
   import type { ModelChoice } from "../lib/models";
   import Chips from "./Chips.svelte";
   import ModelPicker from "./ModelPicker.svelte";
   import Icon from "./Icon.svelte";
   import { pop } from "../lib/motion";
+  import { menu } from "../lib/a11y.svelte";
 
   let {
     items = $bindable([]),
@@ -36,11 +37,15 @@
 
   let text = $state("");
   let field = $state<HTMLTextAreaElement>();
+  let plus = $state<HTMLButtonElement>();
+  let done = $state<HTMLButtonElement>();
+  let stopWords = $state<HTMLButtonElement>();
   let menuOpen = $state(false);
   let voice = $state<"idle" | "recording" | "transcribing">("idle");
   let voiceError = $state("");
   let seconds = $state(0);
   let timer: ReturnType<typeof setInterval> | undefined;
+  let cancelling = $state(false); // Cancel was pressed while transcribing
 
   const canSend = $derived(!disabled && !busy && voice === "idle" && (text.trim().length > 0 || items.length > 0));
 
@@ -71,6 +76,27 @@
     grow();
   }
 
+  // The button turned from Send into Stop a moment ago: a double click, a
+  // second Enter or a held Enter must not stop the run it just started
+  // (A11Y-14). Stop works again after STOP_WAIT_MS.
+  const STOP_WAIT_MS = 600;
+  let busySince = 0;
+  $effect(() => {
+    if (busy) busySince = performance.now();
+  });
+  function sendOrStop(e: MouseEvent) {
+    if (!busy) {
+      send();
+      return;
+    }
+    if (e.detail > 1 || performance.now() - busySince < STOP_WAIT_MS) return;
+    onStop();
+  }
+  function sendKey(e: KeyboardEvent) {
+    // A held Enter repeats the click on every repeat: only its first counts.
+    if (e.repeat && e.key === "Enter") e.preventDefault();
+  }
+
   function onKey(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
@@ -91,6 +117,9 @@
     focus();
   }
 
+  // The voice parts take the place of the box and its buttons, so focus
+  // moves along with them instead of being dropped (A11Y-14): to Done while
+  // you talk, to Cancel while the words come, then back to the box.
   async function startVoice() {
     voiceError = "";
     try {
@@ -98,6 +127,8 @@
       voice = "recording";
       seconds = 0;
       timer = setInterval(() => seconds++, 1000);
+      await tick();
+      done?.focus();
     } catch (e) {
       voiceError = String(e);
     }
@@ -107,24 +138,52 @@
     clearInterval(timer);
     if (!keep) {
       voice = "idle";
+      await tick();
+      focus();
       await voiceCancel();
       return;
     }
     voice = "transcribing";
+    cancelling = false;
+    tick().then(() => stopWords?.focus());
     try {
       const said = await voiceStop();
-      if (said) text = text.trim() ? `${text.trim()} ${said}` : said;
-      else voiceError = "Couldn’t hear any words in that recording.";
+      // Cancel pressed just as it finished: throw the words away too.
+      if (!cancelling) {
+        if (said) text = text.trim() ? `${text.trim()} ${said}` : said;
+        else voiceError = "Couldn’t hear any words in that recording.";
+      }
     } catch (e) {
-      voiceError = String(e);
+      // "cancelled": the user threw it away, so there's nothing to say (CHB-19).
+      if (!cancelling && String(e) !== "cancelled") voiceError = String(e);
     }
     voice = "idle";
+    cancelling = false;
     await tick();
     grow();
     focus();
   }
 
+  /** Throw away the transcription that is running; finishVoice then ends. */
+  function cancelTranscribing() {
+    cancelling = true;
+    voiceCancel().catch(() => {});
+  }
+
+  // If the composer goes, the microphone goes off with it, and a
+  // transcription stops (CHB-02). The app quitting is handled on the Rust
+  // side (voice::stop_now).
+  onDestroy(() => {
+    clearInterval(timer);
+    if (voice !== "idle") voiceCancel().catch(() => {});
+  });
+
   const clock = $derived(`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`);
+  // Said to screen readers by an always-there region; the clock isn't, or
+  // it would be read every second (A11Y-04).
+  const voiceStatus = $derived(
+    voice === "recording" ? "Listening…" : voice === "transcribing" ? "Turning your words into text…" : voiceError,
+  );
   const remove = (a: Attachment) => (items = items.filter((i) => i.path !== a.path));
 </script>
 
@@ -134,14 +193,15 @@
   {/if}
   <div class="field" class:recording={voice !== "idle"}>
     <div class="add">
-      <button class="ib" aria-label="Add a file, folder or picture" aria-expanded={menuOpen}
-        disabled={disabled || voice !== "idle"} onclick={() => (menuOpen = !menuOpen)}>
+      <button class="ib" bind:this={plus} aria-label="Add a file, folder or picture" aria-haspopup="menu"
+        aria-expanded={menuOpen} disabled={disabled || voice !== "idle"} onclick={() => (menuOpen = !menuOpen)}>
         <Icon name="plus" />
       </button>
       {#if menuOpen}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="scrim" onclick={() => (menuOpen = false)}></div>
-        <div class="menu" role="menu" transition:pop>
+        <!-- A click outside closes the menu; keyboard users have Escape. -->
+        <div class="scrim" aria-hidden="true" onclick={() => (menuOpen = false)}></div>
+        <div class="menu" role="menu" aria-label="Add to your message" transition:pop
+          use:menu={{ onClose: () => (menuOpen = false), returnTo: plus }}>
           <button role="menuitem" onclick={() => pick("file")}><Icon name="file" /> Add files</button>
           <button role="menuitem" onclick={() => pick("folder")}><Icon name="folder" /> Add a folder</button>
           <button role="menuitem" onclick={() => pick("image")}><Icon name="image" /> Add pictures</button>
@@ -154,16 +214,21 @@
       <button class="ib" aria-label="Throw the recording away" title="Cancel" onclick={() => finishVoice(false)}>
         <Icon name="close" size={12} />
       </button>
-      <button class="send" aria-label="Done talking" title="Done" onclick={() => finishVoice(true)}>
+      <button class="send" bind:this={done} aria-label="Done talking" title="Done" onclick={() => finishVoice(true)}>
         <Icon name="check" size={14} />
       </button>
     {:else if voice === "transcribing"}
       <div class="voice"><span class="rec off"></span> Turning your words into text…</div>
+      <button class="ib" bind:this={stopWords} aria-label="Stop turning the recording into text" title="Cancel"
+        aria-disabled={cancelling} onclick={() => !cancelling && cancelTranscribing()}>
+        <Icon name="close" size={12} />
+      </button>
     {:else}
       <textarea
         bind:this={field}
         bind:value={text}
         rows="1"
+        aria-label="Message Will"
         placeholder={note || (disabled ? "Will isn’t ready yet" : "Message Will…")}
         {disabled}
         oninput={grow}
@@ -174,18 +239,21 @@
         onclick={startVoice}>
         <Icon name="mic" />
       </button>
-      {#if busy}
-        <button class="send" aria-label="Stop Will" title="Stop" onclick={onStop} in:pop><Icon name="stop" size={14} /></button>
-      {:else}
-        <button class="send" aria-label="Send" title="Send" disabled={!canSend} onclick={send} in:pop>
-          <Icon name="send" size={14} />
-        </button>
-      {/if}
+      <!-- One button that turns from Send into Stop and back, so focus
+           stays on it (A11Y-14). Waiting, it is aria-disabled, not
+           disabled, for the same reason; send() checks canSend. -->
+      <button class="send" aria-label={busy ? "Stop Will" : "Send"} title={busy ? "Stop" : "Send"}
+        aria-disabled={!busy && !canSend} onclick={sendOrStop} onkeydown={sendKey}>
+        {#key busy}
+          <span class="glyph" in:pop><Icon name={busy ? "stop" : "send"} size={14} /></span>
+        {/key}
+      </button>
     {/if}
   </div>
   {#if voice === "transcribing"}
     <p class="hint">This stays on your PC. The first time takes longer while Will gets its speech model.</p>
   {:else if voiceError}<p class="hint error">{voiceError}</p>{/if}
+  <p class="sr-only" aria-live="polite">{voiceStatus}</p>
 </div>
 
 <style>
@@ -193,6 +261,8 @@
   .attached { margin-bottom: 10px; }
   .field {
     background: var(--wisp-surface-sunken);
+    /* A visible 3:1 edge at rest (D-7.02-9); focus swaps it for the ring. */
+    box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
     border-radius: var(--wisp-radius-field);
     min-height: 54px;
     display: flex;
@@ -201,11 +271,13 @@
     padding: 9px 9px 9px 11px;
     transition: box-shadow 0.18s ease-out, background-color 0.18s ease-out;
   }
-  /* Focused, the field lifts a little and gets a soft blue halo. */
+  /* Focused, the field lifts a little and gets a clear blue ring: the
+     ring is the box's focus mark, so it is solid and 2 px (A11Y-06). */
   .field:focus-within {
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 1px rgba(79, 107, 255, 0.5), 0 0 0 4px rgba(79, 107, 255, 0.12), 0 8px 24px rgba(17, 18, 20, 0.08);
+    box-shadow: 0 0 0 2px var(--wisp-accent-strong), 0 8px 24px rgba(17, 18, 20, 0.08);
   }
+  @media (prefers-reduced-motion: reduce) { .field { transition: none; } }
   textarea {
     flex: 1;
     border: 0;
@@ -218,6 +290,7 @@
     padding: 7px 2px;
     max-height: 200px;
   }
+  /* The field's ring above shows the focus. */
   textarea:focus-visible { outline: none; }
   textarea::placeholder { color: var(--t3); }
   .ib {
@@ -229,8 +302,8 @@
     place-items: center;
     color: var(--wisp-text-secondary);
   }
-  .ib:hover:not(:disabled) { background: rgba(17, 18, 20, 0.06); color: var(--wisp-text); }
-  .ib:disabled { opacity: 0.4; cursor: default; }
+  .ib:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(17, 18, 20, 0.06); color: var(--wisp-text); }
+  .ib:disabled, .ib[aria-disabled="true"] { opacity: 0.4; cursor: default; }
   .send {
     width: 36px;
     height: 36px;
@@ -242,8 +315,9 @@
     place-items: center;
     transition: opacity 0.15s;
   }
-  .send:hover:not(:disabled) { background: #2A2C31; }
-  .send:disabled { opacity: 0.22; cursor: default; }
+  .send:hover:not(:disabled, [aria-disabled="true"]) { background: #2A2C31; }
+  .send:disabled, .send[aria-disabled="true"] { opacity: 0.22; cursor: default; }
+  .glyph { display: grid; place-items: center; }
   .add { position: relative; }
   .scrim { position: fixed; inset: 0; z-index: 4; }
   .menu {
@@ -272,6 +346,7 @@
     text-align: left;
   }
   .menu button:hover, .menu button:focus-visible { background: var(--wisp-surface-sunken); }
+  .menu button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
   .voice {
     flex: 1;
     height: 36px;
@@ -287,5 +362,5 @@
   @keyframes blink { 50% { opacity: 0.3; } }
   @media (prefers-reduced-motion: reduce) { .rec { animation: none; } }
   .hint { margin-top: 8px; text-align: center; font-size: 12px; color: var(--t3); }
-  .hint.error { color: var(--danger); }
+  .hint.error { color: var(--wisp-danger-text); }
 </style>

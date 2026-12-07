@@ -26,7 +26,12 @@ on:
 env:
   IMAGE_NAME: ${{ github.event.repository.name }} # output of build.yml, keep in sync
   IMAGE_REGISTRY: "ghcr.io/${{ github.repository_owner }}"  # do not edit
+  # The qcow2 is for the VM test, so it is the daily build (:latest) that may
+  # be promoted next. The installer ISO is built from :stable, the tag the
+  # PCs it installs follow (D-1.02-2): from :latest, a PC could find an older
+  # :stable at its first update check and go back to it (BLD-40).
   DEFAULT_TAG: "latest"
+  ISO_TAG: "stable"
   BIB_IMAGE: "quay.io/centos-bootc/bootc-image-builder:latest"
 
 concurrency:
@@ -76,13 +81,40 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # :stable doesn't exist until the first promotion ("Promote a build to
+      # stable"). Without it there is no ISO: a PC installed from one would
+      # find no update (its update check fails) until a build is promoted. A
+      # pull request only checks that the ISO still builds, from :latest.
+      - name: Pick the image
+        env:
+          DISK_KIND: ${{ matrix.disk-type }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          tag="${DEFAULT_TAG}"
+          if [ "${DISK_KIND}" = anaconda-iso ]; then
+            if ! command -v skopeo >/dev/null; then
+              echo "::error::skopeo is missing on this runner, so the :${ISO_TAG} build can't be looked up."
+              exit 1
+            fi
+            if skopeo inspect --raw "docker://${IMAGE_REGISTRY}/${IMAGE_NAME}:${ISO_TAG}" >/dev/null; then
+              tag="${ISO_TAG}"
+            elif [ "${EVENT}" = pull_request ]; then
+              echo "::notice::No :${ISO_TAG} build yet; this check builds the ISO from :${DEFAULT_TAG}."
+            else
+              echo "::error::No :${ISO_TAG} build yet. Promote one first (Actions > Promote a build to stable): the ISO installs PCs that follow :${ISO_TAG}."
+              exit 1
+            fi
+          fi
+          echo "IMAGE_TAG=${tag}" >> "${GITHUB_ENV}"
+
       - name: Build disk images
         id: build
         uses: osbuild/bootc-image-builder-action@8661cd3832544ad68c12dcde8681b13ab0f56a8d # main
         with:
           builder-image: ${{ env.BIB_IMAGE }}
           config-file: ${{ matrix.disk-type == 'anaconda-iso' && './disk_config/iso.toml' || './disk_config/disk.toml' }}
-          image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.DEFAULT_TAG }}
+          image: ${{ env.IMAGE_REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.IMAGE_TAG }}
           chown: ${{ env.USER_UID }}:${{ env.USER_GID }}
           types: ${{ matrix.disk-type }}
           additional-args: --use-librepo=True

@@ -27,12 +27,12 @@ pub struct Skill {
     enabled: bool,
 }
 
-fn skills_dir() -> PathBuf {
+pub(crate) fn skills_dir() -> PathBuf {
     hermes_home().join("skills")
 }
 
 /// `name:` and `description:` from a SKILL.md's front matter.
-fn front_matter(text: &str) -> (Option<String>, Option<String>) {
+pub(crate) fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     let mut lines = text.lines();
     if lines.next().map(str::trim) != Some("---") {
         return (None, None);
@@ -58,7 +58,7 @@ fn front_matter(text: &str) -> (Option<String>, Option<String>) {
     (value("name"), value("description"))
 }
 
-fn find_skill_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
+pub(crate) fn find_skill_files(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
     if depth > 5 {
         return;
     }
@@ -99,17 +99,32 @@ fn hub_names(dir: &Path) -> HashSet<String> {
         .unwrap_or_default()
 }
 
-/// The skills that are switched off, from Hermes's config.
+/// One read-change-write of `skills.disabled` at a time (CHB-06). Each
+/// `hermes config` call takes a second or more, so two quick switches of
+/// different skills would both read the old list and the second write
+/// would turn the first skill back on.
+static SKILLS_RMW: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The skills that are switched off, from Hermes's config. Only a key that
+/// was never set counts as "none off": anything else Hermes says that isn't
+/// a list is an error, so a switch never writes over a list it couldn't read.
 async fn disabled() -> Result<Vec<String>, EngineError> {
     let out = hermes::run(&["config", "get", "skills.disabled", "--json"], Duration::from_secs(30)).await?;
-    let list = hermes::json(&out.text).unwrap_or(Value::Null);
-    Ok(list
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(str::to_string)
-        .collect())
+    if !out.ok {
+        return if out.text.contains("Config key not set") {
+            Ok(Vec::new())
+        } else {
+            Err(EngineError::Failed(hermes::gist(&out.text)))
+        };
+    }
+    // `hermes::json` only looks at lines that start with '[' or '{', so a
+    // key set to null is found here.
+    let null = || out.text.lines().any(|l| l.trim() == "null");
+    match hermes::json(&out.text) {
+        Some(Value::Array(list)) => Ok(list.iter().filter_map(Value::as_str).map(str::to_string).collect()),
+        None if null() => Ok(Vec::new()),
+        _ => Err(EngineError::Failed(hermes::gist(&out.text))),
+    }
 }
 
 /// Every skill Will has, on or off, by folder.
@@ -170,6 +185,7 @@ fn safe_arg(s: &str) -> Result<&str, EngineError> {
 #[tauri::command]
 pub async fn set_skill_enabled(name: String, enabled: bool) -> Result<(), EngineError> {
     let name = safe_arg(&name)?.to_string();
+    let _rmw = SKILLS_RMW.lock().await;
     let mut off = disabled().await?;
     off.retain(|n| n != &name);
     if !enabled {
@@ -184,6 +200,34 @@ pub async fn set_skill_enabled(name: String, enabled: bool) -> Result<(), Engine
         Err(EngineError::Failed(hermes::gist(&out.text)))
     }
 }
+
+/// The skill identifiers the hubs gave in this window's searches (CHB-17).
+/// Only those can be added, so a link or a made-up identifier never
+/// reaches `hermes skills install` (D-4.03-3: no box to paste any link).
+/// Hermes's identifiers come in many shapes (`official/...`, `skills-sh/...`,
+/// `@owner/slug`, GitHub paths), so this is a list of what was offered
+/// rather than a pattern.
+static SEEN: std::sync::OnceLock<std::sync::Mutex<HashSet<String>>> = std::sync::OnceLock::new();
+const MAX_SEEN: usize = 500;
+
+fn seen() -> std::sync::MutexGuard<'static, HashSet<String>> {
+    SEEN.get_or_init(|| std::sync::Mutex::new(HashSet::new()))
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Does this point at a web address rather than a hub? Hermes treats a
+/// search for `https://site` as "read that site's skill list" (its
+/// `well-known` source) and installs a bare `https://…/SKILL.md` (its `url`
+/// source): any website, not a hub (CHB-17, D-4.03-3).
+/// A search for "http requests" is still fine.
+fn is_link(s: &str) -> bool {
+    let s = s.trim().to_ascii_lowercase();
+    s.contains("://") || ["http:", "https:", "well-known:"].iter().any(|p| s.starts_with(p))
+}
+
+/// Hermes sources that read any website instead of a hub.
+const LINK_SOURCES: [&str; 2] = ["well-known", "url"];
 
 #[derive(Serialize)]
 pub struct HubSkill {
@@ -201,6 +245,11 @@ pub struct HubSkill {
 #[tauri::command]
 pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> {
     let query = safe_arg(&query)?.to_string();
+    if is_link(&query) {
+        return Err(EngineError::Failed(
+            "Search by name or topic. Wisp adds skills from the skill hubs, not from links.".into(),
+        ));
+    }
     let out = hermes::run(
         &["skills", "search", &query, "--source", "all", "--limit", "20", "--json"],
         Duration::from_secs(90),
@@ -214,7 +263,7 @@ pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> 
         }));
     };
     let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    Ok(rows
+    let found: Vec<HubSkill> = rows
         .iter()
         .map(|r| HubSkill {
             name: text(r, "name"),
@@ -224,7 +273,16 @@ pub async fn search_skills(query: String) -> Result<Vec<HubSkill>, EngineError> 
             trust: text(r, "trust_level"),
         })
         .filter(|s| !s.identifier.is_empty())
-        .collect())
+        // A hub's own listing only: nothing that reads some website (CHB-17).
+        .filter(|s| !LINK_SOURCES.contains(&s.source.as_str()) && !is_link(&s.identifier))
+        .collect();
+    let mut offered = seen();
+    if offered.len() + found.len() > MAX_SEEN {
+        offered.clear();
+    }
+    offered.extend(found.iter().map(|s| s.identifier.trim().to_string()));
+    drop(offered);
+    Ok(found)
 }
 
 /// How adding a skill went.
@@ -243,6 +301,17 @@ pub enum Added {
 #[tauri::command]
 pub async fn install_skill(identifier: String, anyway: bool) -> Result<Added, EngineError> {
     let id = safe_arg(&identifier)?.to_string();
+    // Only what a hub search offered (CHB-17, D-4.03-3). The "add it anyway"
+    // after a scan warning uses an identifier from the same search.
+    let offered = !id.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !is_link(&id)
+        && !id.contains("..")
+        && seen().contains(&id);
+    if !offered {
+        return Err(EngineError::Failed(
+            "Wisp only adds skills from the skill hubs. Search for it on the Skills page.".into(),
+        ));
+    }
     let mut args = vec!["skills", "install", id.as_str(), "--yes"];
     if anyway {
         args.push("--force");

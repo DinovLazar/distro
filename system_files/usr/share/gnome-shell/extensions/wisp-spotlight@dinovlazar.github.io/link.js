@@ -13,10 +13,13 @@
 //                                  the front, if one does
 //   States() -> json               the state of every chat with a dot, for
 //                                  the dots in the app's chat list
-//   Extend(pid, on, side) -> bool  the switch button (Phase 3.03): grow the
-//                                  window by `side` px on both sides for
+//   Extend(pid, on, side, width)   the switch button (Phase 3.03): grow the
+//     -> bool                      window by `side` CSS px on both sides for
 //                                  extended-view's panels, or give the room
-//                                  back; false if the window isn't found
+//                                  back; false if the window isn't found.
+//                                  `width` is the app's own width in CSS px
+//                                  (0 if unknown), so the shell can turn CSS
+//                                  px into screen px at any scale (GAP2-07)
 //   StartRecording(pid) -> id      skill recording (Phase 4.07): the Skills
 //                                  page's "Record a skill"; the window steps
 //                                  aside and comes back when it stops
@@ -27,6 +30,21 @@
 //                                  5.02, D-5.01-5): a new chat with Will in
 //                                  the background, with its own dot, the
 //                                  same as a prompt from the Super bar
+//
+// Who may call (EXT-V01, SEC-13): these methods start Will's chats, record
+// the screen and microphone and move windows, so only Wisp's own programs
+// may use them. The caller's program is read from /proc (callers.js), and
+// counts only when it sees the same files as the shell: Ask answers only
+// /usr/bin/wisp-store, every other method only /usr/bin/wisp-chat. Other
+// callers on the session bus (a Flatpak, a script, gdbus or busctl, Will
+// himself) get AccessDenied. That stops casual use; a program already
+// running as you that is set on it can still get round it (callers.js).
+// A development build can be let in with WISP_LINK_CALLERS (colon-separated
+// absolute paths) in gnome-shell's environment, honoured only while GNOME
+// Shell is in unsafe mode (Looking Glass: global.context.unsafe_mode =
+// true), so a line in ~/.config/environment.d can't open it for good.
+// Viewing, Extend and StartRecording act on the caller's own window,
+// whatever pid it sends.
 //
 // The other way round, the shell opens chats in the app: a click on a chat in
 // the widget brings its window forward or starts `wisp-chat --chat <id>`;
@@ -43,6 +61,8 @@ import Meta from 'gi://Meta';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {exeOf, seesOurFiles, senderPid} from './callers.js';
 
 const OBJECT_PATH = '/io/github/dinovlazar/Wisp/Chats';
 const IFACE = `
@@ -73,6 +93,7 @@ const IFACE = `
       <arg type="u" direction="in" name="pid"/>
       <arg type="b" direction="in" name="on"/>
       <arg type="i" direction="in" name="side"/>
+      <arg type="i" direction="in" name="width"/>
       <arg type="b" direction="out" name="done"/>
     </method>
     <method name="StartRecording">
@@ -94,7 +115,11 @@ const IFACE = `
 
 const APP_ID = 'io.github.dinovlazar.Wisp.desktop';
 const BINARY = 'wisp-chat';
-const MIN_WIDTH = 420; // the app's own smallest width (tauri.conf.json)
+// The only programs that may call (EXT-V01, SEC-13).
+const APP_EXE = '/usr/bin/wisp-chat';
+const STORE_EXE = '/usr/bin/wisp-store'; // Ask only
+const MAX_CALLERS = 32; // bus names remembered; unique names are never reused
+const MIN_WIDTH = 420; // the app's own smallest width, CSS px (tauri.conf.json)
 // How long the window takes to grow or shrink for extended-view. Matches the
 // side panels sliding in inside the app (App.svelte, 220 ms).
 const RESIZE_MS = 220;
@@ -110,6 +135,12 @@ export class ChatLink {
         this._windows = new Map(); // pid -> {view, focused}
         this._extended = new Map(); // pid -> how its window grew (Extend)
         this._resizing = new Map(); // pid -> the timeline gliding its window
+        this._callers = new Map(); // unique bus name -> {pid, exe}
+        this._devCallers = (GLib.getenv('WISP_LINK_CALLERS') ?? '')
+            .split(':').filter(p => p.startsWith('/'));
+        for (const path of this._devCallers)
+            console.warn(`Wisp: WISP_LINK_CALLERS lets ${path} use the Wisp app's link while GNOME Shell is in unsafe mode`);
+        this._queue = Promise.resolve();
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, OBJECT_PATH);
     }
@@ -121,67 +152,158 @@ export class ChatLink {
             this._stopResize(pid, true);
         this._windows.clear();
         this._extended.clear();
+        this._callers.clear();
     }
 
     // --- D-Bus methods -----------------------------------------------------
+    //
+    // Each method gets its call (the async form) so _serve can check who
+    // sent it before doing anything. `pid` is the caller's own.
 
-    Started(session, run, title) {
-        if (session && run)
-            this._host.onAppStarted(session, run, title);
+    StartedAsync([session, run, title], invocation) {
+        this._serve(invocation, 'Started', null, () => {
+            if (session && run)
+                this._host.onAppStarted(session, run, title);
+        });
     }
 
-    Viewing(view, pid, focused) {
-        this._windows.set(pid, {view, focused});
-        this._prune();
-        this._host.onViewingChanged();
+    ViewingAsync([view, _pid, focused], invocation) {
+        this._serve(invocation, 'Viewing', null, pid => {
+            this._windows.set(pid, {view, focused});
+            this._prune();
+            this._host.onViewingChanged();
+        });
     }
 
-    ActiveRun(session) {
-        return this._host.activeRun(session) ?? '';
+    ActiveRunAsync([session], invocation) {
+        this._serve(invocation, 'ActiveRun', '(s)', () => this._host.activeRun(session) ?? '');
     }
 
-    FocusChat(session) {
-        return this._focus(session);
+    FocusChatAsync([session], invocation) {
+        this._serve(invocation, 'FocusChat', '(b)', () => this._focus(session));
     }
 
-    StartRecording(pid) {
-        return this._host.recorder?.start(pid) ?? '';
+    StartRecordingAsync([_pid], invocation) {
+        // Only the caller's own window steps aside.
+        this._serve(invocation, 'StartRecording', '(s)', pid => this._host.recorder?.start(pid) ?? '');
     }
 
-    RecordingState() {
-        return JSON.stringify(this._host.recorder?.status() ?? {state: 'idle', id: ''});
+    RecordingStateAsync(_params, invocation) {
+        this._serve(invocation, 'RecordingState', '(s)',
+            () => JSON.stringify(this._host.recorder?.status() ?? {state: 'idle', id: ''}));
     }
 
-    StopRecording() {
-        if (!this._host.recorder?.active)
+    StopRecordingAsync(_params, invocation) {
+        this._serve(invocation, 'StopRecording', '(b)', () => {
+            if (!this._host.recorder?.active)
+                return false;
+            this._host.recorder.stop().catch(logError);
+            return true;
+        });
+    }
+
+    StatesAsync(_params, invocation) {
+        this._serve(invocation, 'States', '(s)', () => JSON.stringify(this._host.states()));
+    }
+
+    AskAsync([prompt], invocation) {
+        this._serve(invocation, 'Ask', '(b)', () => {
+            const text = (prompt ?? '').trim();
+            if (!text || text.length > 4000)
+                return false;
+            return this._host.askInBackground(text);
+        });
+    }
+
+    ExtendAsync([_pid, on, side, cssWidth], invocation) {
+        // Only the caller's own window grows or shrinks.
+        this._serve(invocation, 'Extend', '(b)', pid => this._extend(pid, on, side, cssWidth));
+    }
+
+    // Every method goes through here: check the caller, do the work with its
+    // pid, answer. Who is calling is looked up at once, so a slow or busy
+    // caller doesn't hold up the app's own calls; the checks and the work
+    // then go one call at a time, in order.
+    _serve(invocation, method, outSig, work) {
+        const lookup = this._caller(invocation).catch(e => {
+            console.warn(`Wisp: could not tell who called ${method}: ${e.message}`);
+            return null;
+        });
+        const run = async () => {
+            const caller = await lookup;
+            if (!caller || !this._allowed(caller.exe, method)) {
+                invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied',
+                    'Only the Wisp app may use this.');
+                return;
+            }
+            if (!this._dbus) {
+                // switched off while the call waited
+                invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', 'Wisp is off.');
+                return;
+            }
+            const value = await work(caller.pid);
+            if (outSig === '(b)')
+                invocation.return_value(new GLib.Variant(outSig, [!!value]));
+            else if (outSig === '(s)')
+                invocation.return_value(new GLib.Variant(outSig, [String(value ?? '')]));
+            else
+                invocation.return_value(null);
+        };
+        this._queue = this._queue.then(run).catch(e => {
+            logError(e, `Wisp: ${method}`);
+            try {
+                invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', String(e?.message ?? e));
+            } catch {}
+        });
+    }
+
+    // The process behind the call and the program it runs. Looked up once
+    // per bus name: a unique name is never given to another connection.
+    async _caller(invocation) {
+        const sender = invocation.get_sender();
+        let caller = this._callers.get(sender);
+        if (caller)
+            return caller;
+        const pid = await senderPid(invocation);
+        // A program replaced on disk while running reads "... (deleted)".
+        // Read before the mounts, so a caller that moves into mounts of its
+        // own in between is still caught.
+        let exe = exeOf(pid).replace(/ \(deleted\)$/, '');
+        if (!seesOurFiles(pid))
+            exe = '';
+        caller = {pid, exe};
+        if (exe && this._dbus) {
+            this._callers.set(sender, caller);
+            while (this._callers.size > MAX_CALLERS)
+                this._callers.delete(this._callers.keys().next().value);
+        }
+        return caller;
+    }
+
+    _allowed(exe, method) {
+        if (!exe)
             return false;
-        this._host.recorder.stop().catch(logError);
-        return true;
-    }
-
-    States() {
-        return JSON.stringify(this._host.states());
-    }
-
-    Ask(prompt) {
-        const text = (prompt ?? '').trim();
-        if (!text || text.length > 4000)
-            return false;
-        return this._host.askInBackground(text);
+        if (this._devCallers.includes(exe) && global.context.unsafe_mode)
+            return true;
+        return exe === (method === 'Ask' ? STORE_EXE : APP_EXE);
     }
 
     // The switch button (Phase 3.03, D-3.03-2): extended-view's two panels
     // pop out on both sides, so the window grows by the same width left and
     // right and the chat stays where it was on screen. Wayland apps cannot
     // move their own windows, so the shell does it.
-    Extend(pid, on, side) {
+    _extend(pid, on, side, cssWidth) {
         const win = this._window(pid);
         if (!win)
             return false;
+        // `side` is in the app's CSS px, the frame in stage px: the same in
+        // mutter's logical layout mode, but device px in physical mode, so a
+        // 200% screen would grow by half a panel (GAP2-07).
+        const ratio = stagePxPerCssPx(win, cssWidth);
         if (on)
-            this._grow(pid, win, side);
+            this._grow(pid, win, Math.round(side * ratio));
         else
-            this._shrink(pid, win, side);
+            this._shrink(pid, win, Math.round(side * ratio), Math.round(MIN_WIDTH * ratio));
         return true;
     }
 
@@ -250,6 +372,7 @@ export class ChatLink {
         }
         // Pressed again while still gliding: work from where it was going.
         const r = this._heading(pid) ?? win.get_frame_rect();
+        // The work area of the screen most of the window is on.
         const area = win.get_work_area_current_monitor();
         const width = r.width + 2 * side;
         if (width > area.width) {
@@ -259,12 +382,18 @@ export class ChatLink {
             maximize(win);
             return;
         }
-        // Grow on both sides, then slide back onto the screen if an edge
-        // went past it.
+        // Grow on both sides. An edge that only crosses onto a neighbouring
+        // screen stays there, so the chat keeps its place (GAP2-13); only an
+        // edge that went past every screen slides the window back onto the
+        // one most of it is on.
         let x = r.x - side;
-        x = Math.max(area.x, Math.min(x, area.x + area.width - width));
-        const y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
-        const height = Math.min(r.height, area.height);
+        let y = r.y;
+        let height = r.height;
+        if (!onSomeScreen(x, y, width, height)) {
+            x = Math.max(area.x, Math.min(x, area.x + area.width - width));
+            y = Math.max(area.y, Math.min(r.y, area.y + area.height - r.height));
+            height = Math.min(r.height, area.height);
+        }
         this._moveResize(pid, win, x, y, width, height);
         this._extended.set(pid, {
             how: 'grown',
@@ -273,7 +402,7 @@ export class ChatLink {
         });
     }
 
-    _shrink(pid, win, side) {
+    _shrink(pid, win, side, minWidth) {
         // Pressed again while still growing: it counts as untouched, and
         // glides back from wherever it got to.
         const heading = this._heading(pid);
@@ -299,7 +428,7 @@ export class ChatLink {
         if (was?.how === 'kept' || was?.how === 'maximized')
             return; // it was full size: the panels just close
         // Moved or resized meanwhile: take the panels' room off both sides.
-        const width = Math.max(MIN_WIDTH, r.width - 2 * side);
+        const width = Math.max(minWidth, r.width - 2 * side);
         this._moveResize(pid, win, r.x + Math.round((r.width - width) / 2), r.y, width, r.height);
     }
 
@@ -439,6 +568,32 @@ function unmaximize(win) {
         win.unmaximize();
     else
         win.unmaximize(Meta.MaximizeFlags.BOTH);
+}
+
+// How many stage px one of the app's CSS px is (GAP2-07): 1 in mutter's
+// logical layout mode, the screen's whole-number scale in physical mode.
+// `cssWidth` is the app's window.innerWidth, 0 when the app didn't say. The
+// two widths are read at different moments, so a window still gliding gives
+// a ratio a little off (0.93, 1.9): it snaps to the nearest whole number. A
+// ratio far from any (a window caught mid-change) counts as 1, as before.
+function stagePxPerCssPx(win, cssWidth) {
+    if (!(cssWidth > 0))
+        return 1;
+    const ratio = win.get_frame_rect().width / cssWidth;
+    const whole = Math.round(ratio);
+    return Number.isFinite(ratio) && whole >= 1 && whole <= 4 && Math.abs(ratio - whole) <= 0.25 ? whole : 1;
+}
+
+// Does every corner of this rect lie in the work area of some screen (not
+// necessarily the same one)? Then the window needs no sliding back.
+function onSomeScreen(x, y, width, height) {
+    const layout = Main.layoutManager;
+    const areas = layout.monitors.map((_m, i) => layout.getWorkAreaForMonitor(i));
+    const inside = (px, py) => areas.some(a =>
+        px >= a.x && px < a.x + a.width && py >= a.y && py < a.y + a.height);
+    const right = x + width - 1;
+    const bottom = y + height - 1;
+    return inside(x, y) && inside(right, y) && inside(x, bottom) && inside(right, bottom);
 }
 
 function sameRect(a, b) {

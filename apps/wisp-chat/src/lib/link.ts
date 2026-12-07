@@ -21,10 +21,12 @@ export const shellActiveRun = (session: string) =>
 export const shellFocusChat = (session: string) =>
   invoke<boolean>("shell_focus_chat", { session }).catch(() => false);
 
-/** Grow this window by `side` px on both sides, or give the room back
- *  (Phase 3.03). False when the shell can't, so the app does it itself. */
-export const shellExtend = (on: boolean, side: number) =>
-  invoke<boolean>("shell_extend", { on, side }).catch(() => false);
+/** Grow this window by `side` CSS px on both sides, or give the room back
+ *  (Phase 3.03). `width` is the window's width in CSS px, so the shell can
+ *  turn CSS px into screen px at any display scale (GAP2-07). False when the
+ *  shell can't, so the app does it itself. */
+export const shellExtend = (on: boolean, side: number, width: number) =>
+  invoke<boolean>("shell_extend", { on, side, width: Math.round(width) }).catch(() => false);
 
 /** The dot state of every chat that has a dot. */
 export async function shellStates(): Promise<Map<string, DotState>> {

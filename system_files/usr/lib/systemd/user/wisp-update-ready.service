@@ -1,0 +1,14 @@
+# Says when a Wisp update has downloaded and waits for a restart
+# (D-1.02-3, BLD-40): one notification per update. Updates only ever start
+# at the next restart; nothing here restarts the PC. Started by
+# wisp-update-ready.timer.
+[Unit]
+Description=Tell the user a Wisp update is ready
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-update-check ready

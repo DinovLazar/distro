@@ -48,6 +48,12 @@
 
   onMount(load);
 
+  // The first read failed: try again, with the loading row meanwhile.
+  function retry() {
+    problem = "";
+    load();
+  }
+
   function done(r: BuildResult) {
     notes = r.notes ?? [];
   }
@@ -65,6 +71,8 @@
   }
 
   async function undo(c: BuildChange) {
+    // aria-disabled, not disabled, while busy: focus stays on the button (A11Y-14).
+    if (busy) return;
     busy = true;
     try {
       done(await undoBuild(c.id));
@@ -92,6 +100,18 @@
 <div class="hp">
   {#if sb === null && !problem}
     <div class="hp-loading"><span class="hp-spin"></span>Looking at what Will built…</div>
+  {:else if sb === null}
+    <!-- Not known: never On or Off until it is (CHF-20). -->
+    <div class="hp-card master">
+      <div class="top">
+        <span class="text">
+          <span class="hp-name">Self-building</span>
+          <span class="hp-sub">Couldn’t read this setting.</span>
+        </span>
+        <button class="hp-btn small" onclick={retry}>Try again</button>
+      </div>
+    </div>
+    <p class="hp-note bad">{problem}</p>
   {:else}
     <div class="hp-card master" class:on={sb?.on}>
       <div class="top">
@@ -114,7 +134,8 @@
       </p>
     </div>
 
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <!-- Always there, so a problem is read out when it appears (A11Y-15). -->
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
     {#if notes.includes("logout")}
       <p class="hp-note">Log out and back in to see the change on your desktop.</p>
     {/if}
@@ -154,7 +175,7 @@
                     <div class="hp-actions">
                       <span class="ask">Undo this change?</span>
                       <button class="hp-btn small" onclick={() => (confirmUndo = null)}>Cancel</button>
-                      <button class="hp-btn small red" disabled={busy} onclick={() => undo(c)}>Undo</button>
+                      <button class="hp-btn small red" aria-disabled={busy} onclick={() => undo(c)}>Undo</button>
                     </div>
                   {:else}
                     <button class="hp-link" onclick={() => (confirmUndo = c.id)}>
@@ -205,8 +226,10 @@
   .head .text { flex: 1; min-width: 0; display: flex; flex-direction: column; text-align: left; }
   .title { font-size: 12.5px; color: var(--wisp-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .change.open .title { white-space: normal; }
-  .change.gone .title { opacity: 0.55; }
-  .chev { color: var(--wisp-text-tertiary, var(--wisp-text-secondary)); transition: transform 0.15s ease; }
+  /* Undone: a lighter gray that still reads (4.5:1 or more), not a fade,
+     which took it to about 3.5:1 (A11Y-07, D-7.02-9). */
+  .change.gone .title { color: var(--wisp-text-tertiary); }
+  .chev { color: var(--wisp-text-tertiary); transition: transform 0.15s ease; }
   .chev.down { transform: rotate(180deg); }
   .details { padding: 0 10px 8px; display: flex; flex-direction: column; gap: 6px; }
   .why { font-size: 12px; line-height: 1.45; color: var(--wisp-text-secondary); }

@@ -1,0 +1,13 @@
+# Looks for a Wisp update waiting for a restart ten minutes after login,
+# then every hour (D-1.02-3, BLD-40). See wisp-update-ready.service.
+[Unit]
+Description=Look for a Wisp update waiting for a restart
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+
+[Timer]
+OnStartupSec=10min
+OnUnitActiveSec=1h
+
+[Install]
+WantedBy=timers.target

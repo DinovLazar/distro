@@ -10,9 +10,18 @@ import GLib from 'gi://GLib';
 
 const POLL_SECONDS = 30;
 
+// Runs still going that have dropped off the newest page are looked up one
+// by one, at most this many per look (EXT-04).
+const LOOKUPS_PER_LOOK = 10;
+
 // How a run ended, from Hermes's cron scheduler.
 const QUIET_ENDS = new Set(['cron_suppressed']); // its monitor saw nothing new
 const FAILED_ENDS = new Set(['cron_incomplete_no_output']);
+
+function outcomeOf(row) {
+    return QUIET_ENDS.has(row.end_reason) ? 'quiet'
+        : FAILED_ENDS.has(row.end_reason) ? 'failed' : 'done';
+}
 
 export class CronWatch {
     /**
@@ -62,16 +71,55 @@ export class CronWatch {
                     if (was === undefined)
                         this._hooks.onStarted(row);
                 } else {
-                    const outcome = QUIET_ENDS.has(row.end_reason) ? 'quiet'
-                        : FAILED_ENDS.has(row.end_reason) ? 'failed' : 'done';
-                    this._hooks.onFinished(row, outcome);
+                    this._hooks.onFinished(row, outcomeOf(row));
                 }
             }
+            if (!first)
+                await this._lookUpMissing(known);
             this._known = known;
         } catch {
             // Will's engine is off or not set up: try again next time.
         } finally {
             this._busy = false;
+        }
+    }
+
+    // A run seen going last time can drop off the newest page while it is
+    // still going (more than 20 newer runs). It is not forgotten: it stays
+    // in `known` as not ended and is looked up on its own, or its white dot
+    // would stay for ever (EXT-04).
+    async _lookUpMissing(known) {
+        const missing = [...this._known]
+            .filter(([id, ended]) => !ended && !known.has(id))
+            .map(([id]) => id);
+        const now = missing.slice(0, LOOKUPS_PER_LOOK);
+        // The rest wait for the next look. They go into `known` ahead of the
+        // ones looked up now (a Map keeps that order), so the next look takes
+        // them before those, and every one gets its turn.
+        for (const id of missing.slice(LOOKUPS_PER_LOOK))
+            known.set(id, false);
+        for (const id of now) {
+            if (!this._hooks)
+                return;
+            let row;
+            try {
+                // eslint-disable-next-line no-await-in-loop
+                row = await this._engine.session(id);
+            } catch {
+                known.set(id, false); // try again next time
+                continue;
+            }
+            if (!this._hooks)
+                return;
+            if (row === null) {
+                // Will's engine no longer has it: just drop its dot.
+                this._hooks.onFinished({id}, 'quiet');
+            } else if (row.ended_at) {
+                known.set(id, true);
+                this._hooks.onFinished(row, outcomeOf(row));
+            } else {
+                known.set(id, false);
+            }
         }
     }
 }

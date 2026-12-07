@@ -2,6 +2,8 @@
 # ~/Will/MCP apps.md whenever Will's engine changes his jobs or his apps.
 [Unit]
 Description=Keep the lists in Will's folder up to date
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
 
 [Path]
 PathChanged=%h/.hermes/cron/jobs.json

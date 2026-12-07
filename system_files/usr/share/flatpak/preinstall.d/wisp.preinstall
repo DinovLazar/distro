@@ -2,6 +2,13 @@
 # Every app here was picked by the user (D-0.00-5); the decision is named above it.
 # wisp-flatpak-apps.service runs `flatpak preinstall` at boot, which installs
 # anything missing. An app the user removes is not put back.
+# Never delete or rename an entry (GAP1-07). `flatpak preinstall` also
+# uninstalls an app it preinstalled once its entry is gone, so deleting a line
+# removes that app from every PC at the next boot (its data in ~/.var/app
+# stays). Going back to an older Wisp that didn't list an app yet probably
+# uninstalls it the same way. Both are still to be checked in the VM. An app
+# Wisp stops picking moves to "Retired" at the end of this file instead.
+# build_files/shipped-paths.txt and tests/test_shipped_paths.py check this.
 # Format: man flatpak-preinstall. Branch=stable is Flathub's branch for apps.
 
 # GNOME's own apps (D-7.01-3): the user kept all 19
@@ -158,3 +165,9 @@ Branch=stable
 [Flatpak Preinstall org.gnome.Firmware]
 # Firmware: firmware updates
 Branch=stable
+
+# Retired (GAP1-07): apps Wisp no longer picks. An entry moves here unchanged
+# instead of being deleted, so PCs that have the app keep it (it is still
+# installed like the others). When the first app is retired, the user picks
+# between that and a list `flatpak preinstall` leaves alone (once the VM
+# check shows how it treats one). None yet.

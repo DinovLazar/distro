@@ -56,6 +56,15 @@
     return new Date(s.at * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   }
 
+  // "Show": one tab stop, the arrow keys move and choose (A11Y-13).
+  function showKeys(e: KeyboardEvent) {
+    if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft"].includes(e.key)) return;
+    e.preventDefault();
+    onlyProblems = !onlyProblems; // two choices: any arrow goes to the other
+    const radios = (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="radio"]');
+    radios?.[onlyProblems ? 1 : 0]?.focus();
+  }
+
   function glyph(tool: string): string {
     if (tool === "terminal" || tool === "process" || tool === "execute_code") return "›_";
     if (["read_file", "write_file", "patch", "search_files"].includes(tool)) return "▤";
@@ -70,8 +79,23 @@
   <p class="hp-intro">Every step Will took, in every chat. Click one to open its chat.</p>
 
   <div class="filter" role="radiogroup" aria-label="Show">
-    <button role="radio" aria-checked={!onlyProblems} class:on={!onlyProblems} onclick={() => (onlyProblems = false)}>All steps</button>
-    <button role="radio" aria-checked={onlyProblems} class:on={onlyProblems} onclick={() => (onlyProblems = true)}>
+    <button
+      role="radio"
+      aria-checked={!onlyProblems}
+      tabindex={onlyProblems ? -1 : 0}
+      class:on={!onlyProblems}
+      onclick={() => (onlyProblems = false)}
+      onkeydown={showKeys}>All steps</button
+    >
+    <button
+      role="radio"
+      aria-checked={onlyProblems}
+      aria-label={failed ? `Problems, ${failed}` : undefined}
+      tabindex={onlyProblems ? 0 : -1}
+      class:on={onlyProblems}
+      onclick={() => (onlyProblems = true)}
+      onkeydown={showKeys}
+    >
       Problems{#if failed}<span class="badge">{failed}</span>{/if}
     </button>
   </div>
@@ -102,7 +126,7 @@
               <span class="hp-row-text">
                 <span class="what">
                   <span class="label">{toolLabel(s.tool)}</span>
-                  {#if s.state === "running"}<span class="live" title="Will is on it"></span>{/if}
+                  {#if s.state === "running"}<span class="live" title="Will is on it"><span class="sr-only">Will is on it</span></span>{/if}
                   {#if s.state === "failed"}<span class="hp-tag red">Problem</span>{/if}
                   <span class="time">{time(s)}</span>
                 </span>
@@ -183,7 +207,7 @@
     color: var(--wisp-text-secondary);
   }
   .step-main:hover .glyph { background: #E9E8E3; }
-  .failed .glyph { background: rgba(194, 65, 45, 0.1); color: var(--danger); }
+  .failed .glyph { background: rgba(194, 65, 45, 0.1); color: var(--wisp-danger-text); }
   .running .glyph { background: rgba(79, 107, 255, 0.1); color: var(--accent-text); }
   .what { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .label { font-size: 13px; font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -195,7 +219,7 @@
     flex: none;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 0 0 1.5px #B9BAC0;
+    box-shadow: 0 0 0 1.5px var(--wisp-control-edge);
     animation: pulse 1.2s ease-in-out infinite;
   }
   @keyframes pulse { 50% { opacity: 0.3; } }
@@ -211,7 +235,8 @@
   }
   .chat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .why { padding: 0 10px 10px 42px; display: flex; flex-direction: column; gap: 8px; }
-  .why p { font-size: 12.5px; line-height: 1.5; color: var(--danger); overflow-wrap: anywhere; }
+  /* Red words in the darker danger shade, 5.4:1 on the open row (A11Y-V01). */
+  .why p { font-size: 12.5px; line-height: 1.5; color: var(--wisp-danger-text); overflow-wrap: anywhere; }
   .why .hp-btn { background: var(--wisp-surface); box-shadow: 0 0 0 1px var(--wisp-border); }
   .start { justify-content: flex-start; }
   .more { text-align: center; padding: 8px; }

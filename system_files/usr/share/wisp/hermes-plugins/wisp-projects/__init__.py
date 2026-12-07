@@ -21,8 +21,11 @@ a project, ``pre_llm_call`` tells Will which of these applies, or which
 project the chat is in and its folder (the Wisp app also sends the project's
 notes with every message it sends, as ``instructions``).
 
-The list is shared with the app, so every change holds ``projects.json.lock``
-(``flock``), as the app does, and writes beside the file before swapping it in.
+The list is shared with the app (``projects.rs``), so the plugin keeps to
+the same rules: every change holds ``projects.json.lock`` (``flock``), writes
+``projects.json.<pid>.tmp`` and swaps it in, never saves over a file it can't
+read (CHB-05) or one a newer Wisp wrote (``version`` above 1, GAP1-10), and
+keeps whatever else is in the file.
 """
 
 from __future__ import annotations
@@ -50,8 +53,7 @@ def store_path() -> Path:
 
 
 def switch_path() -> Path:
-    return Path(os.path.expanduser(os.environ.get("WISP_PROJECTS_SWITCH", "")) or
-                _config() / "wisp" / "projects-folder.json")
+    return _config() / "wisp" / "projects-folder.json"
 
 
 def projects_root() -> Path:
@@ -72,38 +74,72 @@ def is_on() -> bool:
 # ---------------------------------------------------------------------------
 # The project list (same format as the app's projects.rs)
 
+STORE_VERSION = 1
+
+
 @contextmanager
 def _locked():
     path = store_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path.with_name("projects.json.lock"), "a+") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
+    fd = os.open(path.with_name("projects.json.lock"), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # releases the lock
+
+
+def _read() -> dict:
+    """The list for a change. Raises ValueError when it can't be changed here."""
+    try:
+        text = store_path().read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {"projects": []}
+    except OSError as e:
+        raise ValueError(f"Couldn't read the user's projects ({e}).")
+    try:
+        data = json.loads(text)
+    except ValueError:
+        raise ValueError("The user's projects file can't be read, so it was left as it is. "
+                         "Tell the user; the Wisp app shows the problem too.")
+    if not isinstance(data, dict) or not isinstance(data.get("projects", []), list):
+        raise ValueError("The user's projects file can't be read, so it was left as it is.")
+    version = data.get("version", 0)
+    if isinstance(version, int) and version > STORE_VERSION:
+        raise ValueError("The user's projects were saved by a newer Wisp, so they can't be changed here.")
+    data.setdefault("projects", [])
+    return data
 
 
 def load() -> dict:
+    """The list to look at; empty when it can't be read."""
     try:
-        data = json.loads(store_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return _read()
+    except ValueError:
         return {"projects": []}
-    if not isinstance(data, dict) or not isinstance(data.get("projects"), list):
-        return {"projects": []}
-    return data
 
 
 def _save(data: dict) -> None:
     path = store_path()
-    tmp = path.with_name("projects.json.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-    os.replace(tmp, path)
+    data["version"] = STORE_VERSION
+    tmp = path.with_name(f"projects.json.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=2, ensure_ascii=False))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def project_of(data: dict, chat: str) -> dict | None:
     for p in data.get("projects", []):
-        if chat and chat in (p.get("chats") or []):
+        if isinstance(p, dict) and chat and chat in (p.get("chats") or []):
             return p
     return None
 
@@ -153,7 +189,7 @@ def start(chat: str, name: str, folder: str = "", made_by: str = "will") -> dict
     if not chat:
         raise ValueError("This chat has no id, so it can't join a project.")
     with _locked():
-        data = load()
+        data = _read()
         already = project_of(data, chat)
         if already:
             raise ValueError(f"This chat is already in the project \"{already.get('name')}\" "
@@ -179,7 +215,7 @@ def undo(chat: str) -> dict:
     """Take the chat's project back if Will made it: out of the list, and its
     folder too while nothing is in it."""
     with _locked():
-        data = load()
+        data = _read()
         project = project_of(data, chat)
         if not project:
             raise ValueError("This chat isn't in a project.")

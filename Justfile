@@ -121,10 +121,36 @@ build $target_image=image_name $tag=default_tag:
     LABELS+=("--label" "org.opencontainers.image.title={{ image_name }}")
     LABELS+=("--label" "org.opencontainers.image.vendor={{ repo_organization }}")
 
+    # Which build this is (BLD-23, D-1.02-4): the base image (the last FROM in
+    # the Containerfile) and the digest pulled now, this commit and today's
+    # date. They go in the labels and in /usr/lib/wisp/image-info.json. The
+    # base is recorded, not pinned, so Fedora's updates still arrive.
+    BASE_IMAGE="$(grep -E '^FROM[[:space:]]' Containerfile | tail -n 1 | awk '{print $2}')"
+    podman pull "${BASE_IMAGE}"
+    BASE_DIGEST="$(podman image inspect --format '{{ '{{.Digest}}' }}' "${BASE_IMAGE}")"
+    WISP_COMMIT="$(git rev-parse HEAD)"
+    if [[ -n "$(git status -s)" ]]; then
+        WISP_COMMIT="${WISP_COMMIT}-dirty"
+    fi
+    LABELS+=("--label" "org.opencontainers.image.base.name=${BASE_IMAGE}")
+    LABELS+=("--label" "org.opencontainers.image.base.digest=${BASE_DIGEST}")
+    BUILD_ARGS+=("--build-arg" "WISP_BASE_IMAGE=${BASE_IMAGE}")
+    BUILD_ARGS+=("--build-arg" "WISP_BASE_DIGEST=${BASE_DIGEST}")
+    BUILD_ARGS+=("--build-arg" "WISP_COMMIT=${WISP_COMMIT}")
+    BUILD_ARGS+=("--build-arg" "WISP_BUILD_DATE=$(date -u +%Y-%m-%d)")
+
     # This actually builds the image!
     PODMAN_BUILD_ARGS=("${BUILD_ARGS[@]}" "${LABELS[@]}" --pull=newer --tag "${target_image}:${tag}" --file Containerfile)
 
     podman build "${PODMAN_BUILD_ARGS[@]}" .
+
+    # --pull=newer can take a base image pushed after the pull above; then
+    # the digest recorded in the labels and image-info.json would not be
+    # the one built on. Rare: build again to record the right one (BLD-23).
+    if [[ "$(podman image inspect --format '{{ '{{.Digest}}' }}' "${BASE_IMAGE}")" != "${BASE_DIGEST}" ]]; then
+        echo "The base image ${BASE_IMAGE} changed during the build; run the build again." >&2
+        exit 1
+    fi
 
 # Split the image for smaller updates (New)!
 rechunk $target_image=image_name $tag=default_tag:

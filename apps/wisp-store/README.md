@@ -31,7 +31,11 @@ where there is no Will.
 - **Send to agent** (D-5.01-5): on Wisp it calls the Shell extension's
   `Ask(prompt)` D-Bus method, which starts a new chat with Will in the
   background with its own taskbar dot. Elsewhere it copies the prompt
-  ("install and download GIMP") to the clipboard.
+  ("install and download GIMP") to the clipboard. The shell answers `Ask`
+  only from `/usr/bin/wisp-store` (EXT-V01): a development build is refused
+  and copies the prompt instead, unless GNOME Shell has
+  `WISP_LINK_CALLERS=<full path to its binary>` in its environment and is in
+  unsafe mode (Looking Glass, `global.context.unsafe_mode = true`).
 - **Skills** (D-5.01-7): from the Hermes skills index (official, trusted
   makers, community), with each skill's `SKILL.md` on its page. With Hermes
   installed, Download runs `hermes skills install`, which scans it first: a
@@ -57,6 +61,12 @@ where there is no Will.
   Anything the store doesn't offer (not open source, another Flatpak source,
   not found) gets a short page saying why, with "Open in GNOME Software" when
   that is installed. One window only: a second run hands its links to it.
+- **Keyboard and screen readers** (A11Y-14, A11Y-15): installs, removals and
+  updates are read out when they start, about halfway and when they end,
+  never every percent; focus stays on the row or the progress bar while a
+  button is busy. Error messages stay until you dismiss them; plain ones go
+  after about 4 s. **Ctrl+plus** and **Ctrl+minus** zoom the window,
+  **Ctrl+0** goes back to normal.
 
 ## Files
 
@@ -90,7 +100,8 @@ Fedora needs `webkit2gtk4.1-devel gtk3-devel libsoup3-devel librsvg2-devel`
 (the Containerfile stage installs them).
 
 For testing, these environment variables point the store elsewhere:
-`WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO` (extensions.gnome.org),
+`WISP_STORE_FLATHUB_API`, `WISP_STORE_EGO` (extensions.gnome.org; debug
+builds only, `cargo test` and `tauri dev`),
 `WISP_STORE_SKILLS_INDEX`, `WISP_STORE_APPSTREAM_DIR`, and
 `WISP_STORE_ON_WISP=1` (act as on Wisp where `/usr/share/wisp` is missing),
 `WISP_STORE_ICON_THEME` and `WISP_STORE_ICON_DIR` (which icon theme to use).

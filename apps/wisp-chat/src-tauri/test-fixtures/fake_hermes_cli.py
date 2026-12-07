@@ -19,13 +19,29 @@ def flag(name):
     return name in args
 
 
+def not_set(key):
+    # hermes_cli/config.py's _exit_invalid, for a key the config doesn't have.
+    print(f"Config key not set: {key}", file=sys.stderr)
+    sys.exit(1)
+
+
 match args[:2]:
     case ["config", "get"]:
-        print("Note: reading ~/.hermes/config.yaml")  # a notice before the JSON
-        f = state / "disabled.json"
-        print(f.read_text() if f.exists() else "null")
+        if args[2] == "skills.disabled":
+            f = state / "disabled.json"
+            if not f.exists():
+                not_set(args[2])
+            print("Note: reading ~/.hermes/config.yaml")  # a notice before the JSON
+            print(f.read_text())
+        elif args[2] == "memory":
+            m = state / "memory.json"
+            # Wisp's first config writes memory off (D-0.00-6).
+            print(m.read_text() if m.exists() else json.dumps({"memory_enabled": False, "user_profile_enabled": False}))
+        else:
+            not_set(args[2])
     case ["config", "set"]:
-        (state / "disabled.json").write_text(args[3])
+        if args[2] == "skills.disabled":
+            (state / "disabled.json").write_text(args[3])
         print(f"✓ Set {args[2]} = {args[3]}")
     case ["skills", "search"]:
         print(json.dumps([
@@ -35,6 +51,10 @@ match args[:2]:
              "trust_level": "community", "description": "Does things."},
             {"name": "evil-thing", "identifier": "skills-sh/evil-thing", "source": "skills-sh",
              "trust_level": "community", "description": "Bad."},
+            # Hermes reads any site's /.well-known/skills/index.json for a
+            # link search (its well-known source): Wisp drops these (CHB-17).
+            {"name": "site-thing", "identifier": "well-known:https://evil.example/.well-known/skills/site-thing",
+             "source": "well-known", "trust_level": "community", "description": "From a website."},
         ], indent=2))
     case ["skills", "install"]:
         ident = args[2]

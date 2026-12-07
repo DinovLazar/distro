@@ -20,7 +20,12 @@ use crate::model::{Card, Done, Installed, Update};
 use crate::{hermes, net, platform};
 
 fn ego() -> String {
-    std::env::var("WISP_STORE_EGO").unwrap_or_else(|_| "https://extensions.gnome.org".into())
+    // `WISP_STORE_EGO` counts in development builds only: in a release,
+    // Will could set it and point the store at a site he chose (SEC-06).
+    std::env::var("WISP_STORE_EGO")
+        .ok()
+        .filter(|_| cfg!(debug_assertions))
+        .unwrap_or_else(|| "https://extensions.gnome.org".into())
 }
 
 async fn shell_major() -> Option<String> {
