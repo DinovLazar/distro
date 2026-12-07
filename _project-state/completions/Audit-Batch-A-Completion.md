@@ -89,6 +89,7 @@ Choices Claude made inside the fixes, all technical and easy to change (no ID of
 - **Test bed:** the headless GNOME Shell 46 bed can no longer build the extension (`St.BoxLayout:orientation` needs GNOME 48 or later). `metadata.json` declares only 51.
 - **Tests:** no JS tests were added to the repo (there is no JS test setup); the harnesses stayed in scratch.
 - **open-questions.md:** the questions in §8 are Q32 to Q35 there; roadmap.md is not edited.
+- **Image build fixed (CI):** main's build has failed since Phase 2.06 merged: Hermes's package manager runs `cua-driver --version` while staging it, and the throwaway Fedora stage had no `libX11.so.6`. The `hermes` stage now installs the X11, Wayland and keyboard libraries cua-driver links (build stage only), and `build.sh` checks them in the image. The same code fix is on batches B and C.
 - **Rebased onto Phase 2.06** (Will's hands, merged while this batch was built): `extension.js` and `wisp-engine.service` kept both sides. Because the extension now stays on through a screen lock (EXT-02), `desktop.js` refuses every call while the screen is locked, stops an action under way before its next key, click or wheel step (a key or button already down is still let go), and hides the blue edge and the Stop pill when the lock comes up. Before this batch the lock switched the whole extension off, which did the same.
 
 ## 5. Changed files
