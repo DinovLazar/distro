@@ -254,7 +254,7 @@ done
 # recorded: it runs again at the next start, and the ones after it wait. An
 # account from before the steps has none recorded, so step 1 runs once there
 # too; it adds only what is still missing, as Wisp always did.
-# Rules for a new step (wisp_defaults_2, then raise WISP_DEFAULTS_LATEST):
+# Rules for a new step (wisp_defaults_3, then raise WISP_DEFAULTS_LATEST):
 #  - Never overwrite a value the user set: look in the raw config.yaml first
 #    and add only what is missing. A key Hermes renamed is for Hermes's own
 #    migration (wisp-engine-migrate), not for a step.

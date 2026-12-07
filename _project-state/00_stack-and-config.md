@@ -427,3 +427,13 @@ A PC that never installed the build from step 2 can't check the new signatures a
 - (g) What `wisp-engine-migrate` calls: `hermes_cli.backup.create_quick_snapshot` (label, hermes_home, keep, max_file_size) and `scripts/docker_config_migrate.py`.
 - (h) Every config key `wisp-engine-setup` writes or `hermes config` gets or sets is one Hermes knows; Wisp's approvals read as manual with a one-hour window; `/usr/lib/wisp/hermes-config-version` matches `DEFAULT_CONFIG`.
 - (i) A config as Wisp writes it, without `_config_version`, migrates with `docker_config_migrate.py` (exit 0, stamped, Wisp's settings kept), and one already at the current version is left alone.
+
+## 2026-12-07 · Batches D and F together: the Phone chat default becomes setup step 2
+
+Recorded when batch F was merged with main, which by then held batches A to E (D-0.00-15). No packages, crates or npm modules added.
+
+| What | Value | Decision |
+|---|---|---|
+| Engine defaults | `WISP_DEFAULTS_LATEST=2` (was 1 in batch F's entry). Step 2, `wisp_defaults_2`, appends a top-level `unauthorized_dm_behavior: ignore` to `config.yaml` unless the key is already set at the top level or under `gateway:`. Batch D's line ran at every start; as a step it runs once per account, so a line the user takes out stays out. All steps run again when `config.yaml` is written new (a new account, or the file deleted). `GATEWAY_ALLOW_ALL_USERS=false` in `~/.hermes/.env` is still added at every start when missing | D-4.04-8, GAP1-06 |
+| Hermes contract | `build_files/hermes-contract.py` also checks `unauthorized_dm_behavior`: in its key list, read by `gateway.config`, in Wisp's config and in the migrate check | D-4.04-8 |
+| Tested against | On the Mac, 2026-12-07, the merged tree: `python3 -m unittest discover -s tests` 330 tests OK (1 skipped); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on every script in `/usr/libexec/wisp` | — |

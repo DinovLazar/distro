@@ -74,6 +74,8 @@
   }
 
   async function cancel() {
+    // Going back is running: closing the card now would hide its outcome.
+    if (busy) return;
     stage = "rows";
     problem = "";
     await tick();
@@ -149,6 +151,7 @@
     disabled={!canGoBack}
     class:dim={!canGoBack}
     aria-expanded={stage === "confirm"}
+    aria-disabled={busy || undefined}
     onclick={stage === "confirm" ? cancel : openCard}
   >
     <span class="hp-row-text">
