@@ -21,6 +21,10 @@
 #    links his personality, notebooks and skills into ~/.hermes, and the
 #    wisp-agent-folder Hermes plugin (enabled once, like self-building) reads
 #    Instructions.md and How I use Wisp.md into every chat.
+#  - The projects folder, ~/Projects (Phase 6.02): wisp-projects-folder makes
+#    it and pins it in Files once; the wisp-projects Hermes plugin (enabled
+#    once, like self-building) lets Will make a project with its own folder
+#    there when a chat turns into new work.
 #  - Will's hands (Phase 2.06): the wisp-desktop plugin (enabled once, like
 #    self-building) gives him the desktop through the Wisp extension, and a
 #    computer_use section lets Hermes's cua-driver read windows through
@@ -36,6 +40,7 @@ chmod 700 "$HERMES_HOME"
 
 # Will's folder first, so Hermes finds SOUL.md, memories and skills in it.
 HERMES_HOME="$HERMES_HOME" /usr/libexec/wisp/wisp-agent-folder setup || true
+/usr/libexec/wisp/wisp-projects-folder setup || true
 
 env_file="$HERMES_HOME/.env"
 touch "$env_file"
@@ -48,7 +53,7 @@ if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
 fi
 
-for name in wisp-autonomy wisp-self-building wisp-agent-folder wisp-desktop; do
+for name in wisp-autonomy wisp-self-building wisp-agent-folder wisp-desktop wisp-projects; do
     plugin="/usr/share/wisp/hermes-plugins/$name"
     if [ -d "$plugin" ] && [ ! -e "$HERMES_HOME/plugins/$name" ]; then
         ln -s "$plugin" "$HERMES_HOME/plugins/$name"
@@ -62,7 +67,7 @@ approvals:
   mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
   timeout: 3600     # no answer in an hour counts as a no
 plugins:
-  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop]
+  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop, wisp-projects]
 YAML
 fi
 
@@ -76,6 +81,9 @@ if ! grep -q 'wisp-agent-folder' "$HERMES_HOME/config.yaml"; then
 fi
 if ! grep -q 'wisp-desktop' "$HERMES_HOME/config.yaml"; then
     "$HERMES_BIN" plugins enable wisp-desktop >/dev/null 2>&1 || true
+fi
+if ! grep -q 'wisp-projects' "$HERMES_HOME/config.yaml"; then
+    "$HERMES_BIN" plugins enable wisp-projects >/dev/null 2>&1 || true
 fi
 
 if ! grep -q '^memory:' "$HERMES_HOME/config.yaml"; then

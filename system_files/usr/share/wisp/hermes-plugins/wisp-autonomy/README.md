@@ -24,7 +24,7 @@ This is a best-effort reading of commands and paths, not a sandbox. Hermes's har
 {"level": "balanced", "free_folders": []}
 ```
 
-`free_folders` will hold the agent folder and the projects folder once they are placed (Q20, Q23). An unknown level counts as Careful; a missing file counts as Balanced.
+The free folders are always the agent folder `~/Will` (Phase 6.01; the files in it that steer Will, such as Personality.md and Memory, still always ask), the projects folder `~/Projects` (Phase 6.02) and the folder of every project in the Wisp app's list (`~/.config/wisp/projects.json`, inside the home folder only). `free_folders` adds more. Making a project for a chat (the `wisp_project` tool of the wisp-projects plugin) counts as changing files in the projects folder, or in the folder the user named for it. An unknown level counts as Careful; a missing file counts as Balanced.
 
 ## Turning it on
 

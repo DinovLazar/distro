@@ -135,7 +135,13 @@ class Levels(unittest.TestCase):
         import tempfile
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump({"level": "FREE", "free_folders": ["~/Will"]}, f)
-        self.assertEqual(policy.load_settings(f.name), policy.Settings("free", ("~/Will",)))
+        os.environ["WISP_PROJECTS_LIST"] = "/nonexistent.json"
+        try:
+            # The agent and projects folders are always free (Phase 6.02); the file adds more.
+            self.assertEqual(policy.load_settings(f.name),
+                             policy.Settings("free", ("~/Will", policy.projects_folder(), "~/Will")))
+        finally:
+            del os.environ["WISP_PROJECTS_LIST"]
         with open(f.name, "w") as g:
             g.write('{"level": "yolo"}')
         self.assertEqual(policy.load_settings(f.name).level, "careful")

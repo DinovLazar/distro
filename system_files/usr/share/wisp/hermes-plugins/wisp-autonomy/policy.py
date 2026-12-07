@@ -39,14 +39,51 @@ LEVELS = (CAREFUL, BALANCED, FREE)
 DEFAULT_LEVEL = BALANCED
 
 # Where the user's choice is kept until the settings app exists (Part 4).
-# {"level": "balanced", "free_folders": ["~/Projects"]}
+# {"level": "balanced", "free_folders": ["~/Some/folder"]}
 SETTINGS_PATH = "~/.config/wisp/autonomy.json"
+
+# The free folders (D-2.01-4): Will's agent folder (Phase 6.01, D-6.01-1) and
+# the projects folder (Phase 6.02), plus the folder of every project in the
+# Wisp app's list (a project can use a folder of the user's choosing). The
+# files in ~/Will that steer Will stay "self" places: those always ask.
+AGENT_FOLDER = "~/Will"
+PROJECTS_LIST = "~/.config/wisp/projects.json"
+
+
+def projects_folder() -> str:
+    return os.environ.get("WISP_PROJECTS_DIR") or "~/Projects"
+
+
+def project_folders(path: str | None = None) -> list[str]:
+    """The folders of the user's projects, inside the home folder only (never
+    the home folder itself)."""
+    path = os.path.expanduser(path or os.environ.get("WISP_PROJECTS_LIST", PROJECTS_LIST))
+    try:
+        with open(path, encoding="utf-8") as f:
+            projects = json.load(f).get("projects") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    home = Path(os.path.expanduser("~"))
+    out = []
+    for p in projects:
+        folder = p.get("folder") if isinstance(p, dict) else None
+        if not isinstance(folder, str) or not folder:
+            continue
+        f = Path(os.path.normpath(os.path.expanduser(folder)))
+        if f.is_absolute() and home in f.parents:
+            out.append(str(f))
+    return out
+
+
+def default_free_folders() -> tuple[str, ...]:
+    return (AGENT_FOLDER, projects_folder(), *project_folders())
 
 
 @dataclass(frozen=True)
 class Settings:
     level: str = DEFAULT_LEVEL
-    # The agent folder and the projects folder (Q20, Q23: not placed yet).
+    # The agent folder, the projects folder and each project's folder; see
+    # default_free_folders. Tests pass their own.
     free_folders: tuple[str, ...] = ()
 
 
@@ -87,12 +124,17 @@ def load_settings(path: str | None = None) -> Settings:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return Settings()
+        return Settings(free_folders=default_free_folders())
+    if not isinstance(data, dict):
+        data = {"level": CAREFUL}
     level = str(data.get("level", DEFAULT_LEVEL)).lower()
     if level not in LEVELS:
         level = CAREFUL  # an unreadable choice falls back to the safest level
     folders = data.get("free_folders") or []
-    return Settings(level=level, free_folders=tuple(str(f) for f in folders if isinstance(f, str)))
+    if not isinstance(folders, list):
+        folders = []
+    own = tuple(str(f) for f in folders if isinstance(f, str))
+    return Settings(level=level, free_folders=default_free_folders() + own)
 
 
 def decide(tool_name: str, args: dict, settings: Settings) -> Verdict | None:
@@ -283,6 +325,17 @@ def _classify(name: str, args: dict, settings: Settings) -> Verdict | None:
         title = " ".join(str(args.get("title", "")).split())[:120] or "A change"
         why = " ".join(str(args.get("why", "")).split())[:300]
         return Verdict("always", "build", f"Change Wisp: {title}", "\n".join(x for x in (why, draft_summary()) if x))
+    if name == "wisp_project":
+        # Making a project's folder (Phase 6.02): free like the projects
+        # folder itself, unless the user named a folder elsewhere.
+        action = str(args.get("action", "start")).lower()
+        name_ = " ".join(str(args.get("name", "")).split())[:80]
+        if action == "undo":
+            return Verdict("careful", "files", "Take back the project Will made", "", "projects")
+        folder = str(args.get("folder", "") or "").strip()
+        if folder:
+            return _path_verdict([folder], HOME, settings, f"Make the project “{name_}” in {folder}")
+        return Verdict("careful", "files", "Make a project", f"“{name_}” in {projects_folder()}", "projects")
     if name == "wisp_build_undo":
         return Verdict("always", "build", "Undo a change Will made to Wisp", str(args.get("id", "")))
     if name in ("memory", "skill_manage"):

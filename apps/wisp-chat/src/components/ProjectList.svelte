@@ -3,8 +3,11 @@
   // (Phase 4.01, D-4.01-3). Phase 4.02: a project is a folder with its
   // chats (D-4.02-1). "New project" asks for a name and makes its folder;
   // clicking a project opens its page inside the panel.
+  // Phase 6.02: the folder is a new one in the projects folder (~/Projects)
+  // unless you pick another, such as code you already have.
   import { tick } from "svelte";
-  import { chatCount, createProject, type Project } from "../lib/projects";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { chatCount, createProject, projectsFolder, shortPath, type Project } from "../lib/projects";
   import Icon from "./Icon.svelte";
 
   let {
@@ -26,12 +29,32 @@
   let name = $state("");
   let busy = $state(false);
   let input = $state<HTMLInputElement>();
+  let root = $state("~/Projects");
+  let folder = $state<string | null>(null); // a folder the user picked
+  let picking = false; // the folder dialog has the focus, so blur is not "done"
+  let row = $state<HTMLDivElement>();
 
   async function startNew() {
     naming = true;
     name = "";
+    folder = null;
+    projectsFolder().then((r) => (root = r)).catch(() => {});
     await tick();
     input?.focus();
+  }
+
+  async function pickFolder() {
+    picking = true;
+    try {
+      const picked = await open({ directory: true, multiple: false, title: "Pick the project’s folder" });
+      if (typeof picked === "string") folder = picked;
+    } catch (e) {
+      onError(String(e));
+    } finally {
+      picking = false;
+      await tick();
+      input?.focus();
+    }
   }
 
   async function create() {
@@ -42,7 +65,7 @@
     }
     busy = true;
     try {
-      const p = await createProject(name);
+      const p = await createProject(name, folder);
       naming = false;
       onCreated(p);
     } catch (e) {
@@ -56,7 +79,17 @@
 <section aria-label="Projects">
   <h3>Projects</h3>
   {#if naming}
-    <div class="row naming">
+    <!-- Leaving the row is "done"; moving to "Other folder…" or its dialog is not. -->
+    <div
+      class="row naming"
+      role="group"
+      aria-label="New project"
+      bind:this={row}
+      onfocusout={(e) => {
+        if (busy || picking || row?.contains(e.relatedTarget as Node | null)) return;
+        name.trim() ? create() : (naming = false);
+      }}
+    >
       <span class="icon new"><Icon name="folder" size={14} /></span>
       <span class="text">
         <input
@@ -74,9 +107,22 @@
               naming = false;
             }
           }}
-          onblur={() => !busy && (name.trim() ? create() : (naming = false))}
         />
-        <span class="about">Gets its own folder in ~/Projects</span>
+        <span class="about where" class:picked={folder}>
+          <span class="path" title={folder ?? undefined}>
+            {folder ? shortPath(folder) : `Gets its own folder in ${root}`}
+          </span>
+          <button
+            class="link"
+            disabled={busy}
+            onmousedown={(e) => e.preventDefault()}
+            onclick={pickFolder}
+          >{folder ? "Change" : "Other folder…"}</button>
+          {#if folder}
+            <button class="link" disabled={busy} onmousedown={(e) => e.preventDefault()}
+              onclick={() => { folder = null; input?.focus(); }}>Use {root}</button>
+          {/if}
+        </span>
       </span>
     </div>
   {:else}
@@ -152,4 +198,16 @@
   }
   input::placeholder { color: var(--t3); font-weight: 400; }
   .naming .about { margin-top: 2px; }
+  .where { display: flex; flex-wrap: wrap; column-gap: 8px; align-items: baseline; min-width: 0; }
+  .where.picked .path { flex-basis: 100%; }
+  .where .path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .link {
+    flex: none;
+    font-size: 12px;
+    color: var(--accent-text);
+    padding: 0;
+    background: none;
+    border: 0;
+  }
+  .link:hover { text-decoration: underline; }
 </style>

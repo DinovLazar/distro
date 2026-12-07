@@ -46,6 +46,7 @@
   import { EFFORTS, modelOptions, prettyModel, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
   import Switch from "./Switch.svelte";
+  import { projectsFolder, setWillMakesProjects, willMakesProjects } from "../lib/projects";
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
@@ -59,6 +60,10 @@
   let options = $state<ModelOptions | null>(null);
   let current = $state<DefaultModel | null>(null);
   let level = $state<Level | null>(null);
+  // Projects (Phase 6.02): Will makes a project for new work on his own.
+  let makesProjects = $state(true);
+  let projectsBusy = $state(false);
+  let projectsRoot = $state("~/Projects");
   let servers = $state<McpServer[] | null>(null);
   let search = $state<WebSearch | null>(null);
   let savingModel = $state(false);
@@ -105,7 +110,23 @@
     if (w.status === "fulfilled") search = w.value;
   }
 
-  onMount(loadMain);
+  onMount(() => {
+    willMakesProjects().then((on) => (makesProjects = on)).catch(() => {});
+    projectsFolder().then((r) => (projectsRoot = r)).catch(() => {});
+    loadMain();
+  });
+
+  async function flipProjects(on: boolean) {
+    projectsBusy = true;
+    try {
+      await setWillMakesProjects(on);
+      makesProjects = on;
+    } catch (e) {
+      problem = String(e);
+    } finally {
+      projectsBusy = false;
+    }
+  }
   onDestroy(() => (stopped = true));
 
   async function go(to: Sub, title: string) {
@@ -704,6 +725,21 @@
         {/each}
       </div>
       <p class="hp-sub pad">On every level Will asks before deleting files, admin changes, money and passwords.</p>
+
+      <h3 class="hp-section">Projects</h3>
+      <div class="hp-row">
+        <span class="hp-row-text">
+          <span class="hp-name">Will makes a project for new work</span>
+          <span class="hp-sub">
+            {#if makesProjects}
+              When a chat turns into something with files of its own, like a website, Will gives it a folder in {projectsRoot} and moves the chat into it.
+            {:else}
+              Will only makes a project when you ask. Otherwise he works where you tell him.
+            {/if}
+          </span>
+        </span>
+        <span class="hp-switch"><Switch on={makesProjects} busy={projectsBusy} label="Will makes a project for new work" onChange={flipProjects} /></span>
+      </div>
 
       <h3 class="hp-section">What Will can use</h3>
       <button class="hp-row click nav" onclick={() => go("apps", "Apps and services")}>
