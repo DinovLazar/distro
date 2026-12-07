@@ -38,6 +38,13 @@ fi
 exit 0
 """
 
+# Hermes's Python for wisp-engine-setup's default steps: the computer-use
+# rules come as a script on stdin, read and left; anything else does nothing.
+FAKE_HERMES_PYTHON = """#!/bin/sh
+cat >/dev/null
+exit 0
+"""
+
 
 def free_port():
     with socket.socket() as s:
@@ -246,6 +253,138 @@ class Check(Env):
                             "--port", str(free_port())], env=self.env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0)
         self.assertTrue(re.search(r"^wisp-engine-check: ", r.stderr, re.M), r.stderr)
+
+
+@unittest.skipUnless(shutil.which("bash") and shutil.which("od"), "needs bash and od")
+class PhoneGate(Env):
+    """Phone chat: only the people on an app's allow list reach Will, and
+    strangers get no pairing code (D-4.04-8, SEC-15)."""
+
+    def setup(self, *extra):
+        # Not a subclass, so Setup's own tests don't run twice. The config
+        # default is Wisp's default step 2 (GAP1-06), after step 1, which
+        # needs Hermes's Python: a stand-in that only reads its script.
+        python = self.home.parent / "hermes-python"
+        if not python.exists():
+            python.write_text(FAKE_HERMES_PYTHON)
+            python.chmod(0o755)
+        return Setup.setup(self, "--hermes-python", str(python), *extra)
+
+    def env_lines(self):
+        return (self.home / ".hermes/.env").read_text().splitlines()
+
+    def config(self):
+        return (self.home / ".hermes/config.yaml").read_text()
+
+    def write_env(self, text):
+        (self.home / ".hermes").mkdir(exist_ok=True)
+        (self.home / ".hermes/.env").write_text(text)
+
+    def test_a_new_setup_refuses_strangers_once(self):
+        for _ in range(2):
+            r = self.setup()
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotIn("lets anyone message Will", r.stderr)
+        self.assertEqual([l for l in self.env_lines() if l.startswith("GATEWAY_ALLOW_ALL_USERS")],
+                         ["GATEWAY_ALLOW_ALL_USERS=false"])
+        self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
+                         ["unauthorized_dm_behavior: ignore"])
+
+    def test_an_allow_all_value_is_kept_and_logged(self):
+        self.write_env("API_SERVER_ENABLED=true\nGATEWAY_ALLOW_ALL_USERS=true\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wisp: GATEWAY_ALLOW_ALL_USERS lets anyone message Will on phone apps", r.stderr)
+        self.assertEqual([l for l in self.env_lines() if l.startswith("GATEWAY_ALLOW_ALL_USERS")],
+                         ["GATEWAY_ALLOW_ALL_USERS=true"])
+
+    def test_an_app_that_lets_anyone_in_is_logged(self):
+        self.write_env("TELEGRAM_ALLOW_ALL_USERS=1\nSLACK_ALLOW_ALL_USERS=\"Yes\"\nDISCORD_ALLOW_ALL_USERS=false\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("wisp: TELEGRAM_ALLOW_ALL_USERS lets anyone message Will on phone apps", r.stderr)
+        self.assertIn("wisp: SLACK_ALLOW_ALL_USERS lets anyone message Will on phone apps", r.stderr)
+        self.assertNotIn("DISCORD_ALLOW_ALL_USERS", r.stderr)
+        self.assertNotIn("wisp: GATEWAY_ALLOW_ALL_USERS", r.stderr)
+        self.assertIn("TELEGRAM_ALLOW_ALL_USERS=1", self.env_lines())
+        self.assertIn("GATEWAY_ALLOW_ALL_USERS=false", self.env_lines())
+
+    def test_a_last_line_without_a_newline_stays_whole(self):
+        # A hand edit can leave .env without a final newline (SEC-15).
+        self.write_env("API_SERVER_ENABLED=true\nAPI_SERVER_KEY=k\nTELEGRAM_BOT_TOKEN=123:abc")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = self.env_lines()
+        self.assertIn("TELEGRAM_BOT_TOKEN=123:abc", lines)
+        self.assertIn("GATEWAY_ALLOW_ALL_USERS=false", lines)
+        self.assertTrue((self.home / ".hermes/.env").read_text().endswith("\n"))
+
+    def test_a_new_env_without_a_newline_gets_its_keys_on_lines_of_their_own(self):
+        self.write_env("TELEGRAM_ALLOWED_USERS=123")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        lines = self.env_lines()
+        self.assertIn("TELEGRAM_ALLOWED_USERS=123", lines)
+        self.assertIn("API_SERVER_ENABLED=true", lines)
+        self.assertIn("GATEWAY_ALLOW_ALL_USERS=false", lines)
+        self.assertTrue(any(re.fullmatch(r"API_SERVER_KEY=[0-9a-f]{64}", l) for l in lines), lines)
+
+    def test_every_form_hermes_reads_counts_as_a_choice(self):
+        for line in ("export GATEWAY_ALLOW_ALL_USERS=true", " GATEWAY_ALLOW_ALL_USERS = true"):
+            with self.subTest(line=line):
+                self.write_env(f"API_SERVER_ENABLED=true\n{line}\n")
+                r = self.setup()
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("wisp: GATEWAY_ALLOW_ALL_USERS lets anyone message Will on phone apps", r.stderr)
+                self.assertNotIn("GATEWAY_ALLOW_ALL_USERS=false", self.env_lines())
+
+    def test_everyone_in_the_shared_list_is_logged(self):
+        self.write_env('GATEWAY_ALLOWED_USERS="123,*"\nTELEGRAM_ALLOWED_USERS=456\n')
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn('wisp: GATEWAY_ALLOWED_USERS has "*"', r.stderr)
+        self.write_env("GATEWAY_ALLOWED_USERS=123\n")
+        r = self.setup()
+        self.assertNotIn("GATEWAY_ALLOWED_USERS", r.stderr)
+
+    def test_taking_the_line_out_later_sticks(self):
+        # It is default step 2 (GAP1-06): it runs once, and what the user
+        # does with config.yaml after that is theirs.
+        self.setup()
+        config = self.home / ".hermes/config.yaml"
+        config.write_text(re.sub(r"(?m)^unauthorized_dm_behavior: ignore\n", "", config.read_text()))
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotRegex(self.config(), r"(?m)^unauthorized_dm_behavior:")
+
+    def test_a_choice_under_gateway_is_left_alone(self):
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n"
+            "gateway:\n  unauthorized_dm_behavior: pair\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(re.findall(r"^\s*unauthorized_dm_behavior:.*$", self.config(), re.M),
+                         ["  unauthorized_dm_behavior: pair"])
+
+    def test_one_apps_own_choice_still_gets_the_default(self):
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n"
+            "platforms:\n  telegram:\n    unauthorized_dm_behavior: pair\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
+                         ["unauthorized_dm_behavior: ignore"])
+
+    def test_a_choice_in_the_config_is_left_alone(self):
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\nunauthorized_dm_behavior: decline\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
+                         ["unauthorized_dm_behavior: decline"])
 
 
 if __name__ == "__main__":

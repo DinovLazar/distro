@@ -161,6 +161,14 @@ fn harness_against_stand_ins() {
         let hits = serde_json::to_value(skills::search_skills("slides".into()).await.unwrap()).unwrap();
         assert_eq!(hits[0]["identifier"], "official/creative/pptx-maker");
         assert_eq!(hits[0]["trust"], "builtin");
+        // CHB-17: a skill read from some website is not offered, and a link
+        // is not searched for (Hermes would read that site's skill list).
+        assert_eq!(hits.as_array().unwrap().len(), 3, "{hits}");
+        assert!(!hits.to_string().contains("well-known"), "{hits}");
+        assert!(skills::search_skills("https://evil.example".into()).await.is_err());
+        assert!(skills::search_skills("HTTP://evil.example/.well-known/skills".into()).await.is_err());
+        assert!(!calls(&state).contains("evil.example"));
+        assert!(skills::search_skills("http requests".into()).await.is_ok());
 
         let ok = serde_json::to_value(skills::install_skill("official/creative/pptx-maker".into(), false).await.unwrap()).unwrap();
         assert_eq!(ok["kind"], "installed");
@@ -173,6 +181,13 @@ fn harness_against_stand_ins() {
         let no = serde_json::to_value(skills::install_skill("skills-sh/evil-thing".into(), true).await.unwrap()).unwrap();
         assert_eq!(no["kind"], "blocked", "{no}");
         assert!(no["message"].as_str().unwrap().contains("4 risky patterns"));
+        // CHB-17: only what a hub search offered; never a link.
+        assert!(skills::install_skill("https://example.com/evil".into(), false).await.is_err());
+        assert!(skills::install_skill("official/never/seen".into(), false).await.is_err());
+        let site = "well-known:https://evil.example/.well-known/skills/site-thing";
+        assert!(skills::install_skill(site.into(), false).await.is_err());
+        assert!(!calls(&state).contains("example.com/evil") && !calls(&state).contains("never/seen"));
+        assert!(!calls(&state).contains("evil.example"));
 
         // --- Plugins ---
         let list = serde_json::to_value(plugins::list_plugins().await.unwrap()).unwrap();
@@ -193,6 +208,9 @@ fn harness_against_stand_ins() {
         plugins::install_plugin(None, Some("github.com/someone/hermes-thing/".into())).await.unwrap();
         assert!(calls(&state).contains("plugins install https://github.com/someone/hermes-thing --enable --yes-deps"));
         assert!(plugins::install_plugin(None, Some("https://example.com/x/y".into())).await.is_err());
+        // CHB-17: a link given as a catalog name doesn't skip the GitHub path.
+        assert!(plugins::install_plugin(Some("https://evil.example/x.git".into()), None).await.is_err());
+        assert!(!calls(&state).contains("evil.example"));
         assert!(plugins::remove_plugin("wisp-autonomy".into()).await.is_err());
         plugins::remove_plugin("a11y-lens".into()).await.unwrap();
     });

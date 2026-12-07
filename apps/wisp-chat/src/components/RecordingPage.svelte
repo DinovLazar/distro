@@ -7,7 +7,7 @@
   // it (D-4.07-5). At most `picture_limit` pictures go, spread over the job
   // (CHB-30). The recording stays on this PC until it is deleted here, also
   // when it can't be opened.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { asEngineError, imagePreview } from "../lib/engine";
   import {
     deleteRecording,
@@ -48,6 +48,10 @@
   let confirmDelete = $state(false);
   let big = $state<RecordingStep | null>(null);
   let bigPicture = $state("");
+  // The bigger picture is a dialog: focus goes into it and comes back to
+  // the picture that opened it (A11Y-13).
+  let opener: HTMLElement | null = null;
+  let bigClose = $state<HTMLButtonElement>();
 
   const kept = $derived((rec?.steps ?? []).filter((s) => !s.left_out));
   const keptShots = $derived(kept.filter((s) => s.shot).length);
@@ -146,10 +150,13 @@
     }
   }
 
-  async function openBig(step: RecordingStep) {
+  async function openBig(step: RecordingStep, from: HTMLElement) {
     if (!step.shot) return;
+    opener = from;
     big = step;
     bigPicture = pictures[step.n] ?? "";
+    await tick();
+    bigClose?.focus();
     try {
       bigPicture = await imagePreview(step.shot);
     } catch {
@@ -157,10 +164,24 @@
     }
   }
 
-  function closeBig(e?: Event) {
+  async function closeBig(e?: Event) {
     e?.stopPropagation();
     big = null;
     bigPicture = "";
+    await tick();
+    opener?.focus();
+    opener = null;
+  }
+
+  // Escape closes it here, before the panel's own Escape goes back a page;
+  // Tab stays on its one button, as in any dialog that holds the focus.
+  function bigKeys(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      closeBig(e);
+    } else if (e.key === "Tab") {
+      e.preventDefault();
+      bigClose?.focus();
+    }
   }
 
   /** Called by the panel's back arrow and Esc: true if handled here. */
@@ -223,6 +244,8 @@
       />
     </label>
     <p class="meta">{whenRecorded(rec.started)} · {duration(rec.seconds)} · {kept.length} of {rec.steps.length} steps</p>
+    <!-- What a recording can't see, said where the steps are checked (A11Y-16). -->
+    <p class="meta">The steps show your clicks and what you typed. Enter, Tab and keyboard shortcuts in apps aren’t recorded, so tell Will about those in the chat after you press Teach Will.</p>
 
     {#if hearing}
       <div class="hp-loading"><span class="hp-spin"></span>Writing down what you said, on this PC…</div>
@@ -232,7 +255,7 @@
         <button class="inline" onclick={hear}>Try again</button>
       </p>
     {/if}
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
 
     {#if rec.steps.length === 0}
       <p class="hp-empty">No steps were recorded. Start a new recording from the Skills page.</p>
@@ -249,11 +272,12 @@
             <button
               class="leave"
               title={step.left_out ? "Put this step back" : "Leave this step out"}
+              aria-label={step.left_out ? `Put back step ${step.n}` : `Leave out step ${step.n}`}
               onclick={() => toggle(step)}>{step.left_out ? "Put back" : "Leave out"}</button
             >
           </div>
           {#if !step.left_out && pictures[step.n]}
-            <button class="shot" title="See it bigger" onclick={() => openBig(step)}>
+            <button class="shot" title="See it bigger" onclick={(e) => openBig(step, e.currentTarget)}>
               <img src={pictures[step.n]} alt="Screenshot of step {step.n}" />
               {#if step.mark}
                 <span class="ring" style:left="{step.mark[0] * 100}%" style:top="{step.mark[1] * 100}%"></span>
@@ -290,17 +314,23 @@
 {/if}
 
 {#if big}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="lightbox" onclick={closeBig}>
-    <figure>
-      <span class="frame">
-        <img src={bigPicture} alt="Screenshot of step {big.n}" />
-        {#if big.mark}
-          <span class="ring big-ring" style:left="{big.mark[0] * 100}%" style:top="{big.mark[1] * 100}%"></span>
-        {/if}
-      </span>
-      <figcaption>{big.n}. {big.text}</figcaption>
-    </figure>
+  <!-- The dark backdrop closes it on a click, like before; the keyboard
+       has Escape and the Close button. -->
+  <div class="lightbox" role="presentation" onclick={closeBig} onkeydown={bigKeys}>
+    <div class="big" role="dialog" aria-modal="true" aria-label="Screenshot of step {big.n}">
+      <figure>
+        <span class="frame">
+          <img src={bigPicture} alt="Screenshot of step {big.n}" />
+          {#if big.mark}
+            <span class="ring big-ring" style:left="{big.mark[0] * 100}%" style:top="{big.mark[1] * 100}%"></span>
+          {/if}
+        </span>
+        <figcaption>{big.n}. {big.text}</figcaption>
+      </figure>
+      <button bind:this={bigClose} class="big-close" title="Close" aria-label="Close" onclick={closeBig}>
+        <Icon name="close" size={12} />
+      </button>
+    </div>
   </div>
 {/if}
 
@@ -397,7 +427,7 @@
   .fine { font-size: 11.5px; line-height: 1.45; color: var(--t3); padding: 0 2px; }
 
   .delete { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12.5px; padding: 2px 0; }
-  .danger { color: var(--danger); }
+  .danger { color: var(--wisp-danger-text); } /* A11Y-V01 */
   .danger:hover { background: rgba(194, 65, 45, 0.08); }
 
   .lightbox {
@@ -410,7 +440,24 @@
     background: rgba(17, 18, 20, 0.55);
     cursor: zoom-out;
   }
+  .big { max-width: 100%; max-height: 100%; display: flex; }
   .lightbox figure { margin: 0; display: flex; flex-direction: column; gap: 10px; max-width: 100%; max-height: 100%; }
+  .big-close {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: rgba(17, 18, 20, 0.55);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
+    cursor: pointer;
+  }
+  .big-close:hover { background: rgba(17, 18, 20, 0.8); }
+  .big-close:focus-visible { outline-color: #fff; }
   .frame { position: relative; display: inline-block; line-height: 0; align-self: center; }
   .frame img {
     display: block;

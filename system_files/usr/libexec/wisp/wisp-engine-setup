@@ -40,6 +40,12 @@
 #    the next start. When this run writes a new config.yaml (a new account,
 #    or one deleted to reset Will's settings), all the steps run again, so
 #    the new file is off by default too.
+#  - Phone chat (D-4.04-8, SEC-15): only the people on an app's allow list
+#    reach Will. ~/.hermes/.env says GATEWAY_ALLOW_ALL_USERS=false (checked
+#    at every start), and default step 2 adds config.yaml
+#    unauthorized_dm_behavior: ignore, so strangers get no answer and no
+#    pairing code. An allow-all value already in .env is the user's own and
+#    stays; it is logged, like a "*" in GATEWAY_ALLOWED_USERS.
 #  - The approval key (D-2.05-5, SEC-05): a new random key at every start in
 #    /run/user/<uid>/wisp/approval.key (0600, folder 0700). Only answers to
 #    Will's questions that carry it are accepted (wisp-autonomy's guard.py);
@@ -90,12 +96,29 @@ HERMES_HOME="$HERMES_HOME" /usr/libexec/wisp/wisp-agent-folder setup || true
 env_file="$HERMES_HOME/.env"
 touch "$env_file"
 chmod 600 "$env_file"
+
+# A line Hermes reads as setting this key in .env: plain, after "export",
+# or with spaces round the "=" (its own _env_line_defines_key).
+env_sets() {
+    grep -Eq "^[[:space:]]*(export[[:space:]]+)?$1[[:space:]]*=" "$env_file"
+}
+
+# Add a line to .env. A hand edit can leave the last line without a newline;
+# the new line would then join it and spoil both, so end that line first, as
+# Hermes's own writer does (SEC-15).
+env_append() {
+    if [ -s "$env_file" ] && [ -n "$(tail -c1 "$env_file")" ]; then
+        printf '\n' >> "$env_file"
+    fi
+    printf '%s\n' "$1" >> "$env_file"
+}
+
 if ! grep -q '^API_SERVER_ENABLED=' "$env_file"; then
-    printf 'API_SERVER_ENABLED=true\n' >> "$env_file"
+    env_append 'API_SERVER_ENABLED=true'
 fi
 if ! grep -q '^API_SERVER_KEY=' "$env_file"; then
     key="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
-    printf 'API_SERVER_KEY=%s\n' "$key" >> "$env_file"
+    env_append "API_SERVER_KEY=$key"
 fi
 
 # The approval key: new at every start, written whole (a temp file, then a
@@ -205,6 +228,26 @@ if [ "$mode" != manual ]; then
     echo 'wisp: approvals.mode is not manual; Will’s safety questions are off' >&2
 fi
 
+# Phone chat (D-4.04-8): Hermes already refuses senders who aren't on an
+# allow list; saying so in .env keeps an allow_all_users line in config.yaml
+# from opening it (an explicit .env value wins). A value already there, on
+# any app, is the user's own choice and stays, but one that lets everyone
+# in is logged, and so is a "*" (everyone) in GATEWAY_ALLOWED_USERS, which
+# Hermes adds to every app's list.
+if ! env_sets GATEWAY_ALLOW_ALL_USERS; then
+    env_append 'GATEWAY_ALLOW_ALL_USERS=false'
+fi
+grep -E '^[[:space:]]*(export[[:space:]]+)?([A-Z_]*ALLOW_ALL_USERS|GATEWAY_ALLOWED_USERS)[[:space:]]*=' "$env_file" |
+while IFS= read -r line; do
+    name="$(printf '%s' "${line%%=*}" | sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/[[:space:]]*$//')"
+    value="$(printf '%s' "${line#*=}" | sed -E 's/[[:space:]]+#.*$//' | tr -d "\"'[:space:]" | tr '[:upper:]' '[:lower:]')"
+    case "$name:$value" in
+        GATEWAY_ALLOWED_USERS:*'*'*) echo "wisp: GATEWAY_ALLOWED_USERS has \"*\", which lets anyone message Will on phone apps" >&2 ;;
+        GATEWAY_ALLOWED_USERS:*) ;;
+        *:true|*:1|*:yes) echo "wisp: $name lets anyone message Will on phone apps" >&2 ;;
+    esac
+done
+
 # Wisp's defaults for Will's engine, as numbered steps (GAP1-06). The stamp
 # in ~/.hermes records the last step that worked (wisp-engine-migrate
 # defaults); the steps after it run once, in order. A step that fails is not
@@ -218,7 +261,7 @@ fi
 #  - A step may run again after a half-done try, so every part of it must be
 #    safe to repeat.
 #  - Return non-zero if any part failed, and say on stderr what failed.
-WISP_DEFAULTS_LATEST=1
+WISP_DEFAULTS_LATEST=2
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
 
 # Step 1: the defaults Wisp wrote before the steps existed, unchanged.
@@ -318,6 +361,29 @@ PY
     fi
 
     return "$failed"
+}
+
+# Step 2 (D-4.04-8, SEC-15): Hermes answers a stranger with a pairing code,
+# and on WhatsApp it does so even past an allow list. Wisp has no way to
+# approve one, so strangers get no answer at all. A config that already
+# says, at the top or under gateway:, is left alone (an app's own setting
+# wins over either anyway).
+wisp_defaults_2() {
+    local config="$HERMES_HOME/config.yaml"
+    if awk '/^[^[:space:]#]/ { top = $0 }
+            /^unauthorized_dm_behavior:/ || (/^[[:space:]]+unauthorized_dm_behavior:/ && top ~ /^gateway:/) { found = 1 }
+            END { exit !found }' "$config"; then
+        return 0
+    fi
+    cat >> "$config" <<'YAML' || {
+
+# Strangers who message Will on a phone app get no answer and no pairing
+# code: only the people on the app's allow list can talk to him.
+unauthorized_dm_behavior: ignore
+YAML
+        echo "wisp: could not tell Will's engine to ignore strangers on phone apps (unauthorized_dm_behavior)" >&2
+        return 1
+    }
 }
 
 defaults_done="$("$migrate" defaults --hermes-home "$HERMES_HOME" </dev/null || true)"

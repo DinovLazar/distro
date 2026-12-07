@@ -131,6 +131,8 @@
   }
 </script>
 
+<!-- Not a click-only element: it only hears Escape bubbling up from the
+     real controls inside it, to go back a page. -->
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div class="harness" onkeydown={onKey}>
   <div class="panel-head" data-tauri-drag-region>
@@ -142,7 +144,8 @@
     {:else}
       <h2 data-tauri-drag-region>Harness</h2>
     {/if}
-    <button class="close" title="Close" aria-label="Close" onclick={onClose}>
+    <!-- It closes the whole window, so it says so (A11Y-21). -->
+    <button class="close" title="Close Wisp" aria-label="Close Wisp" onclick={onClose}>
       <Icon name="close" size={10} />
     </button>
   </div>

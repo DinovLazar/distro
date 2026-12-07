@@ -29,7 +29,7 @@ futures-util = "0.3"
 # PackageKit, rpm-ostree, GNOME Shell's extensions service and the Wisp link.
 zbus = { version = "5", features = ["p2p"] }
 # The distro's AppStream catalog (XML, gzipped) and DEP-11 YAML on Debian.
-quick-xml = "0.37"
+quick-xml = "0.41"
 flate2 = "1"
 serde_yaml_ng = "0.10"
 base64 = "0.22"

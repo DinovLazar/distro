@@ -12,6 +12,13 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   extension. Each chat is a Hermes session with its own id (`wisp-…`).
 - Streams Will's answer as Markdown (marked + DOMPurify), shows what Will is
   doing ("Running a command", "Searching the web") and has a stop button.
+  Raw HTML in an answer shows as text (marked escapes it), and DOMPurify keeps
+  only an allow list of Markdown's own tags and attributes, so an answer can't
+  restyle the window or add a form (CHF-01, `src/lib/markdown.ts`). Links keep
+  only `http(s)` and `mailto` addresses, and a link's tooltip is always where
+  it really goes; pictures show as links to them. A bare `<br>` in a table
+  cell stays a line break, and characters that reorder text show as their
+  codes in code (⟨U+202E⟩), so copied code is what was on screen.
 - **Links** in an answer open in the browser, never in the window: web
   (`http`, `https`) and mail links only (D-3.01-7). Any other link, such as a
   local file, shows a short note instead of doing nothing (CHF-25).
@@ -146,8 +153,15 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     filter.
   - **Phone chat**: Telegram (quick QR through Nous Research's setup service,
     or a BotFather key), WhatsApp (QR, your own number or one just for Will),
-    Signal, Discord and Slack (a short form); switches and Forget. A change
-    that needs Will's engine to restart waits until Will is free, so a task
+    Signal, Discord and Slack (a short form); switches and Forget. Every app
+    needs "Who may talk to Will" before it can be turned on (D-4.04-8);
+    WhatsApp has "Allowed numbers" for a number just for Will (with your own
+    number, it is filled in for you). `wisp-engine-setup` writes
+    `GATEWAY_ALLOW_ALL_USERS=false` and `unauthorized_dm_behavior: ignore`, so
+    Will ignores everyone else (SEC-15). Link always starts a fresh WhatsApp
+    link; Forget asks you to log out the linked device in WhatsApp's
+    Settings > Linked devices (CHB-27). A change that needs Will's engine to
+    restart waits until Will is free, so a task
     isn't cut off: the page says so, and the window restarts it once no dot
     and no chat on Hermes's side (a phone chat, a scheduled job) is busy
     (CHB-07). If the window closes first, the change starts with Will's next
@@ -162,12 +176,37 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
     what going back forgets, then asks for an administrator's password
     (`wisp-go-back` through pkexec) and starts at the next restart
     (D-1.02-4).
+- **What the window may ask of the engine** (audit batch D, SEC-20):
+  `image_preview` only reads real pictures (png, jpg, gif, webp, bmp, checked
+  by their first bytes, in the file it actually opened) and never from Wisp's
+  or Will's settings folders, except Hermes's copies of pictures sent in chats
+  (`cache/images`, `cache/documents/native-inputs`) (CHB-13); chat and run ids
+  are checked before they reach an engine URL (CHB-14); plugins install by
+  catalog name or GitHub link only, skills only from a hub search (a search
+  for a link, which would read that website's own skill list, is refused),
+  MCP apps only from the catalog, with its own keys (CHB-17).
 - **Memory** (Phase 4.05, D-4.05-1 to 4), off by default: one switch (Hermes's
   `memory.memory_enabled` and `user_profile_enabled`, through `hermes serve`),
   then Will's two notebooks, "About you" (`~/.hermes/memories/USER.md`) and
   "Will's notes" (`MEMORY.md`), each line to change or forget, a box to add
   one, how full each is, and Forget everything (`memory.rs`, which takes
   Hermes's own lock file). Changes reach Will in the next new chat.
+- **Keyboard and screen readers** (D-2.05-9, A11Y-04, A11Y-05, A11Y-15):
+  - The chat is a log that isn't read word by word: one live region says when
+    Will starts thinking, answers (with the first sentence) or hits a problem.
+  - A question from Will is announced ("Will needs your yes: …"). Its card
+    takes the keyboard, on **Deny** (never Allow), only when the keyboard
+    isn't busy elsewhere: from nowhere, the chat or another question. In the
+    message box it stays there (Shift+Tab reaches the card), so the next keys
+    are a message, not an answer. The 700 ms arming holds for keys too.
+  - Send turns into Stop on the same button; for 600 ms after that, a second
+    click or Enter doesn't stop the run it just started.
+  - Error notes stay until you dismiss them; plain notes go after about 4 s.
+  - **Ctrl+plus** and **Ctrl+minus** zoom the window, **Ctrl+0** goes back to
+    normal; text also follows GNOME's Large Text.
+  - Menus and popovers take the focus, move with the arrow keys, close with
+    Escape and give the focus back. "How careful Will is" moves with the
+    arrows and chooses with Space or Enter, so a stray arrow can't change it.
 
 ## Files
 
@@ -175,7 +214,7 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
 | `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `UsagePage`, `ActivityPage`, `PhonePage` and `SettingsPage` (Phase 4.04), `MemoryPage` (Phase 4.05), `RecordingPage` and `TaughtSkill` (Phase 4.07), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `taught.ts` (the taught skill's View and Undo, 4.07), `motion.ts` (shared transitions) |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `taught.ts` (the taught skill's View and Undo, 4.07), `motion.ts` (shared transitions), `a11y.svelte.ts` (the screen-reader announcer and the keyboard actions for menus, popovers and radio groups) |
 | `src/harness.css` | Shared look of the harness pages (4.03) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |
@@ -190,8 +229,9 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 | `src-tauri/src/voice.rs` | Recording and local transcription |
 | `src-tauri/src/recordings.rs`, `taught.rs` | Skill recordings (4.07): the check page, the lesson for Will, and Undo for the skill he saves |
 | `src-tauri/src/link.rs` | D-Bus link to the taskbar dots (Phase 3.02) and the window move for extended-view (3.03) |
-| `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all` |
-| `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP |
+| `src-tauri/src/lib.rs` | Commands, attachments, `--chat`, `--run`, `--all`; `wisp-stay-in-app`, the navigation guard: the window only ever shows Wisp's own pages (SEC-10) |
+| `src-tauri/tauri.conf.json` | Window (760 × 820, no system frame, 20 px corners drawn by the app), CSP: no `<style>` elements but the app's own files (`style-src-elem 'self'`; `style=""` attributes stay allowed for Svelte), and no forms, frames, plugins or `<base>` (`form-action`, `frame-src`, `object-src`, `base-uri 'none'`); `devCsp` is the same with `<style>` elements allowed, for a development page Tauri serves itself (on Linux desktop, `tauri dev` loads Vite's page straight from its server) |
+| `src/lib/markdown.test.ts`, `markdown.wiring.test.ts`, `vitest.config.ts` | Unit tests (`npm test`): hostile HTML in answers stays text, the sanitizer's allow list and hook, and how `renderMarkdown` calls DOMPurify (GAP3-10) |
 
 Colours and sizes come from `design/tokens/tokens.css`; Inter and JetBrains
 Mono are bundled (`@fontsource-variable`, SIL OFL 1.1).
@@ -206,10 +246,24 @@ npm ci
 npx tauri dev                        # live reload
 npx tauri build --no-bundle          # -> src-tauri/target/release/wisp-chat
 npm run check                        # type check
+npm test                             # unit tests (vitest + happy-dom, src/**/*.test.ts)
 (cd src-tauri && cargo test)         # projects store
 # against a running Hermes with chats wisp-a and wisp-b:
 (cd src-tauri && cargo test -- --ignored old_chats_live)
 ```
+
+`.github/workflows/checks.yml` runs `npm test` on every pull request, with
+`npm audit` and cargo-deny (rules in `deny.toml` at the repo root) for both
+apps. happy-dom can't run DOMPurify, so the tests check how `renderMarkdown`
+calls it with a stand-in, and the whole answer path is checked in the VM.
+
+The shell extension answers only `/usr/bin/wisp-chat` (EXT-V01). A
+development build's calls to it are refused, so its taskbar dots,
+extended-view's window move and skill recording quietly stay off. To try
+those from `npx tauri dev`, give GNOME Shell
+`WISP_LINK_CALLERS=<full path to src-tauri/target/debug/wisp-chat>` in its
+environment (a file in `~/.config/environment.d/`, then log in again) and
+put it in unsafe mode (Looking Glass, `global.context.unsafe_mode = true`).
 
 The image build compiles it in its own Fedora 45 stage (`Containerfile`,
 D-3.01-3) and installs `/usr/bin/wisp-chat`, the launcher and the icon

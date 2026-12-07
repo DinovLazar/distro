@@ -18,25 +18,44 @@
 //
 // The popup drops down by itself but does not take the keyboard: a stray
 // Enter typed into another app can never answer it (the user, 5 Dec).
+// The keyboard comes to it only on purpose (D-2.05-9): Super+Y,
+// Ctrl+Alt+Tab, or Answer on its notification; or by itself while a screen
+// reader is on. Then Deny has the focus, never Allow.
 // Its buttons arm a moment after it opens or shows a different question
-// (D-2.05-6), so a double-click or a click meant for the app underneath
-// cannot answer a question nobody has read.
+// (D-2.05-6), so a double-click, a click meant for the app underneath, or a
+// key pressed for something else cannot answer a question nobody has read.
 
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import Meta from 'gi://Meta';
 import Pango from 'gi://Pango';
+import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 // How the popup appears when Will asks:
-//   'auto'     - drops down by itself, does not take the keyboard
-//   'dot'      - only the dot blinks; the popup opens from the widget
-//   'keyboard' - drops down by itself and takes the keyboard
-//                (Enter allows once, Escape denies)
+//   'auto' - drops down by itself, does not take the keyboard
+//   'dot'  - only the dot blinks; the popup opens from the widget
 export const OPEN_MODE = 'auto';
+
+// The "Answer Will" shortcut, Super+Y by default (D-2.05-9), in
+// /usr/share/glib-2.0/schemas/org.gnome.shell.extensions.wisp-spotlight.gschema.xml.
+const SCHEMA_ID = 'org.gnome.shell.extensions.wisp-spotlight';
+const ANSWER_KEY = 'answer-will';
+// GNOME's "Screen Reader" switch.
+const A11Y_APPS_SCHEMA = 'org.gnome.desktop.a11y.applications';
+const SCREEN_READER_KEY = 'screen-reader-enabled';
+
+// Keys that press a focused button, as St.Button takes them.
+const PRESS_KEYS = new Set([
+    Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_ISO_Enter, Clutter.KEY_space,
+]);
+// A key's own repeats while it is held down.
+const REPEATED = Clutter.EventFlags?.FLAG_REPEATED ?? 0;
 
 // Hermes counts a request nobody answers as a no. Wisp sets this to an hour
 // (approvals.timeout: 3600); the event says the real value when it has one.
@@ -52,8 +71,12 @@ const SHOW_MS = 200;
 const HIDE_MS = 150;
 const NEXT_MS = 180; // the next question slides in when one is answered
 // The buttons take no clicks for this long after the popup opens or shows a
-// different question (EXT-03, D-2.05-6). Escape still denies.
+// different question (EXT-03, D-2.05-6). Escape still denies, except while
+// the popup has just taken the keyboard by itself (_onKeyPress).
 const ARM_MS = 700;
+// With a screen reader on and another part of GNOME holding the keyboard
+// (the Super bar, a menu), the popup looks this often for it to let go.
+const FOCUS_WAIT_MS = 250;
 
 // The plugin ends its text with a tag line, "[wisp-ask]" or
 // "[wisp-always:delete]": Hermes's run API does not pass the rule key on.
@@ -125,6 +148,7 @@ export class ApprovalRequest {
         const timeout = Number(event.timeout_s) || DEFAULT_TIMEOUT_S;
         this.expiresAt = GLib.get_monotonic_time() + timeout * GLib.USEC_PER_SEC;
         this.expireId = 0;
+        this.notice = null; // its notification, while it shows (D-2.05-9)
     }
 
     get secondsLeft() {
@@ -144,6 +168,7 @@ export class ApprovalPopups {
     // the answer didn't reach Will (EXT-08).
     constructor(anchor, iconFile, onAnswer) {
         this._anchor = anchor;
+        this._iconFile = iconFile;
         this._onAnswer = onAnswer;
         this._queue = [];
         this._current = null;
@@ -153,12 +178,18 @@ export class ApprovalPopups {
         this._destroyed = false;
         this._armId = 0;
         this._armedUntil = 0; // monotonic µs; clicks before this are ignored
+        this._keyDown = null; // {button, request}: a key press on a button
+        this._autoFocus = false; // the keyboard came by itself (screen reader)
+        this._focusWaitId = 0;
+        this._returnTo = null; // the window the keyboard goes back to
+        this._returnToId = 0;
 
+        // Not focusable itself: St moves the focus with Tab and the arrows
+        // only inside a group whose root doesn't take the focus.
         this.actor = new St.BoxLayout({
             style_class: 'wisp-approval',
             orientation: Clutter.Orientation.VERTICAL,
             reactive: true,
-            can_focus: true,
             track_hover: true,
             visible: false,
             accessible_role: Atk.Role.DIALOG,
@@ -213,13 +244,20 @@ export class ApprovalPopups {
         this._detail.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
         const detailBox = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
         detailBox.add_child(this._detail);
+        // It takes the keyboard too, so all of a long command can be read
+        // without a mouse: the arrows, Page Up/Down, Home and End scroll it
+        // (A11Y-V02).
         this._detailScroll = new St.ScrollView({
             style_class: 'wisp-approval-detail-scroll',
             hscrollbar_policy: St.PolicyType.NEVER,
             vscrollbar_policy: St.PolicyType.AUTOMATIC,
             overlay_scrollbars: true,
+            can_focus: true,
+            accessible_name: 'What Will wants to run',
             child: detailBox,
         });
+        this._detailScroll.connect('key-press-event',
+            (_s, event) => this._onDetailKey(event));
         body.add_child(this._detailScroll);
         this._note = new St.Label({style_class: 'wisp-approval-note'});
         this._note.clutter_text.line_wrap = true;
@@ -243,6 +281,10 @@ export class ApprovalPopups {
                 can_focus: true,
             });
             b.connect('clicked', () => this._answer(choice));
+            // Enter and Space press it like a click, under the same arming:
+            // see _onButtonKey().
+            b.connect('key-press-event', (_b, event) => this._onButtonKey(b, choice, event, true));
+            b.connect('key-release-event', (_b, event) => this._onButtonKey(b, choice, event, false));
             buttons.add_child(b);
             return b;
         };
@@ -263,9 +305,15 @@ export class ApprovalPopups {
         this._sessionId = Main.sessionMode.connect('updated', () => this._sync());
 
         // Onto the stage last, and off again if that fails: disable() never
-        // gets a half-built popup to tidy away (EXT-27).
+        // gets a half-built popup to tidy away (EXT-27). Destroying the actor
+        // also takes it off Ctrl+Alt+Tab.
         try {
             Main.layoutManager.addTopChrome(this.actor);
+            // Ctrl+Alt+Tab lists it while it shows, and moves the keyboard
+            // to it the same safe way as Super+Y (D-2.05-9). It also lets
+            // Tab and the arrows move between its parts.
+            Main.ctrlAltTabManager.addGroup(this.actor, 'Will needs your yes',
+                'dialog-question-symbolic', {focusCallback: () => this.focus()});
         } catch (e) {
             Main.sessionMode.disconnect(this._sessionId);
             this.actor.destroy();
@@ -288,6 +336,37 @@ export class ApprovalPopups {
                     this._place();
             });
             this._allocationIds.push([a, id]);
+        }
+
+        // The rest can fail only in odd setups; if it does, take it all
+        // down again (EXT-27).
+        try {
+            // With a screen reader on, the popup takes the keyboard by
+            // itself when it opens, on Deny (D-2.05-9).
+            this._a11yApps = new Gio.Settings({schema_id: A11Y_APPS_SCHEMA});
+            this._screenReaderId = this._a11yApps.connect(`changed::${SCREEN_READER_KEY}`,
+                () => (this._screenReader = this._a11yApps.get_boolean(SCREEN_READER_KEY)));
+            this._screenReader = this._a11yApps.get_boolean(SCREEN_READER_KEY);
+
+            // Super+Y moves the keyboard to the question (D-2.05-9).
+            // Without the schema (a copy of the extension outside the
+            // image) there is no shortcut; Ctrl+Alt+Tab and the
+            // notification still work.
+            const schema = Gio.SettingsSchemaSource.get_default()?.lookup(SCHEMA_ID, true);
+            if (schema) {
+                this._keySettings = new Gio.Settings({settings_schema: schema});
+                this._keyBound = Main.wm.addKeybinding(ANSWER_KEY, this._keySettings,
+                    Meta.KeyBindingFlags.NONE,
+                    Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW,
+                    () => this.focus()) !== Meta.KeyBindingAction.NONE;
+                if (!this._keyBound)
+                    console.warn('Wisp: could not add the Answer Will shortcut (Super+Y)');
+            } else {
+                console.warn(`Wisp: no settings schema ${SCHEMA_ID}, so the Answer Will shortcut (Super+Y) is off`);
+            }
+        } catch (e) {
+            this.destroy();
+            throw e;
         }
     }
 
@@ -316,6 +395,10 @@ export class ApprovalPopups {
             this._showNext();
         else
             this._sync();
+        // A notification says it too, with Answer (D-2.05-9). A question in
+        // a chat open in the Wisp app is shown and said by the app instead.
+        if (!Main.sessionMode.isLocked && !this.quiet?.(chat))
+            this._notifyQuestion(request);
         return request;
     }
 
@@ -347,6 +430,27 @@ export class ApprovalPopups {
         this._sync();
     }
 
+    // Moves the keyboard to the question, on Deny (D-2.05-9): Super+Y,
+    // Ctrl+Alt+Tab and the notification's Answer. `request` is the one the
+    // notification was about. Asked for on purpose, it may also show a
+    // question the Wisp app is showing.
+    focus(request = null) {
+        if (this._destroyed || Main.sessionMode.isLocked || !this._queue.length)
+            return;
+        if (request && this._queue.includes(request))
+            this._current = request;
+        else if (!this._current || this.quiet?.(this._current.chat))
+            this._current = this._queue.find(r => !this.quiet?.(r.chat)) ?? this._queue[0];
+        this._render();
+        // The widget is open over it: close it. Its open-state-changed
+        // calls hold(false) at once (extension.js), which brings the popup
+        // back.
+        if (this._held)
+            this._anchor.menu?.close();
+        this._sync();
+        this._takeFocus();
+    }
+
     // Chats open in front of the user in the Wisp app ask there, inside the
     // chat (Phase 3.02): their questions wait here without popping up.
     // `quiet(chat)` is set by the extension.
@@ -372,6 +476,9 @@ export class ApprovalPopups {
             GLib.source_remove(request.expireId);
             request.expireId = 0;
         }
+        // Answered, gone or timed out: its notification goes too.
+        request.notice?.destroy(MessageTray.NotificationDestroyedReason.SOURCE_CLOSED);
+        request.notice = null;
         const wasCurrent = request === this._current;
         this._queue = this._queue.filter(r => r !== request);
         if (wasCurrent) {
@@ -390,8 +497,7 @@ export class ApprovalPopups {
         if (!request || this._busy || this._destroyed)
             return;
         // Not armed yet: this click cannot have been meant for this question
-        // (EXT-03). It also covers Enter on Allow in the 'keyboard' mode.
-        // Deny (Escape) always works at once.
+        // (EXT-03). Deny (Escape) always works at once.
         if (choice !== 'deny' && GLib.get_monotonic_time() < this._armedUntil)
             return;
         this._busy = true;
@@ -437,8 +543,10 @@ export class ApprovalPopups {
         const text = error?.kind === 'refused' ? error.message : 'Couldn’t send your answer. Try again.';
         this._error.text = request ? text : '';
         this._error.visible = request !== null;
-        if (request)
+        if (request) {
             this._sync(); // one more line: keep it on screen
+            this._announce(text);
+        }
     }
 
     get _buttons() {
@@ -452,10 +560,14 @@ export class ApprovalPopups {
         if (this._destroyed)
             return;
         this._armedUntil = GLib.get_monotonic_time() + ARM_MS * 1000;
+        // A key pressed on the last question must not finish as a press on
+        // this one either.
+        this._keyDown = null;
         for (const b of this._buttons) {
             // A press that started on the last question must not finish
             // as a click on this one.
             b.fake_release();
+            b.remove_style_pseudo_class('active');
             b.reactive = false;
             b.add_style_pseudo_class('insensitive');
         }
@@ -524,6 +636,12 @@ export class ApprovalPopups {
         this._allow.label = r.alwaysAsks ? 'Allow once' : 'Allow';
         this.actor.accessible_name = `Will needs your yes: ${r.title}`;
         this._updateFooter();
+        // The keyboard is in the popup and a different question shows: back
+        // to its Deny, and a screen reader says the new one (D-2.05-9).
+        if (fresh && this._hasFocus()) {
+            this._deny.grab_key_focus();
+            this._announce(`Will needs your yes: ${r.title}`);
+        }
     }
 
     _updateFooter() {
@@ -638,8 +756,10 @@ export class ApprovalPopups {
         // Shown again or for the first time: the buttons wait before they
         // take clicks, as the popup may land under a moving pointer.
         this._disarm();
-        if (OPEN_MODE === 'keyboard')
-            this._allow.grab_key_focus();
+        // With a screen reader on it takes the keyboard by itself, on Deny,
+        // so the reader says it (D-2.05-9). Otherwise it never does.
+        if (this._screenReader)
+            this._takeFocus({automatic: true});
         if (animate) {
             this.actor.opacity = 0;
             this.actor.translation_y = -12 * scaleFactor();
@@ -656,6 +776,12 @@ export class ApprovalPopups {
     }
 
     _close(animate = false) {
+        // The keyboard was in the popup: give it back now, not after the
+        // fade.
+        if (this._hasFocus())
+            this._giveFocusBack();
+        this._autoFocus = false;
+        this._stopWaitingForKeyboard();
         this._stopTick();
         // A hidden popup needs no arming; _open() starts a new delay.
         if (this._armId) {
@@ -684,18 +810,202 @@ export class ApprovalPopups {
         });
     }
 
+    // Escape denies, wherever the keyboard is in the popup. Not a held
+    // key's repeats, and not before the buttons arm when the popup took the
+    // keyboard by itself: that Escape was meant for something else (a menu
+    // in an app), and the question may not have been heard yet (EXT-03,
+    // D-2.05-9). Asked for on purpose (Super+Y, Ctrl+Alt+Tab, Answer), it
+    // denies at once.
     _onKeyPress(event) {
-        const key = event.get_key_symbol();
-        if (key === Clutter.KEY_Escape) {
+        if (event.get_key_symbol() !== Clutter.KEY_Escape)
+            return Clutter.EVENT_PROPAGATE;
+        const repeat = (event.get_flags() & REPEATED) !== 0;
+        const early = this._autoFocus && GLib.get_monotonic_time() < this._armedUntil;
+        if (!repeat && !early)
             this._answer('deny');
-            return Clutter.EVENT_STOP;
+        return Clutter.EVENT_STOP;
+    }
+
+    // Enter, Space and keypad Enter on a button answer like a click, and
+    // under the same rule: the press and the release both come while the
+    // buttons are armed, on the same question. While they are not armed
+    // the keys do nothing, and a held key's repeats never count, so a key
+    // pressed for something else can't answer, Deny included (D-2.05-6,
+    // D-2.05-9). Escape still denies at once (_onKeyPress).
+    _onButtonKey(button, choice, event, pressed) {
+        if (!PRESS_KEYS.has(event.get_key_symbol()))
+            return Clutter.EVENT_PROPAGATE;
+        if (pressed) {
+            const repeat = (event.get_flags() & REPEATED) !== 0;
+            if (button.reactive && !repeat && !this._busy) {
+                this._keyDown = {button, request: this._current};
+                button.add_style_pseudo_class('active');
+            }
+        } else {
+            const down = this._keyDown;
+            this._keyDown = null;
+            button.remove_style_pseudo_class('active');
+            if (down?.button === button && down.request === this._current && button.reactive)
+                this._answer(choice);
         }
-        if (OPEN_MODE === 'keyboard' && (key === Clutter.KEY_Return || key === Clutter.KEY_KP_Enter) &&
-            global.stage.key_focus === this._allow) {
-            this._answer('once');
-            return Clutter.EVENT_STOP;
+        return Clutter.EVENT_STOP;
+    }
+
+    // Up and Down move a line, Page Up and Page Down a page, Home and End
+    // to the start and the end of the command (A11Y-V02). At its top or
+    // bottom the arrows move on to the buttons instead.
+    _onDetailKey(event) {
+        const adjustment = this._detailScroll.vadjustment;
+        const {value, lower, upper, step_increment: step, page_increment: page} = adjustment;
+        let next;
+        switch (event.get_key_symbol()) {
+        case Clutter.KEY_Up:
+            next = value - step;
+            break;
+        case Clutter.KEY_Down:
+            next = value + step;
+            break;
+        case Clutter.KEY_Page_Up:
+            next = value - page;
+            break;
+        case Clutter.KEY_Page_Down:
+            next = value + page;
+            break;
+        case Clutter.KEY_Home:
+            next = lower;
+            break;
+        case Clutter.KEY_End:
+            next = upper; // kept to the last page by the adjustment
+            break;
+        default:
+            return Clutter.EVENT_PROPAGATE;
         }
-        return Clutter.EVENT_PROPAGATE;
+        adjustment.value = next;
+        return adjustment.value !== value ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
+    }
+
+    // Whether the keyboard is somewhere in the popup.
+    _hasFocus() {
+        const focus = global.stage.key_focus;
+        return focus !== null && focus !== global.stage && this.actor.contains(focus);
+    }
+
+    // The keyboard to Deny, never Allow, with the buttons disarmed again so
+    // a key that was down can't answer (D-2.05-9, D-2.05-6). `automatic`:
+    // taken by itself for a screen reader, not asked for.
+    _takeFocus({automatic = false} = {}) {
+        if (this._destroyed || !this.actor.visible || this._closing)
+            return;
+        // Another part of GNOME holds the keyboard (the Super bar, a menu):
+        // focus given now would sit behind its grab, and the reader would
+        // say "Deny" for a popup that never had the keyboard. Wait for it to
+        // let go (EXT-18). The overview's grab is the whole stage, so it
+        // doesn't count.
+        if (automatic && Main.modalCount > (Main.overview.visible ? 1 : 0)) {
+            this._waitForKeyboard();
+            return;
+        }
+        this._stopWaitingForKeyboard();
+        if (!this._hasFocus()) {
+            // From the overview the keyboard stays there afterwards:
+            // activating a window would close it.
+            this._rememberWindow(Main.overview.visible ? null : global.display.focus_window);
+        }
+        this._deny.grab_key_focus();
+        this._disarm();
+        this._autoFocus = automatic;
+    }
+
+    _waitForKeyboard() {
+        if (this._focusWaitId)
+            return;
+        this._focusWaitId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FOCUS_WAIT_MS, () => {
+            if (this._destroyed || !this._screenReader || !this.actor.visible || this._closing) {
+                this._focusWaitId = 0;
+                return GLib.SOURCE_REMOVE;
+            }
+            if (Main.modalCount > (Main.overview.visible ? 1 : 0))
+                return GLib.SOURCE_CONTINUE;
+            this._focusWaitId = 0;
+            this._takeFocus({automatic: true});
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _stopWaitingForKeyboard() {
+        if (this._focusWaitId)
+            GLib.source_remove(this._focusWaitId);
+        this._focusWaitId = 0;
+    }
+
+    // The popup closes with the keyboard in it: back to the window that had
+    // it, if it is still there, else to nothing in GNOME's own UI.
+    _giveFocusBack() {
+        const window = this._returnTo;
+        this._forgetWindow();
+        global.stage.set_key_focus(null);
+        if (window && !Main.sessionMode.isLocked)
+            Main.activateWindow(window, global.get_current_time());
+    }
+
+    _rememberWindow(window) {
+        this._forgetWindow();
+        if (!window)
+            return;
+        this._returnTo = window;
+        // A window that closes meanwhile is not activated afterwards.
+        this._returnToId = window.connect('unmanaged', () => this._forgetWindow());
+    }
+
+    _forgetWindow() {
+        if (this._returnToId)
+            this._returnTo.disconnect(this._returnToId);
+        this._returnTo = null;
+        this._returnToId = 0;
+    }
+
+    // Says the text to a screen reader now, as GNOME's login prompt does.
+    _announce(text) {
+        try {
+            this.actor.get_accessible()?.emit('notification', text, Atk.Live.ASSERTIVE);
+        } catch (e) {
+            logError(e, 'Wisp: could not announce to the screen reader');
+        }
+    }
+
+    // "Will needs your yes" in GNOME's notifications, with Answer, which
+    // moves the keyboard to this question like Super+Y (D-2.05-9). Orca
+    // reads notifications out. It goes when the question does (_drop).
+    // From the extension's own "Will" source (`noticeSource`, set by
+    // extension.js), so GNOME's list shows one Will, not two.
+    _notifyQuestion(request) {
+        try {
+            const source = this.noticeSource?.();
+            if (!source)
+                return;
+            const chat = request.chat.title ? `${capitalise(request.chat.title)}: ` : '';
+            const notice = new MessageTray.Notification({
+                source,
+                title: 'Will needs your yes',
+                body: `${chat}${request.title}`,
+            });
+            const answer = () => {
+                // Out of the calendar's message list, if it was there.
+                Main.panel.closeCalendar();
+                this.focus(request);
+            };
+            notice.addAction('Answer', answer);
+            notice.connect('activated', answer);
+            notice.connect('destroy', () => {
+                if (request.notice === notice)
+                    request.notice = null;
+            });
+            request.notice = notice;
+            source.addNotification(notice);
+        } catch (e) {
+            // The popup and the dot still show the question.
+            logError(e, 'Wisp: could not show the notification for Will’s question');
+        }
     }
 
     _startTick() {
@@ -714,25 +1024,40 @@ export class ApprovalPopups {
         }
     }
 
+    // Also tidies up after a constructor that failed half way (EXT-27).
     destroy() {
         // First: an answer still on its way must not touch the actors (EXT-23).
         this._destroyed = true;
+        if (this._keyBound)
+            Main.wm.removeKeybinding(ANSWER_KEY);
+        this._keyBound = false;
+        if (this._screenReaderId)
+            this._a11yApps.disconnect(this._screenReaderId);
+        this._screenReaderId = 0;
+        this._forgetWindow();
         this._stopTick();
+        this._stopWaitingForKeyboard();
         if (this._armId) {
             GLib.source_remove(this._armId);
             this._armId = 0;
         }
+        // Its notifications go with it; the shared source is extension.js's.
         for (const r of this._queue) {
             if (r.expireId)
                 GLib.source_remove(r.expireId);
+            r.notice?.destroy(MessageTray.NotificationDestroyedReason.SOURCE_CLOSED);
+            r.notice = null;
         }
         this._queue = [];
         Main.sessionMode.disconnect(this._sessionId);
-        Main.layoutManager.disconnect(this._monitorsId);
-        for (const [actor, id] of this._allocationIds)
+        if (this._monitorsId)
+            Main.layoutManager.disconnect(this._monitorsId);
+        this._monitorsId = 0;
+        for (const [actor, id] of this._allocationIds ?? [])
             actor.disconnect(id);
         this._allocationIds = [];
         this._closing = false; // a fade still running must not touch it
+        Main.ctrlAltTabManager.removeGroup(this.actor);
         this.actor.destroy();
     }
 }

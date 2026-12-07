@@ -32,8 +32,6 @@
   let restartAsked = $state(false);
   let busy = $state(false);
   let problem = $state("");
-  /** Read out by screen readers when it changes. */
-  let said = $state("");
   let heading = $state<HTMLElement>();
   let row = $state<HTMLButtonElement>();
   let goButton = $state<HTMLButtonElement>();
@@ -70,7 +68,6 @@
 
   async function openCard() {
     problem = "";
-    said = "";
     stage = "confirm";
     await tick();
     heading?.focus();
@@ -86,12 +83,10 @@
   async function confirm() {
     busy = true;
     problem = "";
-    said = "";
     try {
       // false: the password dialog was closed. Nothing changed; the card stays.
       if (await goBack()) {
         stage = "set";
-        said = `${SET_NOTE} ${UNTIL_UPDATE}`;
         busy = false;
         await tick();
         setNote?.focus();
@@ -99,7 +94,6 @@
       }
     } catch (e) {
       problem = asEngineError(e).message;
-      said = problem;
     }
     busy = false;
     await tick();
@@ -113,7 +107,6 @@
       await restartNow();
     } catch (e) {
       problem = asEngineError(e).message;
-      said = problem;
     } finally {
       busy = false;
     }
@@ -125,8 +118,6 @@
     setNote?.focus();
   }
 </script>
-
-<p class="sr" aria-live="polite">{said}</p>
 
 <div class="hp-row">
   <span class="hp-row-text">
@@ -156,6 +147,7 @@
     class="hp-row click nav"
     bind:this={row}
     disabled={!canGoBack}
+    class:dim={!canGoBack}
     aria-expanded={stage === "confirm"}
     onclick={stage === "confirm" ? cancel : openCard}
   >
@@ -195,34 +187,24 @@
       <p class="text">The update waiting for a restart is dropped.</p>
     {/if}
     <p class="text">Your files stay as they are. {UNTIL_UPDATE}</p>
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
     <div class="hp-actions">
       <button class="hp-btn small" disabled={busy} onclick={cancel}>Cancel</button>
       <button class="hp-btn small blue" bind:this={goButton} disabled={busy} onclick={confirm}>{busy ? "Going back…" : "Go back"}</button>
     </div>
   </div>
-{:else if stage === "set" && problem}
-  <p class="hp-note bad">{problem}</p>
+{:else if stage === "set"}
+  <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
 {/if}
 
 <style>
   .nav { align-items: center; }
   .hp-row.click:disabled { cursor: default; }
   .hp-row.click:disabled:hover { background: none; }
-  .hp-row.click:disabled .hp-name { opacity: 0.55; }
   .mono { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; }
   h4 { outline: none; }
   .hp-note:focus { outline: none; }
   .text { font-size: 12.5px; line-height: 1.45; color: var(--wisp-text-secondary); }
   ul { margin: 4px 0 0; padding-left: 18px; }
   .acts { justify-content: flex-start; margin-top: 8px; }
-  /* Heard, not seen. */
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 </style>

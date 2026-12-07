@@ -122,11 +122,34 @@ fn new_chat_id() -> String {
     format!("wisp-{}-{:06x}", now.as_secs(), now.subsec_nanos() & 0xff_ffff)
 }
 
+/// Wisp's own pages: `tauri://localhost` (Wisp is Linux only; the
+/// `http://tauri.localhost` other systems use would let any local program
+/// on a port serve a page here), and the Vite dev server (`devUrl`) in
+/// debug builds only.
+fn app_url(url: &tauri::Url) -> bool {
+    match (url.scheme(), url.host_str()) {
+        ("tauri", Some("localhost")) => true,
+        ("http", Some("localhost" | "127.0.0.1")) => cfg!(debug_assertions) && url.port() == Some(1420),
+        _ => false,
+    }
+}
+
+/// The window never leaves Wisp (CHF-01, SEC-10): a form or a stray link in
+/// an answer can't turn it into someone else's page. A refused navigation
+/// just does nothing; links in answers open in the browser through the
+/// opener (WillMessage).
+fn stay_in_app<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::new("wisp-stay-in-app")
+        .on_navigation(|_webview, url| app_url(url))
+        .build()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(stay_in_app())
         .invoke_handler(tauri::generate_handler![
             describe_paths,
             launch,
@@ -256,4 +279,47 @@ pub fn run() {
                 voice::stop_now();
             }
         });
+}
+
+#[cfg(test)]
+mod nav_tests {
+    use super::app_url;
+
+    /// None when the string isn't a URL at all (nothing to navigate to).
+    fn allowed(s: &str) -> Option<bool> {
+        tauri::Url::parse(s).ok().map(|u| app_url(&u))
+    }
+
+    #[test]
+    fn the_app_itself_is_allowed() {
+        assert_eq!(allowed("tauri://localhost/index.html"), Some(true));
+    }
+
+    #[test]
+    fn the_dev_server_only_in_debug_builds() {
+        assert_eq!(allowed("http://localhost:1420/"), Some(cfg!(debug_assertions)));
+        assert_eq!(allowed("http://127.0.0.1:1420/"), Some(cfg!(debug_assertions)));
+        assert_eq!(allowed("http://localhost:8080/"), Some(false));
+        assert_eq!(allowed("https://localhost:1420/"), Some(false));
+    }
+
+    #[test]
+    fn anything_else_is_refused() {
+        for s in [
+            "https://evil.example/",
+            "http://tauri.localhost/",
+            "http://tauri.localhost:8080/",
+            "https://tauri.localhost/",
+            "http://tauri.localhost.evil.example/",
+            "tauri://evil.example/",
+            "file:///etc/passwd",
+            "data:text/html,x",
+            "javascript:alert(1)",
+            "about:blank",
+        ] {
+            if let Some(ok) = allowed(s) {
+                assert!(!ok, "{s} must be refused");
+            }
+        }
+    }
 }

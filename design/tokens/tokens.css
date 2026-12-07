@@ -1,20 +1,30 @@
-/* Wisp design tokens v0.1 (2026-12-04). Light theme only. Generated from tokens.json; keep the two in step. */
+/* Wisp design tokens v0.2 (2026-12-07; contrast pass, D-7.02-9). Light theme only. Generated from tokens.json; keep the two in step
+   (tests/test_wisp_contrast.py checks both). */
 :root {
   --wisp-ink: #15171E;
   --wisp-text: #111214;
   --wisp-text-secondary: #5C5E66;
+  --wisp-text-tertiary: #6B6E76;
   --wisp-surface: #FFFFFF;
   --wisp-surface-sunken: #F2F1ED;
   --wisp-canvas: #FAFAF8;
   --wisp-border: #E4E3DE;
   --wisp-accent: #4F6BFF;
+  --wisp-accent-strong: #3D55E6;
+  --wisp-accent-strong-hover: #3347C7;
+  --wisp-accent-strong-pressed: #2B3CB0;
   --wisp-accent-on-dark: #7D90FF;
   --wisp-on-accent: #FFFFFF;
   --wisp-primary-button: #111214;
+  --wisp-success-text: #1B7A48;
+  --wisp-warning-text: #946000;
+  --wisp-danger-text: #A8361F;
+  --wisp-control-edge: #8B8D94;
   --wisp-dot-white: #FFFFFF;
   --wisp-dot-green: #3CCB7F;
   --wisp-dot-yellow: #F5B83D;
   --wisp-dot-gray: #B9BAC0;
+  --wisp-dot-red: #E5484D;
 
   --wisp-font-ui: "Inter", system-ui, sans-serif;
   --wisp-font-mono: "JetBrains Mono", ui-monospace, monospace;

@@ -18,7 +18,8 @@
       {#if job}
         <span class="busy">{job.action === "remove" ? "Removing…" : job.action === "update" ? "Updating…" : "Installing…"}</span>
       {:else}
-        {#if card.verified}<span class="verified" title={card.kind === "app" ? "Verified by Flathub" : "From an official or trusted source"}><Icon name="verified" size={12} /></span>{/if}
+        <!-- The word is there for screen readers; the icon alone said nothing (A11Y-21). -->
+        {#if card.verified}<span class="verified" title={card.kind === "app" ? "Verified by Flathub" : "From an official or trusted source"}><Icon name="verified" size={12} /><span class="sr-only">Verified</span></span>{/if}
         <span class="who">{card.by}</span>
         {#if card.source === "distro"}<span class="tag">{distro || "Distro"}</span>{/if}
       {/if}

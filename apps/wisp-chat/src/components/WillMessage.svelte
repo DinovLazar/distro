@@ -7,6 +7,7 @@
   import { renderMarkdown } from "../lib/markdown";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { rise } from "../lib/motion";
+  import { announce } from "../lib/a11y.svelte";
 
 
   let {
@@ -24,28 +25,33 @@
   } = $props();
 
 
-  // Copy the whole answer, as Will wrote it (Markdown).
+  // Copy the whole answer, as Will wrote it (Markdown), characters that
+  // reorder text included: on screen only code, inline or in a block, shows
+  // those as ⟨U+…⟩ markers (markdown.ts), and a code block's own Copy
+  // copies what is shown.
+  // "Copied" is also said to screen readers, which don't hear the button's
+  // text change behind its label (A11Y-04).
   let copied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   function copyAnswer() {
     navigator.clipboard.writeText(willText(turn).trim());
     copied = true;
+    announce("Copied");
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), 1600);
+    copyTimer = setTimeout(() => (copied = false), 2000);
   }
   const hasText = $derived(turn.parts.some((p) => p.kind === "text" && p.text.trim()));
 
   // Links open in the browser, never inside the chat window (D-3.01-7).
-  // The raw href decides: link.href would resolve a path against the app's
-  // own origin, and DOMPurify drops file: hrefs, leaving an <a> with none.
-  // Anything that isn't a web or mail link says so instead of doing
-  // nothing (CHF-25).
+  // markdown.ts keeps only http(s) and mailto addresses; any other link
+  // (a file, a path, an in-page #anchor) arrives here with no href and
+  // says so instead of doing nothing (CHF-25). The raw href decides:
+  // link.href would resolve a path against the app's own origin.
   function onClick(e: MouseEvent) {
     const target = e.target as HTMLElement;
     const link = target.closest("a");
     if (link) {
       const raw = (link.getAttribute("href") ?? "").trim();
-      if (raw.startsWith("#")) return;
       e.preventDefault();
       // new URL() writes the scheme in lower case, as the opener's
       // case-sensitive scope wants it: HTTPS://… opens too.
@@ -85,7 +91,13 @@
   }
 </script>
 
-<article class="will" class:streaming={turn.status === "streaming" && !turn.activity} in:rise|global={{ enabled: fresh }}>
+<!-- Busy while words stream in: read once it is whole (CHF-15). -->
+<article
+  class="will"
+  class:streaming={turn.status === "streaming" && !turn.activity}
+  aria-busy={turn.status === "streaming"}
+  in:rise|global={{ enabled: fresh }}
+>
   <img class="av" src={avatar} alt="" />
   <div class="body">
     <div class="name">Will</div>
@@ -102,7 +114,7 @@
     {/each}
     {#if turn.status === "thinking" || (turn.status === "streaming" && turn.activity)}
       <p class="activity">
-        <span class="spark"><i></i><i></i><i></i></span>
+        <span class="spark" aria-hidden="true"><i></i><i></i><i></i></span>
         {turn.activity ?? "Thinking"}
       </p>
     {/if}
@@ -240,5 +252,5 @@
   .act:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
   .act.done { color: var(--wisp-text-secondary); }
   .aside { margin-top: 6px; font-size: 13px; color: var(--wisp-text-secondary); }
-  .aside.error { color: var(--danger); }
+  .aside.error { color: var(--wisp-danger-text); }
 </style>

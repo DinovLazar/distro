@@ -437,10 +437,11 @@ class SetupSteps(engine_setup.Env):
     def test_the_default_steps_run_once_and_are_recorded(self):
         for _ in range(2):
             self.setup()
-        self.assertEqual(self.wisp_defaults(), 1)
+        self.assertEqual(self.wisp_defaults(), 2)
         self.assertEqual(len(stdin_calls(self.home)), 1)
         config = self.config()
-        for line in ("memory_enabled: false", "creation_nudge_interval: 0", "curator:", "native_wayland: true"):
+        for line in ("memory_enabled: false", "creation_nudge_interval: 0", "curator:", "native_wayland: true",
+                     "unauthorized_dm_behavior: ignore"):
             self.assertEqual(config.count(line), 1, line)
         self.assertTrue((self.home / ".local/state/wisp/computer-use-rules").exists())
 
@@ -451,7 +452,7 @@ class SetupSteps(engine_setup.Env):
         self.assertIsNone(self.wisp_defaults())
         (self.home / "cua-fails").unlink()
         self.setup()
-        self.assertEqual(self.wisp_defaults(), 1)
+        self.assertEqual(self.wisp_defaults(), 2)
         self.assertEqual(len(stdin_calls(self.home)), 2)
         self.assertEqual(self.config().count("memory_enabled: false"), 1)
 
@@ -469,7 +470,7 @@ class SetupSteps(engine_setup.Env):
         self.assertIn("creation_nudge_interval: 5", config)
         self.assertNotIn("config set", " ".join(self.hermes_calls()))
         self.assertEqual(stdin_calls(self.home), [])  # its own marker said done
-        self.assertEqual(self.wisp_defaults(), 1)
+        self.assertEqual(self.wisp_defaults(), 2)
 
     def test_recorded_steps_are_not_run_again(self):
         # A newer Wisp already ran its steps here (then the user went back).
@@ -489,7 +490,7 @@ class SetupSteps(engine_setup.Env):
         config = self.config()
         for line in ("memory_enabled: false", "creation_nudge_interval: 0", "curator:", "native_wayland: true"):
             self.assertEqual(config.count(line), 1, line)
-        self.assertEqual(self.wisp_defaults(), 1)
+        self.assertEqual(self.wisp_defaults(), 2)
         self.assertEqual(len(stdin_calls(self.home)), 2, "the computer-use rules go into the new file too")
 
     def test_a_reset_whose_step_fails_runs_it_at_the_next_start(self):
@@ -500,7 +501,7 @@ class SetupSteps(engine_setup.Env):
         self.assertEqual(self.wisp_defaults(), 0)
         (self.home / "cua-fails").unlink()
         self.setup()
-        self.assertEqual(self.wisp_defaults(), 1)
+        self.assertEqual(self.wisp_defaults(), 2)
         self.assertEqual(self.config().count("memory_enabled: false"), 1)
 
     def test_a_new_plugin_is_enabled_once(self):

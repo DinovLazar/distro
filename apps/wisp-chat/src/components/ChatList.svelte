@@ -50,6 +50,26 @@
   let query = $state("");
   let dots = $state(new Map<string, DotState>());
   let search: HTMLInputElement;
+  let listEl: HTMLElement;
+  const uid = $props.id();
+
+  // The dots' states in words, as the taskbar says them (D-2.03-2): screen
+  // readers hear them with the chat's name; seen chats have no dot.
+  const DOT_WORDS: Record<DotState, string> = {
+    working: "working",
+    "needs-you": "waiting for your yes",
+    ready: "answer ready",
+    failed: "didn’t finish",
+    seen: "",
+  };
+  // What a dot means when the pointer rests on it, for sighted mouse users.
+  const DOT_TITLES: Record<DotState, string> = {
+    working: "Will is working",
+    "needs-you": "Will needs you",
+    ready: "Answer ready",
+    failed: "Didn’t finish",
+    seen: "",
+  };
   let menu = $state<{ chat: ChatSummary; at: { x: number; y: number } } | null>(null);
   let renaming = $state<string | null>(null);
   let draft = $state("");
@@ -137,6 +157,28 @@
     }
   }
 
+  // After the menu or a rename: focus goes back to the chat's own button,
+  // or to the row now in its place, or to the search, instead of being
+  // dropped on the page (A11Y-14).
+  async function refocus(id: string, part: "more" | "open", fallback = -1) {
+    await tick();
+    if (!listEl) return;
+    const rows = [...listEl.querySelectorAll<HTMLElement>(".row")];
+    const row = rows.find((r) => r.dataset.chat === id);
+    if (row) {
+      row.querySelector<HTMLElement>(`.${part}`)?.focus();
+      return;
+    }
+    const near = fallback >= 0 ? rows[Math.min(fallback, rows.length - 1)] : undefined;
+    (near?.querySelector<HTMLElement>(".open") ?? search)?.focus();
+  }
+
+  function closeMenu() {
+    const id = menu?.chat.id;
+    menu = null;
+    if (id) refocus(id, "more");
+  }
+
   function openMenu(chat: ChatSummary, e: MouseEvent, fromButton: boolean) {
     e.preventDefault();
     if (fromButton) {
@@ -147,19 +189,24 @@
     }
   }
 
-  async function startRename(chat: ChatSummary) {
+  function startRename(chat: ChatSummary) {
     menu = null;
     renaming = chat.id;
     draft = chatName(chat);
-    await tick();
-    const input = document.querySelector<HTMLInputElement>(".rename");
-    input?.focus();
-    input?.select();
   }
 
-  async function finishRename(chat: ChatSummary, save: boolean) {
+  // The rename box takes focus with its text selected.
+  function grab(input: HTMLInputElement) {
+    input.focus();
+    input.select();
+  }
+
+  // back: Enter or Escape ended it, so focus returns to the chat. A click
+  // elsewhere (blur) leaves focus where the click put it.
+  async function finishRename(chat: ChatSummary, save: boolean, back = false) {
     if (renaming !== chat.id) return;
     renaming = null;
+    if (back) refocus(chat.id, "open");
     const title = draft.replace(/\s+/g, " ").trim();
     if (!save || !title || title === chatName(chat)) return;
     const before = chat.title;
@@ -176,6 +223,7 @@
   async function togglePin(chat: ChatSummary) {
     menu = null;
     chat.pinned = !chat.pinned;
+    refocus(chat.id, "more"); // the row may have moved to or from Pinned
     try {
       await pinChat(chat.id, chat.pinned);
     } catch (e) {
@@ -186,6 +234,7 @@
 
   async function move(chat: ChatSummary, project: string | null) {
     menu = null;
+    refocus(chat.id, "more");
     try {
       await moveChat(chat.id, project);
       onChanged();
@@ -195,19 +244,22 @@
   }
 
   async function remove(chat: ChatSummary) {
+    const at = groups.flatMap((g) => g.chats).findIndex((c) => c.id === chat.id);
     menu = null;
     try {
       await deleteChat(chat.id);
       chats = chats.filter((c) => c.id !== chat.id);
+      refocus(chat.id, "open", at); // gone: the next chat takes focus
       onDeleted(chat.id);
       onChanged();
     } catch (e) {
+      refocus(chat.id, "more");
       onError(`Couldn’t delete the chat. ${asEngineError(e).message}`);
     }
   }
 </script>
 
-<div class="list">
+<div class="list" bind:this={listEl}>
   <div class="top">
     <label class="search">
       <Icon name="search" size={14} />
@@ -215,6 +267,7 @@
         bind:this={search}
         bind:value={query}
         onkeydown={onKey}
+        aria-label={only ? "Search this project" : "Search chats"}
         placeholder={only ? "Search this project" : "Search chats"}
         spellcheck="false"
       />
@@ -231,65 +284,75 @@
     <p class="note">No chats match “{query}”.</p>
   {/if}
 
-  {#each groups as group (group.label)}
+  {#each groups as group, g (group.label)}
     <section>
-      <h3>{group.label}</h3>
-      {#each group.chats as chat (chat.id)}
-        {@const name = chatName(chat)}
-        {@const preview = chatPreview(chat)}
-        {@const source = sourceLabel(chat.source)}
-        {@const project = only ? null : projectOf(projects, chat.id)}
-        {@const dot = dots.get(chat.id)}
-        <div
-          class="row"
-          class:active={chat.id === active}
-          class:menu-open={menu?.chat.id === chat.id}
-          role="listitem"
-          oncontextmenu={(e) => openMenu(chat, e, false)}
-        >
-          <span class="dot-slot">
-            {#if dot && dot !== "seen" && dot !== "failed"}
-              <span class="dot {dot}" title={dot === "working" ? "Will is working" : dot === "ready" ? "Answer ready" : "Will needs you"}></span>
+      <h3 id="{uid}-{g}">{group.label}</h3>
+      <!-- A real list, so screen readers count the chats (CHF-30). -->
+      <div class="rows" role="list" aria-labelledby="{uid}-{g}">
+        {#each group.chats as chat (chat.id)}
+          {@const name = chatName(chat)}
+          {@const preview = chatPreview(chat)}
+          {@const source = sourceLabel(chat.source)}
+          {@const project = only ? null : projectOf(projects, chat.id)}
+          {@const dot = dots.get(chat.id)}
+          <div
+            class="row"
+            class:active={chat.id === active}
+            class:menu-open={menu?.chat.id === chat.id}
+            role="listitem"
+            data-chat={chat.id}
+            oncontextmenu={(e) => openMenu(chat, e, false)}
+          >
+            <!-- The calm plain dots (D-2.04-2) in the taskbar's colours, red
+                 for a chat that didn't finish until it is seen (D-2.03-2).
+                 Their words are in the chat's button below; the title is
+                 for the pointer only, so it isn't read twice. -->
+            <span class="dot-slot" aria-hidden="true">
+              {#if dot && dot !== "seen"}
+                <span class="dot {dot}" title={DOT_TITLES[dot]}></span>
+              {/if}
+            </span>
+            {#if renaming === chat.id}
+              <input
+                class="rename"
+                bind:value={draft}
+                use:grab
+                aria-label="Chat name"
+                maxlength="120"
+                spellcheck="false"
+                onkeydown={(e) => {
+                  if (e.key === "Enter") finishRename(chat, true, true);
+                  if (e.key === "Escape") {
+                    e.stopPropagation();
+                    finishRename(chat, false, true);
+                  }
+                }}
+                onblur={() => finishRename(chat, true)}
+              />
+            {:else}
+              <button
+                class="open"
+                aria-current={chat.id === active ? "page" : undefined}
+                title={preview && preview !== name ? `${name}\n${preview}` : name}
+                onclick={() => onOpen(chat.id)}
+              >
+                <span class="name">{name}</span>
+                {#if dot && DOT_WORDS[dot]}<span class="sr-only">, {DOT_WORDS[dot]}</span>{/if}
+                <span class="sub">
+                  {#if chat.pinned && group.label !== "Pinned"}<span class="pin"><Icon name="pin" size={11} /></span>{/if}
+                  {#if project}<span class="tag project" title="In the project {project.name}"><Icon name="folder" size={10} />{project.name}</span>{/if}
+                  {#if source}<span class="tag">{source}</span>{/if}
+                  <span class="when">{whenLabel(chat.last_active)}</span>
+                </span>
+              </button>
+              <button class="more" title="Chat options" aria-label="Options for {name}" aria-haspopup="menu"
+                aria-expanded={menu?.chat.id === chat.id} onclick={(e) => openMenu(chat, e, true)}>
+                <Icon name="more" size={14} />
+              </button>
             {/if}
-          </span>
-          {#if renaming === chat.id}
-            <!-- svelte-ignore a11y_autofocus -->
-            <input
-              class="rename"
-              bind:value={draft}
-              aria-label="Chat name"
-              maxlength="120"
-              spellcheck="false"
-              onkeydown={(e) => {
-                if (e.key === "Enter") finishRename(chat, true);
-                if (e.key === "Escape") {
-                  e.stopPropagation();
-                  finishRename(chat, false);
-                }
-              }}
-              onblur={() => finishRename(chat, true)}
-            />
-          {:else}
-            <button
-              class="open"
-              aria-current={chat.id === active ? "page" : undefined}
-              title={preview && preview !== name ? `${name}\n${preview}` : name}
-              onclick={() => onOpen(chat.id)}
-            >
-              <span class="name">{name}</span>
-              <span class="sub">
-                {#if chat.pinned && group.label !== "Pinned"}<span class="pin"><Icon name="pin" size={11} /></span>{/if}
-                {#if project}<span class="tag project" title="In the project {project.name}"><Icon name="folder" size={10} />{project.name}</span>{/if}
-                {#if source}<span class="tag">{source}</span>{/if}
-                <span class="when">{whenLabel(chat.last_active)}</span>
-              </span>
-            </button>
-            <button class="more" title="Chat options" aria-label="Options for {name}" aria-haspopup="menu" onclick={(e) => openMenu(chat, e, true)}>
-              <Icon name="more" size={14} />
-            </button>
-          {/if}
-        </div>
-      {/each}
+          </div>
+        {/each}
+      </div>
     </section>
   {/each}
 
@@ -311,7 +374,7 @@
     onPin={() => togglePin(chat)}
     onMove={(p) => move(chat, p)}
     onDelete={() => remove(chat)}
-    onClose={() => (menu = null)}
+    onClose={closeMenu}
   />
 {/if}
 
@@ -333,9 +396,11 @@
     padding: 0 12px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-surface-sunken);
+    /* A visible 3:1 edge at rest, like the harness fields (D-7.02-9). */
+    box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
     color: var(--t3);
   }
-  .search:focus-within { box-shadow: 0 0 0 2px var(--wisp-accent); }
+  .search:focus-within { box-shadow: 0 0 0 2px var(--wisp-accent-strong); }
   .search input {
     flex: 1;
     min-width: 0;
@@ -347,7 +412,7 @@
     color: var(--wisp-text);
   }
   .search input::placeholder { color: var(--t3); }
-  section { display: flex; flex-direction: column; }
+  section, .rows { display: flex; flex-direction: column; }
   h3 {
     font-size: 11.5px;
     font-weight: 600;
@@ -366,6 +431,8 @@
   }
   .row:hover, .row.menu-open { background: var(--wisp-surface-sunken); }
   .row.active { background: #E9E8E3; }
+  /* The tertiary gray is just under 4.5:1 on the active row's darker fill. */
+  .row.active .when { color: var(--wisp-text-secondary); }
   .open {
     display: flex;
     flex-direction: column;
@@ -420,7 +487,7 @@
     padding: 0 10px;
     border: 0;
     border-radius: 9px;
-    outline: 2px solid var(--wisp-accent);
+    outline: 2px solid var(--wisp-accent-strong);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 13.5px;
@@ -428,11 +495,24 @@
     color: var(--wisp-text);
   }
   .dot-slot { display: grid; place-items: center start; }
+  /* Each dot gets a thin darker ring of its own colour, so it stands out
+     from the light panel (3:1, D-7.02-9, A11Y-09, VIS-28). */
   .dot { width: 7px; height: 7px; border-radius: 50%; }
-  .dot.working { background: var(--wisp-dot-white); box-shadow: 0 0 0 1.5px var(--wisp-dot-gray); }
-  .dot.ready { background: var(--wisp-dot-green); }
-  .dot.needs-you { background: var(--wisp-dot-yellow); animation: blink 1.2s ease-in-out infinite; }
+  .dot.working { background: var(--wisp-dot-white); box-shadow: 0 0 0 1px var(--wisp-control-edge); }
+  /* On a tinted row the usual edge drops under 3:1 (2.7:1 on the open
+     chat's row): the darker gray there (4.2:1 or more). */
+  :is(.row:hover, .row.active, .row.menu-open) .dot.working { box-shadow: 0 0 0 1px var(--wisp-text-tertiary); }
+  .dot.ready { background: var(--wisp-dot-green); box-shadow: 0 0 0 1px var(--wisp-success-text); }
+  .dot.failed { background: var(--wisp-dot-red); box-shadow: 0 0 0 1px var(--wisp-danger-text); }
+  /* Needs you blinks for about 5 s, then stays steady; never with Reduce
+     animation on (D-2.03-2, A11Y-19). */
+  .dot.needs-you {
+    background: var(--wisp-dot-yellow);
+    box-shadow: 0 0 0 1px var(--wisp-warning-text);
+    animation: blink 1.2s ease-in-out 4;
+  }
   @keyframes blink { 50% { opacity: 0.25; } }
+  @media (prefers-reduced-motion: reduce) { .dot.needs-you { animation: none; } }
   .note { color: var(--wisp-text-secondary); font-size: 13px; text-align: center; padding: 32px 12px; }
   .more-chats {
     align-self: center;

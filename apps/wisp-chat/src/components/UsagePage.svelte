@@ -48,6 +48,32 @@
   );
   const shown = $derived(hover !== null ? bars[hover] : null);
 
+  // Range: one tab stop, the arrow keys move and choose (A11Y-13).
+  function rangeKeys(e: KeyboardEvent) {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const radios = [...((e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const i = (radios.indexOf(e.currentTarget as HTMLElement) + step + radios.length) % radios.length;
+    pickRange(RANGES[i]);
+    radios[i]?.focus();
+  }
+
+  function pickRange(r: number) {
+    days = r;
+    load();
+  }
+
+  // The bars are drawn for the eye; the days with use are also a table
+  // for Orca (A11Y-18).
+  const usedDays = $derived(bars.filter((b) => b.tokens > 0));
+
+  // Which bar the pointer is over, from one listener on the chart.
+  function hoverBar(e: PointerEvent) {
+    const i = (e.target as HTMLElement).closest<HTMLElement>("[data-i]")?.dataset.i;
+    hover = i === undefined ? null : Number(i);
+  }
+
   function dayLabel(key: string): string {
     const [y, m, d] = key.split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
@@ -87,11 +113,10 @@
       <button
         role="radio"
         aria-checked={days === r}
+        tabindex={days === r ? 0 : -1}
         class:on={days === r}
-        onclick={() => {
-          days = r;
-          load();
-        }}>{r} days</button
+        onclick={() => pickRange(r)}
+        onkeydown={rangeKeys}>{r} days</button
       >
     {/each}
   </div>
@@ -126,19 +151,31 @@
           <span class="hp-sub num">most {compact(most === 1 ? 0 : most)}</span>
         {/if}
       </div>
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="bars" style="--n: {bars.length}" onmouseleave={() => (hover = null)}>
+      <!-- Hidden from Orca: the table below says the same in words. -->
+      <div class="bars" aria-hidden="true" style="--n: {bars.length}" onpointerover={hoverBar} onpointerleave={() => (hover = null)}>
         {#each bars as b, i (b.day)}
-          <span
-            class="bar"
-            class:hot={hover === i}
-            onmouseenter={() => (hover = i)}
-            title="{dayLabel(b.day)}: {compact(b.tokens)} tokens"
-          >
+          <span class="bar" class:hot={hover === i} data-i={i} title="{dayLabel(b.day)}: {compact(b.tokens)} tokens">
             <span class="bar-fill" style="height: {b.tokens ? Math.max(4, (100 * b.tokens) / most) : 0}%"></span>
           </span>
         {/each}
       </div>
+      {#if usedDays.length}
+        <!-- The wrapper does the hiding: a table won't shrink to 1 px itself. -->
+        <div class="sr-only">
+          <table>
+            <caption>Tokens on each day Will was used, last {usage.days} days</caption>
+            <thead><tr><th scope="col">Day</th><th scope="col">Used</th></tr></thead>
+            <tbody>
+              {#each usedDays as b (b.day)}
+                <tr>
+                  <th scope="row">{dayLabel(b.day)}</th>
+                  <td>{compact(b.tokens)} tokens{b.cost > 0 ? ` · ${dollars(b.cost)}` : ""}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {/if}
     </div>
 
     {#if total === 0 && usage.totals.chats === 0}
@@ -210,14 +247,16 @@
     border-bottom: 1px solid var(--wisp-border);
   }
   .bar { height: 100%; display: flex; align-items: flex-end; cursor: default; }
+  /* Solid darker accent, 5.5:1 on the panel; was the accent at 55 %,
+     2.1:1 (D-7.02-9; A11Y-18, A11Y-09). The bar under the pointer goes
+     darker still. */
   .bar-fill {
     width: 100%;
     border-radius: 3px 3px 0 0;
-    background: var(--wisp-accent);
-    opacity: 0.55;
-    transition: opacity 0.12s, height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background: var(--wisp-accent-strong);
+    transition: background 0.12s, height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
-  .bar.hot .bar-fill { opacity: 1; }
+  .bar.hot .bar-fill { background: var(--wisp-accent-strong-pressed); }
   .plan { gap: 8px; }
   .meter { display: flex; flex-direction: column; gap: 4px; }
   .meter-top { display: flex; justify-content: space-between; font-size: 12.5px; }

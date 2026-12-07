@@ -53,7 +53,11 @@
   type Sub = null | "providers" | "apps" | "add-app" | "search";
   let sub = $state<Sub>(null);
   let problem = $state("");
-  let note = $state<{ tone: string; text: string } | null>(null);
+  // field: the form a problem is about, marked invalid and tied to the
+  // note (A11Y-15). A new note replaces it, so it never points at an old one.
+  let note = $state<{ tone: string; text: string; field?: string } | null>(null);
+  const uid = $props.id();
+  let modelSelect = $state<HTMLSelectElement>();
 
   // Main page
   let providers = $state<Providers | null>(null);
@@ -157,6 +161,47 @@
     } finally {
       savingModel = false;
     }
+    // "Use it anyway" goes away with its question: back to the list.
+    if (sure) {
+      await tick();
+      modelSelect?.focus();
+    }
+  }
+
+  // "Keep the old one": the list shows the old model again and gets the
+  // focus back, instead of the page losing it (A11Y-14).
+  async function keepModel() {
+    expensive = null;
+    await tick();
+    if (modelSelect) {
+      modelSelect.value = modelValue;
+      modelSelect.focus();
+    }
+  }
+
+  // Radio groups (Effort, How careful Will is): one tab stop, and the
+  // arrow keys move and choose, like GNOME's own radio buttons (A11Y-13).
+  // How careful Will is is a safety setting (D-2.01-4): there the arrows
+  // only move, Space or Enter chooses, and they stop at the ends, so a
+  // stray arrow can't put Will on Free.
+  function radioKeys(e: KeyboardEvent, choose: (i: number) => void, { safe = false } = {}) {
+    const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const radios = [...((e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
+    const next = radios.indexOf(e.currentTarget as HTMLElement) + step;
+    if (safe && (next < 0 || next >= radios.length)) return;
+    const i = (next + radios.length) % radios.length;
+    if (!safe) choose(i);
+    radios[i]?.focus();
+  }
+
+  const effortNow = $derived(current?.effort ?? "");
+  const effortKnown = $derived(EFFORTS.some((e) => (e.value ?? "") === effortNow));
+
+  /** Typing again in a field with a problem takes its red edge away. */
+  function edited(field: string) {
+    if (note?.field === field) note = { ...note, field: undefined };
   }
 
   async function pickEffort(effort: string) {
@@ -195,7 +240,7 @@
       note = warning ? { tone: "warn", text: warning } : { tone: "good", text: "Saved. Will can use it now." };
       await reloadProviders();
     } catch (e) {
-      note = { tone: "bad", text: asEngineError(e).message };
+      note = { tone: "bad", text: asEngineError(e).message, field: "key" };
     } finally {
       busy = null;
     }
@@ -224,7 +269,7 @@
       search = await getWebSearch();
       note = { tone: "good", text: `Saved. Will searches with ${search.using} now.` };
     } catch (e) {
-      note = { tone: "bad", text: asEngineError(e).message };
+      note = { tone: "bad", text: asEngineError(e).message, field: "key" };
     } finally {
       busy = null;
     }
@@ -290,7 +335,7 @@
       note = { tone: "good", text: "Added. Pick it as Will’s model on the Settings page." };
       await reloadProviders();
     } catch (e) {
-      note = { tone: "bad", text: asEngineError(e).message };
+      note = { tone: "bad", text: asEngineError(e).message, field: "local" };
     } finally {
       busy = null;
     }
@@ -363,7 +408,7 @@
       if (c.oauth) await signInServer(c.name);
       else note = { tone: "good", text: `Added ${c.name}. New chats can use it.` };
     } catch (e) {
-      note = { tone: "bad", text: asEngineError(e).message };
+      note = { tone: "bad", text: asEngineError(e).message, field: `need:${c.name}` };
     } finally {
       appBusy[c.name] = false;
     }
@@ -377,17 +422,24 @@
       note = { tone: "good", text: `Added ${customName}. New chats can use it.` };
       customName = customAddress = "";
     } catch (e) {
-      note = { tone: "bad", text: asEngineError(e).message };
+      note = { tone: "bad", text: asEngineError(e).message, field: "custom" };
     } finally {
       appBusy["custom"] = false;
     }
   }
 </script>
 
+{#snippet notes()}
+  <!-- Always there on each sub-page, so a note is read out when it
+       appears: problems at once, the rest politely (A11Y-15). -->
+  <div id="{uid}-alert" class="hp-live" role="alert">{#if note?.tone === "bad"}<p class="hp-note bad">{note.text}</p>{/if}</div>
+  <div class="hp-live" role="status">{#if note && note.tone !== "bad"}<p class="hp-note {note.tone}">{note.text}</p>{/if}</div>
+{/snippet}
+
 {#if sub === "search"}
   <div class="hp">
     <p class="hp-intro">Will searches the web and reads pages for free, with no sign-up, through the free plans of Exa, Parallel, Firecrawl and Keenable. For steadier searching, add a key for one of these services.</p>
-    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    {@render notes()}
     <div class="hp-row prov using">
       <span class="hp-row-text">
         <span class="hp-sub">Will searches with</span>
@@ -408,7 +460,7 @@
               <Icon name="trash" size={13} />
             </button>
           {/if}
-          <button class="hp-btn small" onclick={() => { openKey = openKey === k.id ? null : k.id; keyValue = ""; }}>{k.set ? "Change" : "Add"}</button>
+          <button class="hp-btn small" onclick={() => { openKey = openKey === k.id ? null : k.id; keyValue = ""; edited("key"); }}>{k.set ? "Change" : "Add"}</button>
         </div>
         {#if openKey === k.id}
           <form
@@ -419,7 +471,20 @@
               saveTheSearchKey(k.id);
             }}
           >
-            <input class="hp-input" type="password" bind:value={keyValue} placeholder="Paste your {k.name} API key" autocomplete="off" spellcheck="false" />
+            <label class="hp-field">
+              <span class="hp-label">{k.name} API key</span>
+              <input
+                class="hp-input"
+                type="password"
+                bind:value={keyValue}
+                placeholder="Paste it here"
+                autocomplete="off"
+                spellcheck="false"
+                aria-invalid={note?.field === "key"}
+                aria-describedby={note?.field === "key" ? `${uid}-alert` : undefined}
+                oninput={() => edited("key")}
+              />
+            </label>
             <div class="hp-actions">
               <button type="button" class="hp-link get" onclick={() => openUrl(k.url)}>Get a key</button>
               <button type="submit" class="hp-btn small blue" disabled={busy === k.id || !keyValue.trim()}>{busy === k.id ? "Saving…" : "Save"}</button>
@@ -433,7 +498,7 @@
 {:else if sub === "providers"}
   <div class="hp">
     <p class="hp-intro">How Will reaches an AI model. Add one or more; then pick Will’s model on the Settings page.</p>
-    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    {@render notes()}
 
     <h3 class="hp-section">Sign in</h3>
     <div class="hp-list">
@@ -492,7 +557,7 @@
               <Icon name="trash" size={13} />
             </button>
           {/if}
-          <button class="hp-btn small" onclick={() => { openKey = openKey === k.id ? null : k.id; keyValue = ""; }}>{k.set ? "Change" : "Add"}</button>
+          <button class="hp-btn small" onclick={() => { openKey = openKey === k.id ? null : k.id; keyValue = ""; edited("key"); }}>{k.set ? "Change" : "Add"}</button>
         </div>
         {#if openKey === k.id}
           <form
@@ -503,7 +568,20 @@
               saveTheKey(k.id);
             }}
           >
-            <input class="hp-input" type="password" bind:value={keyValue} placeholder="Paste your {k.name} API key" autocomplete="off" spellcheck="false" />
+            <label class="hp-field">
+              <span class="hp-label">{k.name} API key</span>
+              <input
+                class="hp-input"
+                type="password"
+                bind:value={keyValue}
+                placeholder="Paste it here"
+                autocomplete="off"
+                spellcheck="false"
+                aria-invalid={note?.field === "key"}
+                aria-describedby={note?.field === "key" ? `${uid}-alert` : undefined}
+                oninput={() => edited("key")}
+              />
+            </label>
             <div class="hp-actions">
               <button type="button" class="hp-link get" onclick={() => openUrl(k.url)}>Get a key</button>
               <button type="submit" class="hp-btn small blue" disabled={busy === k.id || !keyValue.trim()}>{busy === k.id ? "Checking…" : "Save"}</button>
@@ -537,12 +615,27 @@
         >
           <label class="hp-field">
             <span class="hp-label">Address</span>
-            <input class="hp-input" bind:value={localAddress} spellcheck="false" />
+            <input
+              class="hp-input"
+              bind:value={localAddress}
+              spellcheck="false"
+              aria-invalid={note?.field === "local"}
+              aria-describedby={note?.field === "local" ? `${uid}-alert` : undefined}
+              oninput={() => edited("local")}
+            />
             <span class="hp-sub">Ollama: http://localhost:11434/v1 · LM Studio: http://localhost:1234/v1</span>
           </label>
           <label class="hp-field">
             <span class="hp-label">Model</span>
-            <input class="hp-input" bind:value={localModel} placeholder="llama3.2" spellcheck="false" />
+            <input
+              class="hp-input"
+              bind:value={localModel}
+              placeholder="llama3.2"
+              spellcheck="false"
+              aria-invalid={note?.field === "local"}
+              aria-describedby={note?.field === "local" ? `${uid}-alert` : undefined}
+              oninput={() => edited("local")}
+            />
           </label>
           <div class="hp-actions">
             <button type="button" class="hp-btn small" onclick={() => (localOpen = false)}>Cancel</button>
@@ -558,9 +651,9 @@
   <div class="hp">
     <p class="hp-intro">Apps and services Will can use through MCP, like your calendar, GitHub or Notion.</p>
     <button class="hp-primary" onclick={() => go("add-app", "Add an app")}><Icon name="plus" size={15} /><span>Add an app</span></button>
-    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    {@render notes()}
     {#if servers === null}
-      <div class="hp-loading"><span class="hp-spin"></span></div>
+      <div class="hp-loading"><span class="hp-spin"></span>Loading…</div>
     {:else if servers.length === 0}
       <p class="hp-empty">None yet.</p>
     {:else}
@@ -593,7 +686,7 @@
       <Icon name="search" size={14} />
       <input bind:this={searchField} bind:value={query} oninput={searchCatalog} placeholder="Calendar, GitHub, Notion…" aria-label="Search apps" />
     </form>
-    {#if note}<p class="hp-note {note.tone}">{note.text}</p>{/if}
+    {@render notes()}
     {#if catalog === null}
       <div class="hp-loading"><span class="hp-spin"></span>Loading the list…</div>
     {:else}
@@ -606,20 +699,28 @@
               {#if c.oauth}<span class="hp-sub">Signs in through your browser</span>{/if}
               {#if c.needs.length && !c.installed}
                 {#each c.needs as key (key)}
-                  <input
-                    class="hp-input need"
-                    type="password"
-                    placeholder={key}
-                    autocomplete="off"
-                    oninput={(e) => (needs[c.name] = { ...(needs[c.name] ?? {}), [key]: (e.target as HTMLInputElement).value })}
-                  />
+                  <!-- The key's name stays in view after typing (A11Y-17). -->
+                  <label class="hp-field need">
+                    <span class="hp-label">{key}</span>
+                    <input
+                      class="hp-input"
+                      type="password"
+                      autocomplete="off"
+                      aria-invalid={note?.field === `need:${c.name}`}
+                      aria-describedby={note?.field === `need:${c.name}` ? `${uid}-alert` : undefined}
+                      oninput={(e) => {
+                        needs[c.name] = { ...(needs[c.name] ?? {}), [key]: (e.target as HTMLInputElement).value };
+                        edited(`need:${c.name}`);
+                      }}
+                    />
+                  </label>
                 {/each}
               {/if}
             </span>
             {#if c.installed}
               <span class="added"><Icon name="check" size={13} />Added</span>
             {:else if appBusy[c.name]}
-              <span class="hp-spin"></span>
+              <span class="hp-spin"><span class="sr-only">Adding…</span></span>
             {:else}
               <button class="hp-btn small" onclick={() => addFromCatalog(c)}>Add</button>
             {/if}
@@ -636,8 +737,30 @@
         addCustom();
       }}
     >
-      <input class="hp-input" bind:value={customName} placeholder="Name, like my-notes" spellcheck="false" />
-      <input class="hp-input" bind:value={customAddress} placeholder="https://… or the command that starts it" spellcheck="false" />
+      <label class="hp-field">
+        <span class="hp-label">Name</span>
+        <input
+          class="hp-input"
+          bind:value={customName}
+          placeholder="my-notes"
+          spellcheck="false"
+          aria-invalid={note?.field === "custom"}
+          aria-describedby={note?.field === "custom" ? `${uid}-alert` : undefined}
+          oninput={() => edited("custom")}
+        />
+      </label>
+      <label class="hp-field">
+        <span class="hp-label">Address</span>
+        <input
+          class="hp-input"
+          bind:value={customAddress}
+          placeholder="https://… or the command that starts it"
+          spellcheck="false"
+          aria-invalid={note?.field === "custom"}
+          aria-describedby={note?.field === "custom" ? `${uid}-alert` : undefined}
+          oninput={() => edited("custom")}
+        />
+      </label>
       <p class="hp-sub">Only add servers you trust: Will can do whatever the server allows.</p>
       <div class="hp-actions">
         <button type="submit" class="hp-btn small blue" disabled={appBusy["custom"] || !customName.trim() || !customAddress.trim()}>Add</button>
@@ -646,7 +769,7 @@
   </div>
 {:else}
   <div class="hp">
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
     {#if providers === null && !problem}
       <div class="hp-loading"><span class="hp-spin"></span>Starting Will’s settings…</div>
     {:else}
@@ -661,7 +784,7 @@
 
       <label class="hp-field pad">
         <span class="hp-label">Model for new chats</span>
-        <select class="hp-input" value={modelValue} disabled={savingModel || !options?.providers.length} onchange={(e) => pickModel((e.target as HTMLSelectElement).value)}>
+        <select bind:this={modelSelect} class="hp-input" value={modelValue} disabled={savingModel || !options?.providers.length} onchange={(e) => pickModel((e.target as HTMLSelectElement).value)}>
           {#if current && !options?.providers.some((p) => p.slug === current!.provider && p.models.some((m) => m.id === current!.model))}
             <option value={modelValue}>{current.model ? prettyModel(current.model) : "Not chosen yet"}</option>
           {/if}
@@ -674,28 +797,46 @@
           {/each}
         </select>
       </label>
-      {#if expensive}
-        <div class="hp-note warn" transition:wispSlide>
-          {expensive.message}
-          <div class="hp-actions" style="margin-top: 8px">
-            <button class="hp-btn small" onclick={() => (expensive = null)}>Keep the old one</button>
-            <button class="hp-btn small" onclick={() => pickModel(`${expensive!.provider}\u0000${expensive!.model}`, true)}>Use it anyway</button>
+      <div class="hp-live" role="status">
+        {#if expensive}
+          <div class="hp-note warn" transition:wispSlide>
+            {expensive.message}
+            <div class="hp-actions" style="margin-top: 8px">
+              <button class="hp-btn small" onclick={keepModel}>Keep the old one</button>
+              <button class="hp-btn small" onclick={() => pickModel(`${expensive!.provider}\u0000${expensive!.model}`, true)}>Use it anyway</button>
+            </div>
           </div>
-        </div>
-      {/if}
+        {/if}
+      </div>
       <div class="hp-field pad">
-        <span class="hp-label">How long Will thinks</span>
-        <div class="seg" role="radiogroup" aria-label="Effort">
-          {#each EFFORTS as e (e.label)}
-            <button role="radio" aria-checked={(current?.effort ?? "") === (e.value ?? "")} class:on={(current?.effort ?? "") === (e.value ?? "")} onclick={() => pickEffort(e.value ?? "")}>{e.label}</button>
+        <span class="hp-label" id="{uid}-effort">How long Will thinks</span>
+        <div class="seg" role="radiogroup" aria-labelledby="{uid}-effort">
+          {#each EFFORTS as e, i (e.label)}
+            {@const on = effortNow === (e.value ?? "")}
+            <button
+              role="radio"
+              aria-checked={on}
+              tabindex={on || (!effortKnown && i === 0) ? 0 : -1}
+              class:on
+              onclick={() => pickEffort(e.value ?? "")}
+              onkeydown={(ev) => radioKeys(ev, (n) => pickEffort(EFFORTS[n].value ?? ""))}>{e.label}</button
+            >
           {/each}
         </div>
       </div>
 
-      <h3 class="hp-section">How careful Will is</h3>
-      <div class="levels" role="radiogroup" aria-label="How careful Will is">
-        {#each LEVELS as l (l.id)}
-          <button role="radio" aria-checked={level === l.id} class="level" class:on={level === l.id} onclick={() => pickLevel(l.id)}>
+      <h3 class="hp-section" id="{uid}-level">How careful Will is</h3>
+      <div class="levels" role="radiogroup" aria-labelledby="{uid}-level">
+        {#each LEVELS as l, i (l.id)}
+          <button
+            role="radio"
+            aria-checked={level === l.id}
+            tabindex={level === l.id || (level === null && i === 0) ? 0 : -1}
+            class="level"
+            class:on={level === l.id}
+            onclick={() => pickLevel(l.id)}
+            onkeydown={(ev) => radioKeys(ev, (n) => pickLevel(LEVELS[n].id), { safe: true })}
+          >
             <span class="radio" aria-hidden="true"></span>
             <span class="hp-row-text">
               <span class="hp-name">{l.name}{l.id === "balanced" ? " (default)" : ""}</span>
@@ -737,7 +878,7 @@
   .prov { align-items: center; }
   .prov .hp-btn { flex: none; }
   .mono { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  select.hp-input { appearance: none; cursor: pointer; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, #8A8B91 50%), linear-gradient(135deg, #8A8B91 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+  select.hp-input { appearance: none; cursor: pointer; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, var(--wisp-text-tertiary) 50%), linear-gradient(135deg, var(--wisp-text-tertiary) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
   .seg {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -760,7 +901,8 @@
   .level:hover { background: #FBFBFA; }
   .level.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(79, 107, 255, 0.04); }
   .level .hp-name { font-size: 13px; }
-  .radio { width: 14px; height: 14px; margin-top: 2px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #B9BAC0; }
+  /* The ring is a control edge: 3:1 on white (D-7.02-9; A11Y-09). */
+  .radio { width: 14px; height: 14px; margin-top: 2px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--wisp-control-edge); }
   .level.on .radio { box-shadow: inset 0 0 0 4px var(--wisp-accent); }
   .code-card { align-items: center; text-align: center; }
   .code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 22px; font-weight: 600; letter-spacing: 0.12em; }
@@ -770,10 +912,11 @@
   code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11.5px; }
   .row-actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }
   .hp-link.small { font-size: 12px; }
-  .hp-link.danger { color: var(--danger); }
-  .hp-row.dim .hp-name { opacity: 0.55; }
+  .hp-link.danger { color: var(--wisp-danger-text); }
   .hit { align-items: flex-start; }
   .hit .hp-row-text { gap: 3px; }
-  .need { margin-top: 4px; font-size: 12px; padding: 6px 8px; }
+  .need { margin-top: 4px; gap: 2px; }
+  .need .hp-label { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
+  .need .hp-input { font-size: 12px; padding: 6px 8px; }
   .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #1E7A4C; padding-top: 3px; white-space: nowrap; }
 </style>

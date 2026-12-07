@@ -68,6 +68,11 @@
   let filter = $state("");
   let busy = $state<Record<string, boolean>>({});
   let openName = $state<string | null>(null);
+  // Ids for each row's Remove area (aria-controls), and the page's own
+  // elements that keep keyboard focus after a skill is removed (A11Y-14).
+  const uid = $props.id();
+  let listEl = $state<HTMLElement>();
+  let addButton = $state<HTMLButtonElement>();
 
   // The "Add skills" sub-page.
   let adding = $state(false);
@@ -169,11 +174,19 @@
   }
 
   async function remove(skill: Skill) {
+    if (busy[skill.name]) return;
+    // Where focus goes once the row is gone: the row that takes its place,
+    // or the one before it at the end of the list (A11Y-14).
+    const heads = [...(listEl?.querySelectorAll<HTMLElement>(".hp-row-head") ?? [])];
+    const at = heads.findIndex((h) => h.dataset.skill === skill.name);
     busy[skill.name] = true;
     try {
       await removeSkill(skill.name);
       openName = null;
       await load();
+      await tick();
+      const left = [...(listEl?.querySelectorAll<HTMLElement>(".hp-row-head") ?? [])];
+      (left[Math.min(Math.max(at, 0), left.length - 1)] ?? addButton)?.focus();
     } catch (e) {
       problem = asEngineError(e).message;
     } finally {
@@ -295,7 +308,7 @@
             {#if done?.kind === "installed" || done?.kind === "already-there" || have.has(hit.name)}
               <span class="added"><Icon name="check" size={13} />Added</span>
             {:else if installing === hit.identifier}
-              <span class="hp-spin" title="Checking and adding…"></span>
+              <span class="hp-spin" title="Checking and adding…"><span class="sr-only">Checking and adding…</span></span>
             {:else if !done || done.kind === "error"}
               <button class="hp-btn small" disabled={installing !== null} onclick={() => add(hit)}>Add</button>
             {/if}
@@ -309,7 +322,7 @@
 {:else}
   <div class="hp">
     <p class="hp-intro">Ready-made know-how Will picks up when a job needs it. Switch one off and Will won’t use it.</p>
-    <button class="hp-primary" onclick={openAdd}><Icon name="plus" size={15} /><span>Add skills</span></button>
+    <button bind:this={addButton} class="hp-primary" onclick={openAdd}><Icon name="plus" size={15} /><span>Add skills</span></button>
     {#if live}
       <div class="hp-card live">
         <span class="rec-line">
@@ -358,7 +371,8 @@
       </div>
     {/if}
 
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <!-- Always there, so a failed switch or Remove is read out (A11Y-15). -->
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
 
     {#if skills === null}
       <div class="hp-loading"><span class="hp-spin"></span>Reading Will’s skills…</div>
@@ -368,43 +382,53 @@
         <input bind:value={filter} placeholder="Search {skills.length} skills" aria-label="Search Will’s skills" />
       </label>
       {#if offCount > 0 && !filter}<p class="hp-sub off">{offCount} switched off</p>{/if}
-      {#each groups as group (group.title)}
-        {#if group.list.length}
-          <h3 class="hp-section">{group.title} <span class="hp-count">{group.list.length}</span></h3>
-          <div class="hp-list">
-            {#each group.list as skill (skill.name)}
-              {@const open = openName === skill.name}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <div class="hp-row click" class:open class:dim={!skill.enabled} onclick={() => (openName = open ? null : skill.name)}>
-                <span class="hp-row-text">
-                  <span class="hp-name">{skillTitle(skill.name)}</span>
-                  {#if skill.category}<span class="hp-sub">{skillTitle(skill.category)}</span>{/if}
-                  <span class="hp-desc">{skill.description}</span>
-                  {#if open && skill.origin === "hub"}
-                    <span class="hp-actions start">
-                      <button
-                        class="hp-btn small"
-                        disabled={busy[skill.name]}
-                        onclick={(e) => {
-                          e.stopPropagation();
-                          remove(skill);
-                        }}>Remove skill</button>
+      <div class="groups" bind:this={listEl}>
+        {#each groups as group, g (group.title)}
+          {#if group.list.length}
+            <h3 class="hp-section">{group.title} <span class="hp-count">{group.list.length}</span></h3>
+            <div class="hp-list">
+              {#each group.list as skill, i (skill.name)}
+                {@const open = openName === skill.name}
+                {@const removable = skill.origin === "hub"}
+                {@const moreId = `${uid}-more-${g}-${i}`}
+                <div class="hp-item" class:open>
+                  <button
+                    class="hp-row-head"
+                    data-skill={skill.name}
+                    aria-expanded={open}
+                    aria-controls={removable ? moreId : undefined}
+                    onclick={() => (openName = open ? null : skill.name)}
+                  >
+                    <span class="hp-row-text">
+                      <span class="hp-name">{skillTitle(skill.name)}{#if !skill.enabled}<span class="hp-off">Off</span>{/if}</span>
+                      {#if skill.category}<span class="hp-sub">{skillTitle(skill.category)}</span>{/if}
+                      <span class="hp-desc">{skill.description}</span>
                     </span>
+                  </button>
+                  <span class="hp-switch">
+                    <Switch
+                      on={skill.enabled}
+                      busy={busy[skill.name]}
+                      label="Use {skillTitle(skill.name)}"
+                      onChange={(on) => flip(skill, on)}
+                    />
+                  </span>
+                  {#if removable}
+                    <div class="hp-more">
+                      <div id={moreId} class="hp-actions start" hidden={!open}>
+                        <button
+                          class="hp-btn small"
+                          aria-disabled={busy[skill.name]}
+                          onclick={() => remove(skill)}>Remove skill</button>
+                      </div>
+                    </div>
                   {/if}
-                </span>
-                <span class="hp-switch">
-                  <Switch
-                    on={skill.enabled}
-                    busy={busy[skill.name]}
-                    label="Use {skillTitle(skill.name)}"
-                    onChange={(on) => flip(skill, on)}
-                  />
-                </span>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      {/each}
+                </div>
+              {/each}
+            </div>
+          {/if}
+        {/each}
+      </div>
       {#if shown.length === 0}<p class="hp-empty">No skill matches “{filter}”.</p>{/if}
     {/if}
   </div>
@@ -415,9 +439,10 @@
   .hit .hp-row-text { gap: 3px; }
   .tags { display: flex; align-items: center; }
   .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #1E7A4C; padding-top: 3px; white-space: nowrap; }
-  .hp-row.dim .hp-name, .hp-row.dim .hp-desc { opacity: 0.55; }
   .off { padding: 0 8px; }
-  .start { justify-content: flex-start; margin-top: 6px; }
+  .start { justify-content: flex-start; }
+  .hp-more .start { margin-top: -2px; }
+  .groups { display: flex; flex-direction: column; gap: 8px; }
   .rec-icon { display: inline-flex; color: #E5484D; }
   .hp-primary .rec-icon :global(svg) { color: #E5484D; }
   .live { gap: 6px; }

@@ -93,9 +93,10 @@ WISP_KEYS = [
     "memory.memory_enabled", "memory.user_profile_enabled",
     "skills.creation_nudge_interval", "curator.enabled",
     "computer_use.native_wayland", "computer_use.no_overlay", "command_allowlist",
+    "unauthorized_dm_behavior",
 ]
 # Keys Hermes reads but leaves out of DEFAULT_CONFIG, and the module that reads each.
-READERS = {"skills.creation_nudge_interval": "agent.agent_init"}
+READERS = {"skills.creation_nudge_interval": "agent.agent_init", "unauthorized_dm_behavior": "gateway.config"}
 # `hermes config set|get <section.key>` in Wisp's engine scripts.
 CONFIG_CALL = re.compile(r"\bconfig\s+(?:set|get)\s+([A-Za-z_][\w-]*(?:\.[\w-]+)+)")
 
@@ -132,6 +133,10 @@ computer_use:
   no_overlay: true
 command_allowlist:
 {rules}
+
+# Strangers who message Will on a phone app get no answer and no pairing
+# code: only the people on the app's allow list can talk to him.
+unauthorized_dm_behavior: ignore
 """
 
 RESULTS: list[tuple[str, str, str]] = []
@@ -582,7 +587,8 @@ def check_migration(base: Path, plugins: list[Path], names: list[str], env: dict
             problems.append(f"_config_version {data.get('_config_version')!r}, not {latest}")
         for key, want in (("approvals.mode", "manual"), ("approvals.timeout", 3600),
                           ("memory.memory_enabled", False), ("memory.user_profile_enabled", False),
-                          ("skills.creation_nudge_interval", 0), ("curator.enabled", False)):
+                          ("skills.creation_nudge_interval", 0), ("curator.enabled", False),
+                          ("unauthorized_dm_behavior", "ignore")):
             try:
                 got = dig(data, key)
             except KeyError:

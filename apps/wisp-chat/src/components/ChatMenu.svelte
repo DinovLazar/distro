@@ -2,11 +2,15 @@
   // A chat's menu (Phase 4.02): rename, pin, move to a project (D-4.02-2)
   // and delete, which asks once more because it can't be undone. Opened
   // from the "…" button on a chat row or by right-clicking it.
+  // Keys (lib/a11y, A11Y-13): focus starts on the first item, the arrow
+  // keys, Home and End move, Escape goes back a step or closes. The chat
+  // list puts focus back on its row when the menu closes.
   import { onMount, tick } from "svelte";
   import type { ChatSummary } from "../lib/engine";
   import type { Project } from "../lib/projects";
   import Icon from "./Icon.svelte";
   import { pop } from "../lib/motion";
+  import { menu as menuKeys } from "../lib/a11y.svelte";
 
   let {
     chat,
@@ -46,46 +50,41 @@
     top = at.y + h + 8 > window.innerHeight ? Math.max(8, at.y - h - 36) : at.y;
   }
 
+  // A new step (Move to, Delete?) gets its first item focused by menuKeys.
   async function show(v: typeof view) {
     view = v;
     await place();
-    menu?.querySelector<HTMLElement>("button")?.focus();
   }
 
   onMount(() => {
     show("main");
   });
 
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      if (view === "main") onClose();
-      else show("main");
-    }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const items = [...menu.querySelectorAll<HTMLElement>("button")];
-      const i = items.indexOf(document.activeElement as HTMLElement);
-      const next = e.key === "ArrowDown" ? i + 1 : i - 1;
-      items[(next + items.length) % items.length]?.focus();
-    }
+  // Escape: a step back to the main items, or close.
+  function escape() {
+    if (view === "main") onClose();
+    else show("main");
   }
+
+  const id = $props.id();
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="scrim" onclick={onClose} oncontextmenu={(e) => { e.preventDefault(); onClose(); }}></div>
-<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- A click outside closes the menu; keyboard users have Escape. -->
+<div class="scrim" aria-hidden="true" onclick={onClose} oncontextmenu={(e) => { e.preventDefault(); onClose(); }}></div>
+<!-- "Delete this chat?" is a question, not menu items: an alert dialog
+     that reads it (A11Y-13). -->
 <div
   class="menu"
   in:pop|global
-  role="menu"
+  role={view === "delete" ? "alertdialog" : "menu"}
   tabindex="-1"
-  aria-label="Chat options"
+  aria-label={view === "delete" ? "Delete chat" : view === "move" ? "Move to a project" : "Chat options"}
+  aria-describedby={view === "delete" ? `${id}-ask` : undefined}
   bind:this={menu}
   style:left="{left}px"
   style:top="{top}px"
   style:width="{WIDTH}px"
-  onkeydown={onKey}
+  use:menuKeys={{ onClose: escape, returnTo: null, view }}
 >
   {#if view === "main"}
     <button role="menuitem" onclick={onRename}>
@@ -98,14 +97,14 @@
       <Icon name="folder" size={14} /><span>{inProject ? "Move to another project" : "Move to a project"}</span>
       <span class="end"><Icon name="next" size={12} /></span>
     </button>
-    <div class="rule"></div>
+    <div class="rule" role="separator"></div>
     <button role="menuitem" class="danger" onclick={() => show("delete")}>
       <Icon name="trash" size={14} /><span>Delete</span>
     </button>
   {:else if view === "move"}
-    <div class="head">
-      <button class="back" aria-label="Back" onclick={() => show("main")}><Icon name="back" size={13} /></button>
-      <span>Move to</span>
+    <div class="head" role="none">
+      <button class="back" role="menuitem" aria-label="Back" onclick={() => show("main")}><Icon name="back" size={13} /></button>
+      <span aria-hidden="true">Move to</span>
     </div>
     {#each projects as p (p.id)}
       <button role="menuitemradio" aria-checked={p.id === inProject?.id} onclick={() => onMove(p.id)}>
@@ -113,16 +112,16 @@
         {#if p.id === inProject?.id}<span class="end"><Icon name="check" size={13} /></span>{/if}
       </button>
     {:else}
-      <p class="note">No projects yet. Make one with “New project” above the chats.</p>
+      <p class="note" role="none">No projects yet. Make one with “New project” above the chats.</p>
     {/each}
     {#if inProject}
-      <div class="rule"></div>
+      <div class="rule" role="separator"></div>
       <button role="menuitem" onclick={() => onMove(null)}>
         <Icon name="close" size={12} /><span>Take out of {inProject.name}</span>
       </button>
     {/if}
   {:else}
-    <p class="ask">Delete this chat? It can’t be undone.</p>
+    <p class="ask" id="{id}-ask">Delete this chat? It can’t be undone.</p>
     <div class="choices">
       <button class="cancel" onclick={() => show("main")}>Cancel</button>
       <button class="confirm" onclick={onDelete}>Delete</button>
@@ -156,13 +155,16 @@
     color: var(--wisp-text);
   }
   button[role^="menuitem"] :global(svg) { flex: none; color: var(--wisp-text-secondary); }
-  button[role^="menuitem"]:hover, button[role^="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); outline: none; }
+  button[role^="menuitem"]:hover, button[role^="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); }
+  /* A clear 2 px ring inside the item, not just its gray fill (A11Y-06). */
+  button[role^="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
   .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .end { margin-left: auto; display: grid; place-items: center; color: var(--t3); }
-  .danger, .danger :global(svg) { color: var(--danger) !important; }
+  .danger, .danger :global(svg) { color: var(--wisp-danger-text) !important; }
   .rule { height: 1px; background: var(--wisp-border); margin: 4px 6px; }
   .head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 4px; font-size: 12px; font-weight: 600; color: var(--wisp-text-secondary); }
-  .back { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; }
+  /* An item too since A11Y-13, but it keeps its small square look. */
+  .head .back { width: 26px; height: 26px; padding: 0; border-radius: 8px; display: grid; place-items: center; }
   .back:hover { background: var(--wisp-surface-sunken); }
   .note, .ask { font-size: 13px; color: var(--wisp-text-secondary); padding: 6px 10px 8px; line-height: 1.45; }
   .ask { color: var(--wisp-text); }
