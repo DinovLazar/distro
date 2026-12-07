@@ -90,6 +90,7 @@ Technical choices Claude made within them (recorded in the decisions' Consequenc
 - The downgrade notice moved from `wisp-engine-migrate` to the after-update check, because the desktop may not be up when the engine starts.
 - Not built, waiting for the user: holding the build left after Go back (question 1), skipping metered connections (question 2), anything about GNOME Software's own updates (question 3), and a notification when packages added by `rpm-ostree install` stop background updates (question 7; the README says it for now).
 - Copying Wi-Fi connections across when going back was not built (not in D-1.02-4).
+- After the PR opened, a build-only run of the image (workflow_dispatch on this branch, since `build.yml` runs only for PRs into main) passed `build.sh`, the Hermes contract (64 checks) and the service checks, then stopped in `image-info.sh`: AppIndicator, from Fedora's `gnome-shell-extension-appindicator`, has no version in its `metadata.json`. An extension with none now gets the version of the package that owns its folder (`rpm -qf`); the build still stops when neither exists. Checked with a stand-in `rpm`.
 - Extras beyond the findings: `id-token: write` removed from `build.yml` (signing uses the key); `build-disk.yml` picks the ISO's tag; the component READMEs (`wisp-autonomy`, `wisp-self-building`, `apps/wisp-chat`) were updated.
 
 ## 5. Changed files

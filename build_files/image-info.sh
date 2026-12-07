@@ -4,7 +4,9 @@
 #  - /usr/lib/wisp/image-info.json, read by the Wisp app's Updates area and
 #    the update helpers. Keys: version (1), build_date, commit, base_image,
 #    base_digest, hermes_version, hermes_revision, hermes_config_version,
-#    gnome_version, extensions ({uuid: version}), blur_my_shell_version.
+#    gnome_version, extensions ({uuid: version}; for an extension from a
+#    Fedora package with no version of its own, the package's version),
+#    blur_my_shell_version.
 #    Others read version, build_date, commit and hermes_version; a key is
 #    only ever added, never renamed or removed.
 #  - IMAGE_ID=wisp and IMAGE_VERSION=<build date>.<first 12 of the commit> in
@@ -30,6 +32,7 @@ import configparser
 import json
 import os
 import re
+import subprocess
 import sys
 
 INFO = "/usr/lib/wisp/image-info.json"
@@ -55,11 +58,19 @@ def check(name, value, pattern, unknown_ok=False):
 
 
 def extension_version(uuid):
-    with open(f"{EXTENSIONS}/{uuid}/metadata.json", encoding="utf-8") as f:
+    folder = f"{EXTENSIONS}/{uuid}"
+    with open(f"{folder}/metadata.json", encoding="utf-8") as f:
         meta = json.load(f)
     version = meta.get("version-name") or meta.get("version")
     if version in (None, ""):
-        stop(f"extension {uuid} has no version in its metadata.json")
+        # An extension from a Fedora package (AppIndicator) often has no
+        # version of its own: the package's version stands in for it.
+        rpm = subprocess.run(["rpm", "-qf", "--qf", "%{VERSION}\n", folder],
+                             capture_output=True, text=True)
+        lines = rpm.stdout.split() if rpm.returncode == 0 else []
+        version = lines[0] if lines else ""
+    if version in (None, ""):
+        stop(f"extension {uuid} has no version in its metadata.json and no package owns it")
     return str(version)
 
 
