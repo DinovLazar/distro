@@ -1,6 +1,6 @@
 # Wisp design language
 
-Version 0.1, 4 December 2026. The user chose this direction in two rounds of visual options. Anything marked **(open)** has not been decided yet and is also listed in `open-questions.md`.
+Version 0.1, 4 December 2026; contrast rules and dot shapes added 7 December 2026 (D-7.02-9, D-2.03-2). The user chose this direction in two rounds of visual options. Anything marked **(open)** has not been decided yet and is also listed in `open-questions.md`.
 
 ## 1. In one sentence
 
@@ -48,6 +48,8 @@ UI font: **Inter**. Code and terminal font: **JetBrains Mono**. Both use the SIL
 | Caption | 12 px, uppercase, tracking +0.04em | Labels, timestamps |
 | Code | JetBrains Mono 13–14 px | Terminal, code blocks, commands |
 
+- The sizes are for GNOME's normal text size; Wisp's own parts grow with Settings > Accessibility > Large Text. The shell's parts (Super bar, dots, widget, allow/deny popup) set their sizes in pt, which follows the text size; px there would not. The Wisp apps follow GNOME's text size through WebKitGTK, and Ctrl+plus and Ctrl+minus zoom them (Ctrl+0 goes back to normal).
+
 ## 5. Colour (light theme)
 
 | Token | Hex | Use |
@@ -55,16 +57,36 @@ UI font: **Inter**. Code and terminal font: **JetBrains Mono**. Both use the SIL
 | `ink` | `#15171E` | Logo, strongest text |
 | `text` | `#111214` | Body text, primary buttons |
 | `text-secondary` | `#5C5E66` | Secondary text, icons |
+| `text-tertiary` | `#6B6E76` | The faintest text: times, captions, hints, placeholders, small headings (D-7.02-9) |
 | `surface` | `#FFFFFF` | Windows, cards, the Super bar |
 | `surface-sunken` | `#F2F1ED` | Composer field, secondary buttons |
 | `canvas` | `#FAFAF8` | App backgrounds |
-| `border` | `#E4E3DE` | Hairlines and dividers |
-| `accent` | `#4F6BFF` | The logo cursor, focus rings, highlights |
-| `dot-white` / `dot-yellow` / `dot-green` / `dot-gray` | `#FFFFFF` / `#F5B83D` / `#3CCB7F` / `#B9BAC0` | Taskbar chat dots |
+| `border` | `#E4E3DE` | Hairlines and dividers (decoration only, not the edge of a control) |
+| `control-edge` | `#8B8D94` | The visible edge of a control: an off switch's track, a field, a radio ring (D-7.02-9) |
+| `accent` | `#4F6BFF` | The logo cursor, highlights, icons, large text |
+| `accent-strong` | `#3D55E6` | Blue fills with white text (Allow, blue buttons, badges), small blue text, focus rings, bars (D-7.02-9) |
+| `accent-strong-hover` / `accent-strong-pressed` | `#3347C7` / `#2B3CB0` | The same blue fills under the pointer and while pressed |
+| `success-text` | `#1B7A48` | Green status words (ready, installed) |
+| `warning-text` | `#946000` | Amber status words (a restart is needed) |
+| `danger-text` | `#A8361F` | Red words: error notes, problem tags. Red fills (a Delete button) keep `#C2412D` |
+| `dot-white` / `dot-yellow` / `dot-green` / `dot-gray` / `dot-red` | `#FFFFFF` / `#F5B83D` / `#3CCB7F` / `#B9BAC0` / `#E5484D` | Taskbar chat dots |
 
 - Primary buttons are near-black (`text`) with white text. Blue is kept for the brand and for focus, so it stays special.
-- `accent` is about 4.4:1 against white, just under the 4.5:1 that small text needs. Use it for icons, rings and large text. For small blue text, darken it (for example to `#3D55E6`).
-- What each dot colour means (D-2.03-1): **white** = Will is working, **yellow, blinking** = Will needs you, **green** = an answer is ready, **gray** = seen.
+- Contrast (D-7.02-9): small text and white text on a colour need 4.5:1, control and UI edges 3:1. `tests/test_wisp_contrast.py` checks the tokens.
+  - `accent` is 4.3:1 against white, just under the 4.5:1 that small text needs. White text on a blue fill uses `accent-strong` (5.8:1), never `accent`.
+  - Small text uses `text-secondary` or `text-tertiary` (5.1:1 on white, 4.5:1 on `surface-sunken`), never a lighter gray.
+  - Green, amber and red words use the `-text` tokens. The dot colours are for dots, not for words.
+  - Control and UI edges need 3:1: `control-edge` (3.3:1 on white). `border` is only for hairlines between areas.
+  - Focus rings are 2 px `accent-strong`. In the apps it is an outline 2 px outside the control; in the shell, which has no outline, an inset ring.
+  - In the apps, full-width list and menu rows (a chat menu's items) get the inset ring too, where an outside ring would be cut off by the list's edge.
+  - On a dark surface (the black top bar, a dark toast) the ring is lighter: accent-on-dark `#7D90FF` on the top bar (7.3:1 on black), white on the apps' dark toasts.
+- What each dot shows (D-2.03-2, which keeps the colours of D-2.03-1 and adds shapes):
+  - **working** = a hollow white ring.
+  - **ready** = a filled green dot.
+  - **seen** = a hollow gray ring.
+  - **needs you** = yellow. It blinks for about 5 s, then stays steady with a soft halo so it still stands out. The halo is decoration only (under 3:1): the state itself is the yellow fill and the dot's name in words. It does not blink at all with Reduced Motion on or GNOME's animations off.
+  - **failed** = red, until seen.
+  - The chat widget and the Wisp app's chat list keep plain dots (D-2.04-2) in the same colours, red included, with a thin darker ring so they show on white, and say the state in words to screen readers.
 - **(open)** Dark theme. Only the light, soft look has been chosen so far.
 
 ## 6. Shape and depth: "soft + depth"
@@ -103,13 +125,15 @@ Wisp moves softly and quickly, like GNOME and Ubuntu: things ease out of the way
 | Extended-view: panels slide in and the window grows | 220 ms | ease-out (cubic) |
 | A new message rising into the chat | 240 ms | ease-out (cubic) |
 | A taskbar dot changing colour / leaving | 300 ms / 200 ms | crossfade / ease-in |
+| The needs-you dot blinking (D-2.03-2) | about 5 s, then steady with a ring | a short fade and a long hold, one timer for every dot |
 | Windows opening and closing (Burn My Windows, Glide) | 250 ms | the effect's own (D-7.04-4) |
 | A window minimising (magic lamp) | 400 ms | the effect's own (D-7.04-3) |
 
 Rules:
 - Things arrive a little slower than they leave.
 - Move a short way (6 to 24 px) and fade; scale only from 0.96 up. Nothing bounces except a new taskbar dot landing.
-- When GNOME's animations are off ("Reduce animation", or a computer without graphics acceleration), Wisp's parts appear at once. The app follows `prefers-reduced-motion` through `apps/wisp-chat/src/lib/motion.ts`.
+- When GNOME's animations are off (no graphics acceleration, or `enable-animations` off), Wisp's parts appear at once. The needs-you dot's blink runs on its own timer and stops after about 5 s; with Reduced Motion on (GNOME 51's switch in Settings > Accessibility > Seeing, the "Reduce Animation" of D-2.03-2) or animations off it does not blink at all, and the red recording dot stays steady too (D-2.03-2).
+- The app follows `prefers-reduced-motion` everywhere: a global rule in `apps/wisp-chat/src/app.css` stops CSS animations and transitions, and `apps/wisp-chat/src/lib/motion.ts` makes Svelte's transitions appear at once.
 
 ## 8. Wallpapers
 
@@ -133,7 +157,7 @@ Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. P
 
 ## 10. Not decided yet
 
-Dark theme, the meaning of each dot colour, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
+Dark theme, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
 
 ## 11. Where this came from
 

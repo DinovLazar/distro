@@ -164,6 +164,22 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
   "Will's notes" (`MEMORY.md`), each line to change or forget, a box to add
   one, how full each is, and Forget everything (`memory.rs`, which takes
   Hermes's own lock file). Changes reach Will in the next new chat.
+- **Keyboard and screen readers** (D-2.05-9, A11Y-04, A11Y-05, A11Y-15):
+  - The chat is a log that isn't read word by word: one live region says when
+    Will starts thinking, answers (with the first sentence) or hits a problem.
+  - A question from Will is announced ("Will needs your yes: …"). Its card
+    takes the keyboard, on **Deny** (never Allow), only when the keyboard
+    isn't busy elsewhere: from nowhere, the chat or another question. In the
+    message box it stays there (Shift+Tab reaches the card), so the next keys
+    are a message, not an answer. The 700 ms arming holds for keys too.
+  - Send turns into Stop on the same button; for 600 ms after that, a second
+    click or Enter doesn't stop the run it just started.
+  - Error notes stay until you dismiss them; plain notes go after about 4 s.
+  - **Ctrl+plus** and **Ctrl+minus** zoom the window, **Ctrl+0** goes back to
+    normal; text also follows GNOME's Large Text.
+  - Menus and popovers take the focus, move with the arrow keys, close with
+    Escape and give the focus back. "How careful Will is" moves with the
+    arrows and chooses with Space or Enter, so a stray arrow can't change it.
 
 ## Files
 
@@ -171,7 +187,7 @@ TypeScript window (D-2.01-3, D-3.01-1). Launcher: **Wisp**
 |---|---|
 | `src/App.svelte` | The window: header, messages, composer, drop target, engine states |
 | `src/components/` | `Header`, `WillMessage`, `UserMessage`, `ApprovalCard`, `Composer`, `ModelPicker`, `ChatList` (All chats, the left panel), `ChatMenu` (a chat's menu), `ProjectList` (Projects, above it), `ProjectPage` (a project's page in the left panel), `HarnessPanel` (the right panel and its part pages), `CronsPage`, `SkillsPage`, `PluginsPage` and `Switch` (Phase 4.03), `UsagePage`, `ActivityPage`, `PhonePage` and `SettingsPage` (Phase 4.04), `MemoryPage` (Phase 4.05), `RecordingPage` and `TaughtSkill` (Phase 4.07), `Chips`, `Icon` |
-| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `taught.ts` (the taught skill's View and Undo, 4.07), `motion.ts` (shared transitions) |
+| `src/lib/` | `engine.ts` (calls into Rust), `approval.ts` (reads allow/deny questions), `attachments.ts`, `markdown.ts`, `models.ts` (picker choices), `tools.ts` (friendly tool names), `turns.ts`, `chats.ts` (list labels), `link.ts` (taskbar dots), `extend.ts` (window growth for extended-view), `parts.ts` (the harness parts and their pages), `projects.ts` (projects), `harness.ts` (crons, skills and plugins, 4.03; usage, activity, phone chat and settings, 4.04; memory, 4.05), `taught.ts` (the taught skill's View and Undo, 4.07), `motion.ts` (shared transitions), `a11y.svelte.ts` (the screen-reader announcer and the keyboard actions for menus, popovers and radio groups) |
 | `src/harness.css` | Shared look of the harness pages (4.03) |
 | `src/assets/will-avatar.png` | 128 px copy of `design/character/v2/will-avatar.png` |
 | `src-tauri/src/engine.rs` | Hermes link: runs, the SSE event stream, approvals, stop, chat history, model list; rename, pin and delete chats (4.02) |

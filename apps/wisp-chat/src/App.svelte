@@ -31,6 +31,8 @@
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
+  import { OUTCOME } from "./components/ApprovalCard.svelte";
+  import { announce, firstSentence, live } from "./lib/a11y.svelte";
   import { splitAttachments, withAttachments } from "./lib/attachments";
   import {
     answerApproval,
@@ -90,7 +92,9 @@
   let choice = $state<ModelChoice>(loadChoice());
   let previews = $state<Record<string, string>>({});
   let dropping = $state(false);
-  let toast = $state("");
+  // A short note at the bottom. Notes go after 4 s; problems stay until
+  // dismissed or replaced, so slow readers don't lose them (A11Y-15).
+  let toast = $state<{ text: string; error: boolean } | null>(null);
   let maximized = $state(false);
   let scroller: HTMLElement;
   let composer = $state<Composer>();
@@ -114,7 +118,7 @@
       projectsProblem = "";
     } catch (e) {
       const message = String(e);
-      if (message !== projectsProblem) toast = message;
+      if (message !== projectsProblem) problem(message);
       projectsProblem = message;
     }
   }
@@ -128,6 +132,17 @@
 
   function deleted(id: string) {
     if (id === chatId) newChat(newIn);
+  }
+
+  // Back from a project's page: focus lands on its row in the list, or on
+  // New chat if the project was removed, not on the page (A11Y-14).
+  async function closeProject() {
+    const id = shownProject;
+    shownProject = null;
+    await tick();
+    const panel = document.querySelector(".panel.left");
+    const row = id ? panel?.querySelector<HTMLElement>(`[data-project="${CSS.escape(id)}"]`) : null;
+    (row ?? panel?.querySelector<HTMLElement>(".new-chat"))?.focus();
   }
 
   // The new-chat screen says hello by the time of day and offers a few
@@ -363,7 +378,7 @@
       requestAnimationFrame(() => scrollDown(true));
       document.fonts?.ready.then(() => scrollDown(true));
     } catch (e) {
-      if (mine === openSeq) toast = `Couldn’t open that chat. ${asEngineError(e).message}`;
+      if (mine === openSeq) problem(`Couldn’t open that chat. ${asEngineError(e).message}`);
     } finally {
       clearTimeout(slow);
       if (mine === openSeq) {
@@ -382,7 +397,7 @@
         imagePreview(a.path)
           .then((url) => (previews[a.path] = url))
           .catch((e) => {
-            toast = asEngineError(e).message;
+            problem(asEngineError(e).message);
             items = items.filter((i) => i.path !== a.path);
           });
       }
@@ -406,15 +421,30 @@
     behind = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight > 240;
   }
 
+  // Runs already said to be thinking, and runs that took steps (tools,
+  // questions: their first words aren't the answer), by turn. Screen
+  // readers hear a run's start and end, never each word (A11Y-04, CHF-15).
+  const saidThinking = new Set<number>();
+  const usedTools = new Set<number>();
+
   function onEvent(turn: WillTurn, e: EngineEvent) {
     const stick = nearBottom();
+    // Only the chat on screen speaks; a run left behind in another chat doesn't.
+    const here = turns.some((t) => t.id === turn.id);
+    const thinking = () => {
+      if (here && !saidThinking.has(turn.id)) announce("Will is thinking");
+      saidThinking.add(turn.id);
+    };
     switch (e.event) {
       case "message.delta":
+        thinking();
         addWillText(turn, String(e.delta ?? ""));
         turn.status = "streaming";
         turn.activity = null;
         break;
       case "tool.started":
+        thinking();
+        usedTools.add(turn.id);
         turn.status = "streaming";
         turn.breakNext = true;
         turn.activity = toolLabel(String(e.tool ?? ""));
@@ -423,17 +453,24 @@
         turn.activity = "Thinking";
         break;
       case "message.interim":
+        usedTools.add(turn.id);
         if (!e.already_streamed && e.text) {
           turn.breakNext = true;
           addWillText(turn, String(e.text));
           turn.breakNext = true;
         }
         break;
-      case "approval.request":
-        turn.parts.push({ kind: "approval", approval: readApproval(e, turn.runId ?? "") });
+      case "approval.request": {
+        usedTools.add(turn.id);
+        const approval = readApproval(e, turn.runId ?? "");
+        turn.parts.push({ kind: "approval", approval });
         turn.breakNext = false;
         turn.activity = "Waiting for your answer";
+        // The card takes focus on Deny itself, unless your keyboard is in a
+        // text box or elsewhere outside the chat (D-2.05-9).
+        if (here) announce(`Will needs your yes: ${approval.title}`, "assertive");
         break;
+      }
       case "approval.responded":
       case "approval.resolved":
       case "approval.settled": {
@@ -441,9 +478,17 @@
         // Answered here, over the dots, or before this window followed the
         // chat: show the answer when the engine says what it was.
         const answered = e.choice === "deny" ? "denied" : e.choice === "always" ? "always" : e.choice === "once" ? "allowed" : "gone";
+        let closed = false;
         for (const a of willApprovals(turn)) {
-          if (a.state === "open" && (!id || !a.requestId || a.requestId === id)) a.state = answered;
+          if (a.state === "open" && (!id || !a.requestId || a.requestId === id)) {
+            a.state = answered;
+            closed = true;
+          }
         }
+        // A question still open here was answered elsewhere, or went. With
+        // focus on its buttons, the card moves focus to the outcome, which
+        // is read then: no need to say it twice.
+        if (here && closed && !document.activeElement?.closest("[data-approval]")) announce(OUTCOME[answered]);
         turn.activity = "Thinking";
         break;
       }
@@ -457,6 +502,11 @@
         }
         turn.status = "done";
         turn.activity = null;
+        if (here) {
+          // A plain answer's first sentence too, when no step came first.
+          const start = usedTools.has(turn.id) ? "" : firstSentence(willText(turn));
+          announce(start ? `Will answered: ${start}` : "Will answered");
+        }
         stamp++;
         refreshTitle();
         setTimeout(refreshTitle, 4000); // Hermes names a chat just after its first answer
@@ -465,6 +515,7 @@
       case "run.cancelled":
         turn.status = "stopped";
         turn.activity = null;
+        if (here) announce("Stopped");
         break;
       case "run.failed":
       case "run.interrupted":
@@ -472,6 +523,7 @@
         turn.activity = null;
         turn.error = typeof e.error === "string" ? e.error : "Something went wrong. Try again.";
         if (typeof e.output === "string" && e.output.trim() && !willText(turn).trim()) addWillText(turn, e.output);
+        if (here) announce(`Will hit a problem: ${turn.error}`, "assertive");
         break;
     }
     if (stick) scrollDown(true);
@@ -503,7 +555,7 @@
           await moveChat(id, newIn);
           await loadProjects();
         } catch (e) {
-          toast = String(e);
+          problem(String(e));
         }
       }
       chatId = id;
@@ -537,6 +589,7 @@
       } else {
         turn.status = "error";
         turn.error = err.message;
+        if (seq === openSeq) announce(`Will hit a problem: ${err.message}`, "assertive");
       }
       if (err.kind !== "failed") engine = err;
       throw err;
@@ -574,7 +627,7 @@
       try {
         await stopRun(current.runId);
       } catch (e) {
-        toast = asEngineError(e).message;
+        problem(asEngineError(e).message);
       }
     }
   }
@@ -587,14 +640,37 @@
       if (current) current.activity = "Thinking";
     } catch (e) {
       a.state = "open";
-      toast = asEngineError(e).message;
+      problem(asEngineError(e).message);
     }
   }
 
+  /** A plain note (a link that can't open): gone after 4 s. */
+  function note(text: string) {
+    toast = { text, error: false };
+    announce(text);
+  }
+  /** Something went wrong: stays until dismissed, and is read at once. */
+  function problem(text: string) {
+    toast = { text, error: true };
+    announce(text, "assertive");
+  }
   $effect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => (toast = ""), 4000);
+    if (!toast || toast.error) return;
+    const t = setTimeout(() => (toast = null), 4000);
     return () => clearTimeout(t);
+  });
+
+  // Will went away (or a Try again found him still away): say so, as the
+  // screen does, at once in the middle of a chat (A11Y-15).
+  let saidAway = false;
+  $effect(() => {
+    const now = away;
+    if (now === saidAway) return;
+    saidAway = now;
+    if (now && engine !== "ready" && engine !== "checking") {
+      const words = engine.kind === "not-set-up" ? "Will isn’t set up yet." : "Will isn’t running. It may still be starting.";
+      announce(words, untrack(() => turns.length) > 0 ? "assertive" : "polite");
+    }
   });
 
   onMount(() => {
@@ -647,22 +723,27 @@
   });
 </script>
 
+<!-- What screen readers are told: mounted once and never inside an {#if},
+     so each new text is read (A11Y-04, A11Y-15). -->
+<div class="sr-only" aria-live="polite" aria-atomic="true">{live.polite}</div>
+<div class="sr-only" aria-live="assertive" aria-atomic="true">{live.assertive}</div>
+
 <div class="window" class:maximized class:leaving style:--panel="{PANEL}px">
   {#if extended}
     <!-- Extended-view, left: projects, then every chat (D-3.03-1, D-4.01-3). -->
-    <aside class="panel left" transition:wispFly={{ x: -24, duration: MOTION.panel }}>
+    <aside class="panel left" aria-label="Chats" transition:wispFly={{ x: -24, duration: MOTION.panel }}>
       {#if pageProject}
         <ProjectPage
           project={pageProject}
           {projects}
           active={chatId}
           {stamp}
-          onBack={() => (shownProject = null)}
+          onBack={closeProject}
           onNewChat={() => newChat(pageProject.id)}
           onOpen={pick}
           onChanged={changed}
           onDeleted={deleted}
-          onError={(m) => (toast = m)}
+          onError={problem}
         />
       {:else}
         <div class="panel-head" data-tauri-drag-region>
@@ -681,7 +762,7 @@
               shownProject = p.id;
               newChat(p.id);
             }}
-            onError={(m) => (toast = m)}
+            onError={problem}
           />
           <h3 class="section">Chats</h3>
           <ChatList
@@ -692,14 +773,14 @@
             {projects}
             onChanged={changed}
             onDeleted={deleted}
-            onError={(m) => (toast = m)}
+            onError={problem}
           />
         </div>
       {/if}
     </aside>
   {/if}
 
-  <div class="center" class:away={away && turns.length > 0} bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
+  <div class="center" class:away={away && turns.length > 0} class:toasting={!!toast} bind:this={center} style:max-width={pinned ? `${pinned}px` : null}>
   <Header
     {title}
     {scrolled}
@@ -716,12 +797,15 @@
   <SafetyBanner />
 
   <main bind:this={scroller} onscroll={onScroll}>
-    <div class="col" class:empty={turns.length === 0}>
+    <!-- The chat is a log, read when you go to it, not word by word as it
+         streams: App's live regions say when Will starts and answers
+         (A11Y-04, CHF-15). On the column, so <main> stays a landmark. -->
+    <div class="col" class:empty={turns.length === 0} role="log" aria-live="off" aria-label="Chat with Will">
       {#if engine === "checking" || opening}
         <!-- nothing yet: a blank chat for a moment is calmer than a flash;
              only a slow chat gets soft placeholders -->
         {#if slowOpen}
-          <div class="ghost" in:fade={{ duration: reducedMotion() ? 0 : MOTION.base }} aria-label="Opening the chat">
+          <div class="ghost" in:fade={{ duration: reducedMotion() ? 0 : MOTION.base }} aria-hidden="true">
             <span class="g-bubble"></span>
             <span class="g-line"></span><span class="g-line"></span><span class="g-line short"></span>
           </div>
@@ -776,7 +860,7 @@
           {#if turn.role === "user"}
             <UserMessage {turn} fresh={turn.id >= liveFrom} />
           {:else}
-            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={(m) => (toast = m)} />
+            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} />
           {/if}
         {/each}
         <TaughtSkill chat={chatId} {stamp} busy={!!current} />
@@ -791,13 +875,26 @@
     </button>
   {/if}
 
-  {#if toast}<div class="toast" role="status" transition:pop>{toast}</div>{/if}
+  <!-- Not a live region itself: note() and problem() announce it. -->
+  {#if toast}
+    <div class="toast" class:error={toast.error} transition:pop>
+      <span>{toast.text}</span>
+      {#if toast.error}
+        <button class="dismiss" aria-label="Dismiss" title="Dismiss" onclick={() => {
+          toast = null;
+          composer?.focus(); // the button goes: focus back to the message box
+        }}>
+          <Icon name="close" size={11} />
+        </button>
+      {/if}
+    </div>
+  {/if}
 
   {#if engine !== "ready" && engine !== "checking" && turns.length > 0}
     <!-- Will went away in the middle of a chat: say so, with a way back.
          The app also looks again on its own (CHF-03). -->
     <div class="away-note" transition:pop>
-      <span role="status">{engine.kind === "not-set-up" ? "Will isn’t set up yet." : "Will isn’t running. It may still be starting."}</span>
+      <span>{engine.kind === "not-set-up" ? "Will isn’t set up yet." : "Will isn’t running. It may still be starting."}</span>
       <button class="pill small" disabled={rechecking} onclick={() => checkEngine(true)}>Try again</button>
     </div>
   {/if}
@@ -819,7 +916,7 @@
   {#if extended}
     <!-- Extended-view, right: the harness parts, each opening as a page
          inside the panel (D-4.01-1, D-4.01-2). -->
-    <aside class="panel right" transition:wispFly={{ x: 24, duration: MOTION.panel }}>
+    <aside class="panel right" aria-label="Harness" transition:wispFly={{ x: 24, duration: MOTION.panel }}>
       <HarnessPanel
         onClose={() => win.close()}
         onAsk={(text) => {
@@ -885,6 +982,10 @@
   .leaving .panel { opacity: 0; }
   .leaving .panel.left { transform: translateX(-16px); }
   .leaving .panel.right { transform: translateX(16px); }
+  @media (prefers-reduced-motion: reduce) {
+    .panel { transition: none; }
+    .leaving .panel.left, .leaving .panel.right { transform: none; }
+  }
   .panel-head {
     height: 52px;
     flex: none;
@@ -1031,12 +1132,17 @@
     z-index: 5;
   }
   .jump:hover { color: var(--wisp-text); }
+  /* A problem stays up: the jump button moves above it. */
+  .center.toasting .jump { margin-bottom: 46px; }
   .toast {
     position: absolute;
     left: 50%;
     bottom: 96px;
     transform: translateX(-50%);
     max-width: 80%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 9px 16px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-text);
@@ -1045,6 +1151,20 @@
     box-shadow: var(--wisp-shadow-raised);
     z-index: 6;
   }
+  .toast.error { padding-right: 6px; }
+  .dismiss {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .dismiss:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
+  /* On the dark toast the usual blue ring is only 3.3:1: white, like the
+     store's (A11Y-06). */
+  .dismiss:focus-visible { outline-color: #fff; }
   .drop {
     position: absolute;
     inset: 8px;

@@ -16,6 +16,7 @@
     "core:window:allow-set-position",
     "core:window:allow-maximize",
     "core:window:allow-unmaximize",
+    "core:webview:allow-set-webview-zoom",
     "dialog:allow-open",
     {
       "identifier": "opener:allow-open-url",

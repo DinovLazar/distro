@@ -3,8 +3,9 @@
   // Download and Send to agent. Once something is there they become Open
   // and Remove. While it installs, a bar shows how far it is.
   import { open as pickFolder } from "@tauri-apps/plugin-dialog";
+  import { tick } from "svelte";
   import { api, errorText, type Kind, type Platform, type State } from "../lib/api";
-  import { jobs, key, results, run, say } from "../lib/jobs.svelte";
+  import { doing, finishNote, jobs, key, results, run, say, spoken } from "../lib/jobs.svelte";
   import Icon from "./Icon.svelte";
 
   let {
@@ -23,6 +24,9 @@
   let st = $state<State | null>(null);
   let warning = $state(""); // a skill's safety check asks first
   let sending = $state(false);
+  let box: HTMLDivElement | undefined = $state();
+  let bar: HTMLDivElement | undefined = $state();
+  let refreshing: Promise<void> = Promise.resolve();
 
   async function load() {
     try {
@@ -43,8 +47,32 @@
   });
   // A job that finished (here or while away) refreshes the buttons.
   $effect(() => {
-    if (result && !job) load();
+    if (result && !job) refreshing = load();
   });
+
+  function firstButton() {
+    return box?.querySelector<HTMLButtonElement>(".row button:not(:disabled)") ?? null;
+  }
+  /**
+   * Starts a job from these buttons. The job swaps them for the progress
+   * bar, and back when it ends. If focus was on them it waits on the bar,
+   * then lands on the new first button (Open, Remove or Download) instead
+   * of falling to the top of the page (A11Y-14).
+   */
+  async function tracked(start: () => Promise<unknown>) {
+    const had = !!box && box.contains(document.activeElement);
+    const running = start();
+    if (!had) return running;
+    await tick();
+    if (jobs[k]) bar?.focus();
+    await running;
+    await tick(); // the finished job's refresh has started
+    await refreshing;
+    await tick(); // and its buttons are drawn
+    // Not if you have moved on to something else meanwhile.
+    const now = document.activeElement;
+    if (!now || now === document.body || box?.contains(now)) firstButton()?.focus();
+  }
 
   /** Why Download can't work here, or "". */
   const blocked = $derived.by(() => {
@@ -59,12 +87,22 @@
 
   const needsRestart = $derived(kind === "app" && source === "distro" && platform.image_based);
 
-  async function install(anyway = false) {
+  function install(anyway = false) {
+    return tracked(() => installNow(anyway));
+  }
+  async function installNow(anyway: boolean) {
     warning = "";
     if (kind === "skill") {
       let folder: string | null = null;
       if (!platform.hermes) {
-        const picked = await pickFolder({ directory: true, title: `Where should “${name}” be saved?` });
+        let picked: string | string[] | null;
+        try {
+          picked = await pickFolder({ directory: true, title: `Where should “${name}” be saved?` });
+        } catch (e) {
+          // No folder picker on this desktop (no portal): say so, don't fail silently.
+          say(errorText(e), true);
+          return;
+        }
         if (!picked || Array.isArray(picked)) return;
         folder = picked;
       }
@@ -76,7 +114,7 @@
         }
         if (added.kind === "blocked") throw { message: added.message };
         return { restart: false, relogin: false, message: added.kind === "saved" ? `Saved in ${added.message}` : "" };
-      });
+      }, name);
       if (results[k] && !results[k].ok && !results[k].text) delete results[k];
       return;
     }
@@ -84,28 +122,38 @@
       if (kind === "app") return api.installApp(id, source, pkg, on);
       if (kind === "extension") return api.installExtension(id);
       return api.installPlugin(id);
-    });
+    }, name);
   }
 
-  async function remove() {
-    await run(k, "remove", (on) => api.removeItem(kind, id, source, on));
+  function remove() {
+    return tracked(() => run(k, "remove", (on) => api.removeItem(kind, id, source, on), name));
+  }
+
+  /** The safety check's Cancel: the question goes, focus goes back to Download. */
+  async function cancelWarning() {
+    warning = "";
+    await tick();
+    firstButton()?.focus();
   }
 
   async function openIt() {
     try {
       await api.openApp(id, source);
     } catch (e) {
-      say(errorText(e));
+      say(errorText(e), true);
     }
   }
 
   async function send() {
+    // aria-disabled, not disabled, while it sends: a disabled button drops
+    // keyboard focus in WebKit (A11Y-14).
+    if (sending) return;
     sending = true;
     try {
       const how = await api.sendToAgent(kind, name, id);
       say(how === "to-will" ? `Sent to Will. Its chat has a dot in the top bar.` : `Prompt copied. Paste it into any AI chat.`);
     } catch (e) {
-      say(errorText(e));
+      say(errorText(e), true);
     } finally {
       sending = false;
     }
@@ -116,10 +164,23 @@
   );
 </script>
 
-<div class="actions">
+<div class="actions" bind:this={box}>
   {#if job}
-    <div class="progress" role="status" aria-live="polite">
-      <div class="bar" class:unknown={job.progress.percent === null}>
+    <!-- Not a live region: it would read out every percent. The milestones
+         are spoken below instead (A11Y-15). tabindex -1 so focus can wait
+         here while the buttons are gone (A11Y-14). -->
+    <div class="progress">
+      <div
+        class="bar"
+        class:unknown={job.progress.percent === null}
+        role="progressbar"
+        aria-label={doing(job.action, name)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={job.progress.percent ?? undefined}
+        tabindex="-1"
+        bind:this={bar}
+      >
         <span style:width="{job.progress.percent ?? 30}%"></span>
       </div>
       <span class="what">{job.progress.text}{job.progress.percent !== null ? ` · ${job.progress.percent}%` : "…"}</span>
@@ -143,31 +204,38 @@
       <button class="pill primary" onclick={() => install()} disabled={!!blocked}>
         <Icon name="download" size={14} />Download
       </button>
-      <button class="pill" onclick={send} disabled={sending} title={sendTitle}>
+      <button class="pill" onclick={send} aria-disabled={sending} title={sendTitle}>
         <Icon name={platform.wisp ? "send" : "copy"} size={14} />Send to agent
       </button>
     </div>
   {/if}
 
-  {#if warning}
-    <div class="warn">
-      <Icon name="warn" size={15} />
-      <p>{warning}</p>
-      <button class="pill small" onclick={() => (warning = "")}>Cancel</button>
-      <button class="pill small primary" onclick={() => install(true)}>Add anyway</button>
-    </div>
-  {/if}
-
-  {#if !job && result}
-    <p class="note" class:bad={!result.ok}>
-      {#if result.ok}
-        {#if result.done?.restart}Added. Restart the computer to finish.
-        {:else if result.done?.relogin}Done. Log out and back in to see it.
-        {:else if result.text}{result.text}
-        {/if}
-      {:else}{result.text}{/if}
-    </p>
-  {:else if !job && st && !st.installed}
+  <!-- Live regions stay in the page and only their words change: words
+       that come with a new region are usually not read (A11Y-15). -->
+  <p class="sr-only" role="status">{job ? (spoken[k] ?? "") : ""}</p>
+  <div role="status">
+    {#if warning}
+      <div class="warn">
+        <Icon name="warn" size={15} />
+        <p>{warning}</p>
+        <button class="pill small" onclick={cancelWarning}>Cancel</button>
+        <button class="pill small primary" onclick={() => install(true)}>Add anyway</button>
+      </div>
+    {/if}
+  </div>
+  <div role="status">
+    {#if !job && result}
+      <p class="note" class:bad={!result.ok}>
+        {#if result.ok}
+          {#if result.done && finishNote(result.done, result.action)}{finishNote(result.done, result.action)}
+          {:else if result.text}{result.text}
+          {:else}<span class="sr-only">{spoken[k] ?? ""}</span>
+          {/if}
+        {:else}{result.text}{/if}
+      </p>
+    {/if}
+  </div>
+  {#if !job && !result && st && !st.installed}
     {#if blocked}
       <p class="note">{blocked}</p>
     {:else if needsRestart}
@@ -179,7 +247,8 @@
 </div>
 
 <style>
-  .actions { display: flex; flex-direction: column; gap: 10px; }
+  /* Margins, not gap: the live regions above are always there, empty or not. */
+  .actions { display: flex; flex-direction: column; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .progress { display: flex; flex-direction: column; gap: 6px; width: min(340px, 100%); }
   .bar { height: 6px; border-radius: 999px; background: var(--wisp-surface-sunken); overflow: hidden; }
@@ -188,8 +257,8 @@
   @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
   .what { font-size: 13px; color: var(--wisp-text-secondary); }
   .have, .restart { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--ok); padding: 0 6px; }
-  .restart { color: #A86A00; }
-  .note { font-size: 13px; color: var(--wisp-text-secondary); max-width: 520px; }
+  .restart { color: var(--wisp-warning-text); } /* 5.3:1 (A11Y-07) */
+  .note { font-size: 13px; color: var(--wisp-text-secondary); max-width: 520px; margin-top: 10px; }
   .note.bad { color: var(--danger); }
   .warn {
     display: grid;
@@ -202,6 +271,7 @@
     color: #7A4B00;
     font-size: 13px;
     max-width: 640px;
+    margin-top: 10px;
   }
   @media (prefers-reduced-motion: reduce) { .bar.unknown span { animation: none; } }
 </style>

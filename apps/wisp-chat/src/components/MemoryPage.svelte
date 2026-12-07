@@ -37,6 +37,7 @@
   let newText = $state("");
   let confirmAll = $state(false);
   let box = $state<HTMLTextAreaElement>();
+  let root = $state<HTMLElement>();
 
   const BOOKS: { id: BookId; title: string; about: string; empty: string; placeholder: string }[] = [
     {
@@ -116,23 +117,54 @@
     box?.focus();
   }
 
-  /** Run a change; a line that changed meanwhile reloads the page. */
-  async function run(id: BookId, job: () => Promise<Notebook>) {
+  /** Run a change; a line that changed meanwhile reloads the page. True when it went through. */
+  async function run(id: BookId, job: () => Promise<Notebook>): Promise<boolean> {
+    if (saving) return false;
     saving = true;
     try {
       put(id, await job());
       editing = null;
       adding = null;
       problem = "";
+      return true;
     } catch (e) {
       problem = asEngineError(e).message;
       if (problem.includes("changed in the meantime")) {
         editing = null;
         await load();
       }
+      return false;
     } finally {
       saving = false;
     }
+  }
+
+  // When the editor or the add box closes, focus goes back where the user
+  // was: the line's row (the next one after a forget), or the notebook's
+  // "Tell Will something" when no line is left (A11Y-14).
+  async function focusLine(id: BookId, at: number) {
+    await tick();
+    const rows = root?.querySelectorAll<HTMLElement>(`[data-line="${id}"]`);
+    const row = rows?.length ? rows[Math.min(at, rows.length - 1)] : null;
+    (row ?? root?.querySelector<HTMLElement>(`[data-add="${id}"]`))?.focus();
+  }
+
+  async function finish(id: BookId, at: number, job: () => Promise<Notebook>) {
+    if (await run(id, job)) focusLine(id, at);
+  }
+
+  function cancelEdit(id: BookId, at: number) {
+    editing = null;
+    focusLine(id, at);
+  }
+
+  async function addFocus(id: BookId) {
+    await tick();
+    root?.querySelector<HTMLElement>(`[data-add="${id}"]`)?.focus();
+  }
+
+  async function remember(id: BookId) {
+    if (await run(id, () => addMemory(id, newText))) addFocus(id);
   }
 
   async function forgetAll() {
@@ -158,7 +190,7 @@
   const full = (nb: Notebook) => Math.min(100, Math.round((nb.used / Math.max(1, nb.limit)) * 100));
 </script>
 
-<div class="hp">
+<div class="hp" bind:this={root}>
   {#if memory === null && !problem}
     <div class="hp-loading"><span class="hp-spin"></span>Reading what Will remembers…</div>
   {:else if memory === null}
@@ -194,7 +226,7 @@
       </p>
     </div>
 
-    {#if problem}<p class="hp-note bad">{problem}</p>{/if}
+    <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
 
     {#if memory}
       {#if !memory.on && count > 0}
@@ -213,7 +245,7 @@
           {/if}
           <p class="hp-sub pad">{b.about}</p>
           <div class="hp-list">
-            {#each nb.entries as line (line)}
+            {#each nb.entries as line, i (line)}
               {@const isOpen = editing?.book === b.id && editing.old === line}
               {#if isOpen}
                 <div class="hp-row open edit">
@@ -223,21 +255,21 @@
                     class="hp-textarea"
                     rows="3"
                     aria-label="Change what Will remembers"
-                    onkeydown={(e) => keys(e, () => run(b.id, () => changeMemory(b.id, line, draft)))}
+                    onkeydown={(e) => keys(e, () => finish(b.id, i, () => changeMemory(b.id, line, draft)))}
                   ></textarea>
                   <div class="hp-actions">
-                    <button class="hp-icon-btn forget" title="Forget this" aria-label="Forget this" disabled={saving}
-                      onclick={() => run(b.id, () => forgetMemory(b.id, line))}>
+                    <button class="hp-icon-btn forget" title="Forget this" aria-label="Forget this" aria-disabled={saving}
+                      onclick={() => finish(b.id, i, () => forgetMemory(b.id, line))}>
                       <Icon name="trash" size={14} />
                     </button>
                     <span class="grow"></span>
-                    <button class="hp-btn small" onclick={() => (editing = null)}>Cancel</button>
+                    <button class="hp-btn small" onclick={() => cancelEdit(b.id, i)}>Cancel</button>
                     <button class="hp-btn small blue" disabled={saving || !draft.trim() || draft.trim() === line}
-                      onclick={() => run(b.id, () => changeMemory(b.id, line, draft))}>Save</button>
+                      onclick={() => finish(b.id, i, () => changeMemory(b.id, line, draft))}>Save</button>
                   </div>
                 </div>
               {:else}
-                <button class="hp-row click line" class:dim={!memory.on} onclick={() => open(b.id, line)}>
+                <button class="hp-row click line" class:dim={!memory.on} data-line={b.id} onclick={() => open(b.id, line)}>
                   <span class="hp-desc full">{line}</span>
                 </button>
               {/if}
@@ -256,16 +288,21 @@
                 rows="3"
                 placeholder={b.placeholder}
                 aria-label="Something for Will to remember"
-                onkeydown={(e) => keys(e, () => run(b.id, () => addMemory(b.id, newText)))}
+                onkeydown={(e) => keys(e, () => remember(b.id))}
               ></textarea>
               <div class="hp-actions">
-                <button class="hp-btn small" onclick={() => (adding = null)}>Cancel</button>
-                <button class="hp-btn small blue" disabled={saving || !newText.trim()}
-                  onclick={() => run(b.id, () => addMemory(b.id, newText))}>Remember</button>
+                <button
+                  class="hp-btn small"
+                  onclick={() => {
+                    adding = null;
+                    addFocus(b.id);
+                  }}>Cancel</button
+                >
+                <button class="hp-btn small blue" disabled={saving || !newText.trim()} onclick={() => remember(b.id)}>Remember</button>
               </div>
             </div>
           {:else}
-            <button class="hp-link" onclick={() => startAdd(b.id)}>
+            <button class="hp-link" data-add={b.id} onclick={() => startAdd(b.id)}>
               <Icon name="plus" size={13} /><span>Tell Will something</span>
             </button>
           {/if}
@@ -310,12 +347,15 @@
   .empty { padding: 4px 8px 2px; }
   .line { padding: 7px 8px 7px 10px; }
   .line .full { -webkit-line-clamp: 4; line-clamp: 4; font-size: 12.5px; color: var(--wisp-text); white-space: pre-line; }
-  .line.dim .full { opacity: 0.55; }
+  /* Memory off: the lines in the secondary gray, 5.7:1, instead of faded
+     to 55 % (A11Y-07). */
+  .line.dim .full { color: var(--wisp-text-secondary); }
   .edit { flex-direction: column; align-items: stretch; gap: 6px; padding: 6px; }
-  .edit .hp-textarea { background: var(--wisp-surface); box-shadow: 0 0 0 1px var(--wisp-border); }
+  .edit .hp-textarea { background: var(--wisp-surface); box-shadow: inset 0 0 0 1px var(--wisp-control-edge); }
   .grow { flex: 1; }
-  .forget:hover { color: var(--danger); }
+  /* Red words in the darker danger shade (A11Y-V01). */
+  .forget:hover { color: var(--wisp-danger-text); }
   .foot { padding-top: 6px; font-size: 11.5px; }
-  .danger { color: var(--danger); margin-top: 4px; }
+  .danger { color: var(--wisp-danger-text); margin-top: 4px; }
   .danger:hover { background: rgba(194, 65, 45, 0.08); }
 </style>

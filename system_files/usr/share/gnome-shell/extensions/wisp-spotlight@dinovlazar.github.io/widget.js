@@ -28,7 +28,64 @@ function formatDuration(us) {
     return `${Math.floor(m / 60)}h ${m % 60}m`;
 }
 
-// Colour, status and time for each chat state (D-2.03-1).
+// The same time in words, to the minute, for a row's spoken name: a name
+// with seconds in it would change every second the widget is open, and a
+// screen reader may read each change out (A11Y-11).
+function spokenDuration(us) {
+    const m = Math.floor(Math.max(0, us) / GLib.USEC_PER_SEC / 60);
+    const minutes = n => `${n} minute${n === 1 ? '' : 's'}`;
+    if (m < 1)
+        return 'under a minute';
+    if (m < 60)
+        return minutes(m);
+    const h = Math.floor(m / 60);
+    const hours = `${h} hour${h === 1 ? '' : 's'}`;
+    return m % 60 ? `${hours} ${minutes(m % 60)}` : hours;
+}
+
+// A chat's state in words, for screen readers (D-2.03-2). The dots, their
+// top-bar button and the widget's rows all say the same.
+const STATE_WORDS = Object.freeze({
+    'working': 'working',
+    'needs-you': 'waiting for your yes',
+    'ready': 'answer ready',
+    'seen': 'seen',
+    'failed': 'didn’t finish',
+});
+
+export function stateWords(state) {
+    return STATE_WORDS[state] ?? STATE_WORDS.seen;
+}
+
+// How many chats are in each state worth a look. Seen chats are caught up
+// and not counted. Spoken most urgent first; the widget's line keeps the
+// order D-2.04-1 shows ("2 working · 1 needs you"), failed last.
+const SPOKEN_ORDER = ['needs-you', 'working', 'ready', 'failed'];
+const SHOWN_ORDER = ['working', 'needs-you', 'ready', 'failed'];
+
+function countStates(chats, order) {
+    return order
+        .map(state => [state, chats.filter(c => c.state === state).length])
+        .filter(([, n]) => n > 0);
+}
+
+// "1 waiting for your yes, 2 working, 1 answer ready", or "all caught up":
+// the dots' name for screen readers (A11Y-11).
+export function chatSummary(chats) {
+    const parts = countStates(chats, SPOKEN_ORDER).map(([state, n]) => `${n} ${stateWords(state)}`);
+    return parts.length ? parts.join(', ') : 'all caught up';
+}
+
+// The widget's own summary line keeps its short words: "2 working · 1 needs you".
+const SHORT_WORDS = {
+    'needs-you': n => `${n} need${n === 1 ? 's' : ''} you`,
+    'working': n => `${n} working`,
+    'ready': n => `${n} ready`,
+    'failed': n => `${n} didn’t finish`,
+};
+
+// Colour, status and time for each chat state (D-2.03-1). Failed chats get
+// their own red dot (D-2.03-2).
 function describe(chat) {
     const time = formatDuration(chat.elapsed);
     switch (chat.state) {
@@ -39,7 +96,7 @@ function describe(chat) {
     case 'ready':
         return {colour: 'green', status: 'Answer ready', time};
     case 'failed':
-        return {colour: 'gray', status: 'Didn’t finish', time: ''};
+        return {colour: 'red', status: 'Didn’t finish', time: ''};
     default:
         return {colour: 'gray', status: 'Seen', time};
     }
@@ -53,6 +110,18 @@ function capitalise(text) {
 function setText(label, text) {
     if (label.text !== text)
         label.text = text;
+}
+
+// Only when it changed: a screen reader may read a new name out.
+function setName(actor, name) {
+    if (actor.accessible_name !== name)
+        actor.accessible_name = name;
+}
+
+// "Tidy Downloads, Waiting for your yes, 2 minutes" (A11Y-11).
+function rowName(chat) {
+    const {status, time} = describe(chat);
+    return [capitalise(chat.title), status, time && spokenDuration(chat.elapsed)].filter(Boolean).join(', ');
 }
 
 export class ChatWidget {
@@ -157,6 +226,7 @@ export class ChatWidget {
             y_align: Clutter.ActorAlign.CENTER,
         }));
         this._showAll.add_child(more);
+        this._showAll.accessible_name = 'Show all chats';
         this._showAll.connect('activate', () => this._onShowAll());
         menu.addMenuItem(this._showAll);
 
@@ -184,14 +254,7 @@ export class ChatWidget {
         if (this._destroyed || !this._menu.isOpen)
             return;
         const chats = this._getChats().reverse(); // newest first
-        const count = state => chats.filter(c => c.state === state).length;
-        const parts = [];
-        if (count('working'))
-            parts.push(`${count('working')} working`);
-        if (count('needs-you'))
-            parts.push(`${count('needs-you')} need${count('needs-you') === 1 ? 's' : ''} you`);
-        if (count('ready'))
-            parts.push(`${count('ready')} ready`);
+        const parts = countStates(chats, SHOWN_ORDER).map(([state, n]) => SHORT_WORDS[state](n));
         setText(this._summary, parts.length ? parts.join(' · ') : 'All caught up');
 
         const newest = chats.slice(0, MAX_ROWS);
@@ -201,6 +264,9 @@ export class ChatWidget {
             for (const chat of newest)
                 this._updateRow(this._rows.get(chat.id), chat);
         } else {
+            // The keyboard was on a row: it stays on the same chat, or
+            // on the list if that chat has left it (A11Y-11).
+            const focused = [...this._rows.values()].find(r => r.item.has_key_focus());
             this._section.removeAll();
             this._rows.clear();
             for (const chat of newest) {
@@ -208,14 +274,21 @@ export class ChatWidget {
                 this._rows.set(chat.id, row);
                 this._section.addMenuItem(row.item);
             }
+            if (focused) {
+                const again = this._rows.get(focused.chat.id) ?? this._rows.values().next().value;
+                (again?.item ?? this._showAll).grab_key_focus();
+            }
         }
         setText(this._showAllCount, chats.length ? `${chats.length}` : '');
+        setName(this._showAll, chats.length ? `Show all chats, ${chats.length}` : 'Show all chats');
     }
 
     // (dot)  Title                       2m 10s
     //        Working…
     // A plain dot in the same colour as the chat's dot in the top bar
-    // (D-2.03-1). White gets a thin gray ring so it shows on the white card.
+    // (D-2.03-1), red for a chat that didn't finish (D-2.03-2): the calm
+    // look stays (D-2.04-2). White gets a thin gray ring so it shows on the
+    // white card.
     _row(chat) {
         const item = new PopupMenu.PopupBaseMenuItem({
             style_class: `wisp-widget-row wisp-widget-row-${chat.state}`,
@@ -233,6 +306,9 @@ export class ChatWidget {
         const title = new St.Label({style_class: 'wisp-widget-chat'});
         title.clutter_text.ellipsize = 3; // Pango.EllipsizeMode.END
         text.add_child(title);
+        // Screen readers read the row as one: its name says the chat, its
+        // state and time in words (A11Y-11).
+        item.label_actor = title;
         const status = new St.Label({style_class: 'wisp-widget-status'});
         text.add_child(status);
         item.add_child(text);
@@ -257,6 +333,7 @@ export class ChatWidget {
         setText(row.title, capitalise(chat.title));
         setText(row.status, status);
         setText(row.time, time);
+        setName(row.item, rowName(chat));
         if (row.state !== chat.state) {
             // Only this class: setting style_class would drop the menu
             // item's own (popup-menu-item).
@@ -267,12 +344,18 @@ export class ChatWidget {
     }
 
     // Keep the "time working" counters live while the widget is open. Only
-    // the times change here: nothing is rebuilt.
+    // the times change here: nothing is rebuilt. Spoken names change at
+    // most once a minute (rowName), and the row the keyboard is on keeps
+    // its name until its chat changes, so a screen reader doesn't read it
+    // out again.
     _updateTimes() {
         if (this._destroyed)
             return;
-        for (const row of this._rows.values())
+        for (const row of this._rows.values()) {
             setText(row.time, describe(row.chat).time);
+            if (!row.item.has_key_focus())
+                setName(row.item, rowName(row.chat));
+        }
     }
 
     _startTick() {

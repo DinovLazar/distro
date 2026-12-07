@@ -1,0 +1,170 @@
+/* Wisp spotlight in GNOME's High Contrast (A11Y-24). extension.js loads this
+   on top of stylesheet.css while Settings > Accessibility > High Contrast is
+   on, and drops it when it goes off. Overrides only: solid white surfaces,
+   black text, 2px black edges, and a 3px black ring for the picked row and
+   for focus. The taskbar dots stay as they are. Light only: no dark styles.
+
+   Every rule is !important. Of two extension stylesheets with equally
+   specific rules, St keeps the one loaded first, and this one is loaded
+   after stylesheet.css. The gray autofill and the entry's hint stay a
+   readable gray (5:1 and more), so they don't look like typed text. */
+
+/* --- The spotlight ------------------------------------------------------ */
+
+.wisp-spotlight {
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+  color: #000000 !important;
+}
+
+.wisp-entry,
+.wisp-row,
+.wisp-row-subtitle,
+.wisp-row-hint,
+.wisp-row-will .wisp-row-subtitle,
+.wisp-footer {
+  color: #000000 !important;
+}
+
+.wisp-results {
+  border-top: 1px solid #000000 !important;
+}
+
+.wisp-row:selected {
+  box-shadow: inset 0 0 0 3px #000000 !important;
+}
+
+/* --- The chat widget ---------------------------------------------------- */
+
+.wisp-widget .popup-menu-content {
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+}
+
+/* No frost: more specific than stylesheet.css's own !important rule for
+   Blur my Shell. */
+.popup-menu.wisp-widget .popup-menu-content.bms-popup-blurred {
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+}
+
+.wisp-widget,
+.wisp-widget .wisp-widget-row,
+.wisp-widget .wisp-widget-safety,
+.wisp-widget-title,
+.wisp-widget-summary,
+.wisp-widget-chat,
+.wisp-widget-row-seen .wisp-widget-chat,
+.wisp-widget-row-failed .wisp-widget-chat,
+.wisp-widget-status,
+.wisp-widget-row-needs-you .wisp-widget-status,
+.wisp-widget-row-ready .wisp-widget-status,
+.wisp-widget-time,
+.wisp-widget-more-label,
+.wisp-widget-more-count,
+.wisp-widget-more-icon,
+.wisp-widget-safety-icon,
+.wisp-widget-safety-title,
+.wisp-widget-safety-hint {
+  color: #000000 !important;
+}
+
+.wisp-widget-divider {
+  background-color: #000000 !important;
+}
+
+.wisp-widget .wisp-widget-more {
+  border-top: 1px solid #000000 !important;
+}
+
+.wisp-widget .wisp-widget-row:focus,
+.wisp-widget .wisp-widget-more:focus,
+.wisp-widget .wisp-widget-safety:focus {
+  box-shadow: inset 0 0 0 3px #000000 !important;
+}
+
+/* --- Will's questions --------------------------------------------------- */
+
+.wisp-approval {
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+  color: #000000 !important;
+}
+
+.wisp-approval-heading,
+.wisp-approval-chat,
+.wisp-approval-count,
+.wisp-approval-title,
+.wisp-approval-detail,
+.wisp-approval-note,
+.wisp-approval-error,
+.wisp-approval-footer {
+  color: #000000 !important;
+}
+
+.wisp-approval-detail-scroll {
+  background-color: #FFFFFF !important;
+  border: 1px solid #000000 !important;
+}
+
+.wisp-approval-detail-scroll:focus {
+  box-shadow: inset 0 0 0 3px #000000 !important;
+}
+
+.wisp-approval-deny,
+.wisp-approval-always {
+  color: #000000 !important;
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+}
+
+.wisp-approval-deny:hover,
+.wisp-approval-always:hover,
+.wisp-approval-deny:active,
+.wisp-approval-always:active {
+  background-color: #E4E3DE !important;
+}
+
+.wisp-approval-deny:focus,
+.wisp-approval-always:focus {
+  box-shadow: inset 0 0 0 3px #000000 !important;
+}
+
+/* Allow stays blue (D-2.05-1), at its darkest: white text at 8.8:1. */
+.wisp-approval-allow {
+  color: #FFFFFF !important;
+  background-color: #2B3CB0 !important;
+  border: 2px solid #000000 !important;
+}
+
+.wisp-approval-allow:hover,
+.wisp-approval-allow:active {
+  background-color: #3347C7 !important;
+}
+
+/* A black ring would vanish on the dark blue: white inside the black edge. */
+.wisp-approval-allow:focus {
+  box-shadow: inset 0 0 0 3px #FFFFFF !important;
+}
+
+/* Not armed yet (D-2.05-6): all three buttons gray outlines for 700 ms. */
+.wisp-approval-deny:insensitive,
+.wisp-approval-always:insensitive,
+.wisp-approval-allow:insensitive {
+  color: #6B6E76 !important;
+  background-color: #FFFFFF !important;
+  border-color: #6B6E76 !important;
+}
+
+/* --- Skill recording ---------------------------------------------------- */
+
+.wisp-rec-toast,
+.wisp-rec-switch {
+  color: #000000 !important;
+  background-color: #FFFFFF !important;
+  border: 2px solid #000000 !important;
+}
+
+.wisp-rec-switch:hover {
+  background-color: #E4E3DE !important;
+}

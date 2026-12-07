@@ -41,9 +41,12 @@
   padding: 0 10px;
   border-radius: var(--wisp-radius-control);
   background: var(--wisp-surface-sunken);
+  /* A visible edge, 3:1 against the panel, so the field can be found
+     (D-7.02-9; A11Y-09). The focus ring is drawn outside it. */
+  box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
   color: var(--t3);
 }
-.hp-search:focus-within { outline: 2px solid var(--wisp-accent); background: var(--wisp-surface); }
+.hp-search:focus-within { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
 .hp-search input {
   flex: 1;
   min-width: 0;
@@ -62,6 +65,7 @@
   border: 0;
   border-radius: var(--wisp-radius-control);
   background: var(--wisp-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--wisp-control-edge); /* A11Y-09 */
   font: inherit;
   font-size: 13px;
   line-height: 1.45;
@@ -70,7 +74,10 @@
 }
 .hp-textarea { resize: vertical; min-height: 64px; max-height: 200px; }
 .hp-input::placeholder, .hp-textarea::placeholder { color: var(--t3); }
-.hp-input:focus, .hp-textarea:focus { outline: 2px solid var(--wisp-accent); background: var(--wisp-surface); }
+.hp-input:focus, .hp-textarea:focus { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
+/* A field with a problem (aria-invalid, A11Y-15): a red edge as well as
+   the message under it. */
+.hp-input[aria-invalid="true"], .hp-textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--wisp-danger-text); }
 
 .hp-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .hp-chip {
@@ -96,10 +103,12 @@
   white-space: nowrap;
 }
 .hp-btn:hover { background: #E9E8E3; }
-.hp-btn.blue { background: var(--wisp-accent); color: #fff; }
-.hp-btn.blue:hover { background: #4560F0; }
+/* White on the darker accent, 5.8:1 (D-7.02-9; VIS-03). */
+.hp-btn.blue { background: var(--wisp-accent-strong); color: var(--wisp-on-accent); }
+.hp-btn.blue:hover { background: var(--wisp-accent-strong-hover); }
+.hp-btn.blue:active { background: var(--wisp-accent-strong-pressed); }
 .hp-btn.red { background: var(--danger); color: #fff; }
-.hp-btn:disabled { opacity: 0.5; cursor: default; }
+.hp-btn:disabled, .hp-btn[aria-disabled="true"] { opacity: 0.5; cursor: default; }
 .hp-btn.small { height: 26px; padding: 0 11px; font-size: 12px; }
 
 .hp-section {
@@ -126,6 +135,53 @@
   width: 100%;
 }
 .hp-row.click:hover, .hp-row.open { background: var(--wisp-surface-sunken); }
+button.hp-row { font: inherit; color: inherit; }
+/* Switched off: a calmer name, and an "Off" word (.hp-off) where it
+   matters, instead of fading the row below 4.5:1 (A11Y-07). */
+.hp-row.dim .hp-name, .hp-row.dim .hp-desc { color: var(--wisp-text-secondary); }
+
+/* A row that opens in place (Skills, Plugins, Phone chat): the name and
+   description are one real button, with aria-expanded where it opens, and
+   the row's switch sits beside it, never inside it (A11Y-03, CHF-13). */
+.hp-item {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  border-radius: var(--wisp-radius-control);
+}
+.hp-item:hover, .hp-item.open { background: var(--wisp-surface-sunken); }
+.hp-row-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 8px 8px 10px;
+  border-radius: var(--wisp-radius-control);
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+.hp-row-head:hover { background: var(--wisp-surface-sunken); }
+.hp-item > .hp-switch { padding: 10px 8px 0 0; }
+.hp-item > .hp-more { grid-column: 1; min-width: 0; }
+.hp-more > * { margin: 0 8px 8px 10px; }
+.hp-more [hidden] { display: none; }
+.hp-item.open .hp-desc { -webkit-line-clamp: unset; line-clamp: unset; }
+.hp-off {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--wisp-text-secondary);
+  border: 1px solid var(--wisp-control-edge);
+  border-radius: var(--wisp-radius-pill);
+  padding: 0 6px;
+  line-height: 16px;
+  vertical-align: 1px;
+}
 .hp-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .hp-name { font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .hp-sub { font-size: 12px; color: var(--t3); line-height: 1.4; }
@@ -157,7 +213,8 @@
 }
 .hp-tag.green { color: #1E7A4C; background: rgba(60, 203, 127, 0.14); }
 .hp-tag.yellow { color: #8A5A00; background: rgba(245, 184, 61, 0.18); }
-.hp-tag.red { color: var(--danger); background: rgba(194, 65, 45, 0.1); }
+/* Red text uses the darker danger shade; #C2412D stays for fills (A11Y-V01). */
+.hp-tag.red { color: var(--wisp-danger-text); background: rgba(194, 65, 45, 0.1); }
 
 .hp-note {
   font-size: 12.5px;
@@ -168,9 +225,14 @@
   color: var(--wisp-text-secondary);
 }
 .hp-note.warn { background: rgba(245, 184, 61, 0.14); color: #6E4A00; }
-.hp-note.bad { background: rgba(194, 65, 45, 0.08); color: var(--danger); }
+.hp-note.bad { background: rgba(194, 65, 45, 0.08); color: var(--wisp-danger-text); }
 .hp-note.good { background: rgba(60, 203, 127, 0.12); color: #1E6B44; }
 .hp-empty { font-size: 13px; line-height: 1.5; color: var(--t3); padding: 14px 8px; text-align: center; }
+
+/* A live region that is always on the page, so Orca hears what appears
+   in it; mounting one together with its text is often not read (A11Y-15).
+   While it has nothing to say it takes no room in the column. */
+.hp-live:empty { position: absolute; }
 
 .hp-card {
   display: flex;
@@ -193,6 +255,11 @@
 }
 .hp-loading { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--t3); padding: 12px 8px; }
 @keyframes hp-spin { to { transform: rotate(360deg); } }
+/* Reduce Animation: the ring stands still; the words next to it (or its
+   sr-only text) say it is working (A11Y-19, VIS-13). */
+@media (prefers-reduced-motion: reduce) {
+  .hp-spin { animation: none; }
+}
 
 .hp-icon-btn {
   width: 26px;

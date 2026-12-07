@@ -7,6 +7,7 @@
   import { renderMarkdown } from "../lib/markdown";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { rise } from "../lib/motion";
+  import { announce } from "../lib/a11y.svelte";
 
 
   let {
@@ -24,14 +25,17 @@
   } = $props();
 
 
-  // Copy the whole answer, as Will wrote it (Markdown).
+  // Copy the whole answer, as Will wrote it (Markdown). "Copied" is also
+  // said to screen readers, which don't hear the button's text change
+  // behind its label (A11Y-04).
   let copied = $state(false);
   let copyTimer: ReturnType<typeof setTimeout> | undefined;
   function copyAnswer() {
     navigator.clipboard.writeText(willText(turn).trim());
     copied = true;
+    announce("Copied");
     clearTimeout(copyTimer);
-    copyTimer = setTimeout(() => (copied = false), 1600);
+    copyTimer = setTimeout(() => (copied = false), 2000);
   }
   const hasText = $derived(turn.parts.some((p) => p.kind === "text" && p.text.trim()));
 
@@ -85,7 +89,13 @@
   }
 </script>
 
-<article class="will" class:streaming={turn.status === "streaming" && !turn.activity} in:rise|global={{ enabled: fresh }}>
+<!-- Busy while words stream in: read once it is whole (CHF-15). -->
+<article
+  class="will"
+  class:streaming={turn.status === "streaming" && !turn.activity}
+  aria-busy={turn.status === "streaming"}
+  in:rise|global={{ enabled: fresh }}
+>
   <img class="av" src={avatar} alt="" />
   <div class="body">
     <div class="name">Will</div>
@@ -102,7 +112,7 @@
     {/each}
     {#if turn.status === "thinking" || (turn.status === "streaming" && turn.activity)}
       <p class="activity">
-        <span class="spark"><i></i><i></i><i></i></span>
+        <span class="spark" aria-hidden="true"><i></i><i></i><i></i></span>
         {turn.activity ?? "Thinking"}
       </p>
     {/if}
@@ -240,5 +250,5 @@
   .act:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
   .act.done { color: var(--wisp-text-secondary); }
   .aside { margin-top: 6px; font-size: 13px; color: var(--wisp-text-secondary); }
-  .aside.error { color: var(--danger); }
+  .aside.error { color: var(--wisp-danger-text); }
 </style>

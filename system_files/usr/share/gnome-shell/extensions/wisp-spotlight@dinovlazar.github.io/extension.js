@@ -1,7 +1,8 @@
 // Wisp spotlight (Phase 2.02).
 //
 // One tap of Super opens the spotlight; a quick double tap opens GNOME's
-// overview instead (D-2.02-1). The apps view stays on Super+A.
+// overview instead (D-2.02-1), within the system double-click time and not
+// with Slow Keys or Bounce Keys on (D-2.02-3). The apps view stays on Super+A.
 // Type to find apps and files, or send a sentence to Will.
 //
 // A prompt flies to the right of the top bar and becomes a taskbar dot
@@ -12,6 +13,7 @@
 // in the app get dots too. Skill recording (recorder.js, Phase 4.07) starts
 // from the Wisp app's Skills page or from here ("Record a skill").
 
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -34,7 +36,6 @@ import {ChatLink} from './link.js';
 import {Recorder, inputMethodFieldsMissing} from './recorder.js';
 import {Searcher} from './search.js';
 
-const DOUBLE_TAP_MS = 350;
 const FILE_SEARCH_DELAY_MS = 120;
 const ENTER_WAIT_MS = 400; // the longest Enter waits for file results (EXT-15)
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
@@ -58,6 +59,30 @@ const BAR_WIDTH = 680;
 const EDGE = 16; // the bar keeps this far from the top and bottom of the screen
 const ROW_HEIGHT = 52; // one result row and the gap under it, about
 const MAX_ROWS = 11; // "Record a skill", 5 apps, 4 files (search.js) and "Ask Will"
+// Screen readers (A11Y-02): the entry's name, and how long the picked row
+// waits before it is read out, so arrowing or typing fast says it once.
+const SEARCH_NAME = 'Search apps and files, or ask Will';
+const ANNOUNCE_MS = 150;
+// The footer names the Activities button too (D-2.02-3); without the double
+// tap (Slow Keys or Bounce Keys on) it is the way to the overview, with
+// Super+A (D-2.02-1) as the way that needs no pointer.
+const FOOTER = 'Tab for the next suggestion  ·  Ctrl+Enter to ask Will  ·  Double-tap Super or click Activities for the overview';
+const FOOTER_ONE_TAP = 'Tab for the next suggestion  ·  Ctrl+Enter to ask Will  ·  Click Activities or press Super+A for the overview';
+
+// What Enter does with a row, as the gray autofill says it. Every kind of
+// row says something; one missing here gives '' rather than "undefined"
+// (EXT-16).
+function enterAction(result) {
+    return {
+        app: 'Open app', file: 'Open file', will: 'Ask Will', install: 'Ask Will to install',
+        record: result.title === 'Stop recording' ? 'Stop recording' : 'Start recording',
+    }[result.kind] ?? '';
+}
+
+// A row's name for screen readers: its title, then its subtitle.
+function rowName(result) {
+    return result.subtitle ? `${result.title}, ${result.subtitle}` : result.title;
+}
 
 // A new chat id, in the same form the Wisp app makes them (wisp-<time>-<rand>).
 function newSessionId() {
@@ -93,6 +118,9 @@ class SuperKey {
         // handler by signal alone (the short JS form needs the callback).
         this._blocked = GObject.signal_handlers_block_matched(global.display,
             GObject.SignalMatchType.ID, this._signalId, 0, null, null, null);
+        // Nothing held back: GNOME's overview would act on every tap too (EXT-22).
+        if (this._blocked === 0)
+            console.warn('Wisp: GNOME’s own Super key handler was not found');
         this._handlerId = global.display.connect('overlay-key', () => this._onTap());
     }
 
@@ -106,7 +134,10 @@ class SuperKey {
 }
 
 // ---------------------------------------------------------------------------
-// One row in the results list.
+// One row in the results list. The keyboard stays in the entry, so Tab and
+// the gray autofill keep working (D-2.02-2): a row never takes focus, and
+// screen readers learn the pick from its SELECTED state and the entry
+// (A11Y-02, EXT-19).
 
 const ResultRow = GObject.registerClass(
 class ResultRow extends St.Button {
@@ -115,6 +146,8 @@ class ResultRow extends St.Button {
             style_class: `wisp-row wisp-row-${result.kind}`,
             x_expand: true,
             can_focus: false,
+            accessible_role: Atk.Role.LIST_ITEM,
+            accessible_name: rowName(result),
         });
         this.result = result;
 
@@ -153,10 +186,13 @@ class ResultRow extends St.Button {
     }
 
     setSelected(selected) {
-        if (selected)
+        if (selected) {
             this.add_style_pseudo_class('selected');
-        else
+            this.add_accessible_state(Atk.StateType.SELECTED);
+        } else {
             this.remove_style_pseudo_class('selected');
+            this.remove_accessible_state(Atk.StateType.SELECTED);
+        }
     }
 });
 
@@ -178,6 +214,8 @@ class Spotlight {
         this._fileResults = [];
         this._filesPending = false; // a file search for the current text is on its way
         this._enterWaitId = 0; // Enter waits for it (see _onKeyPress)
+        this._announceId = 0; // the pick is read out once the keys pause
+        this._announcedKey = ''; // which pick was last read out
 
         // Full-screen catcher: a click or tap outside the bar closes it.
         // Presses in the bar's padding, footer or the gaps between rows
@@ -225,10 +263,13 @@ class Spotlight {
         const field = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
         this._entry = new St.Entry({
             style_class: 'wisp-entry',
-            hint_text: 'Search apps and files, or ask Will',
+            hint_text: SEARCH_NAME,
             can_focus: true,
             x_expand: true,
+            accessible_name: SEARCH_NAME,
         });
+        // The text inside is what has the keyboard, so it needs the name too.
+        this._entry.clutter_text.get_accessible()?.set_name(SEARCH_NAME);
         this._ghost = new St.Label({
             style_class: 'wisp-ghost',
             x_expand: true,
@@ -243,6 +284,8 @@ class Spotlight {
         this._list = new St.BoxLayout({
             style_class: 'wisp-results',
             orientation: Clutter.Orientation.VERTICAL,
+            accessible_role: Atk.Role.LIST,
+            accessible_name: 'Suggestions',
         });
         // On a short screen the rows scroll, so the bar never runs off the
         // bottom and "Ask Will" stays reachable (GAP2-08). open() caps it.
@@ -254,10 +297,9 @@ class Spotlight {
         });
         this._bar.add_child(this._scroll);
 
-        this._footer = new St.Label({
-            style_class: 'wisp-footer',
-            text: 'Tab for the next suggestion  ·  Ctrl+Enter to ask Will  ·  Double-tap Super for the overview',
-        });
+        this._footer = new St.Label({style_class: 'wisp-footer', text: FOOTER});
+        // Wraps rather than cut off with Large Text (A11Y-05).
+        this._footer.clutter_text.line_wrap = true;
         this._bar.add_child(this._footer);
 
         this._entry.clutter_text.connect('text-changed', () => this._onTextChanged());
@@ -297,6 +339,7 @@ class Spotlight {
         this._backdrop.set_size(monitor.width, monitor.height);
         const width = Math.min(BAR_WIDTH * s, area.width - 64 * s);
         this._bar.set_width(width);
+        this._footer.text = this._ext.superDoubleTap ? FOOTER : FOOTER_ONE_TAP;
 
         this._entry.text = '';
         this._render();
@@ -362,6 +405,7 @@ class Spotlight {
             return;
         this._cancelEnterWait();
         this._cancelFileSearch();
+        this._cancelAnnounce();
         if (this._grab) {
             Main.popModal(this._grab);
             this._grab = null;
@@ -537,6 +581,7 @@ class Spotlight {
         if (query.length === 0) {
             this._scroll.hide();
             this._updateGhost();
+            this._describePick();
             return;
         }
 
@@ -627,6 +672,43 @@ class Spotlight {
             ensureActorVisibleInScrollView(this._scroll, row);
         }
         this._updateGhost();
+        this._describePick();
+    }
+
+    // Screen readers (A11Y-02, EXT-19): the pick and what Enter does with
+    // it are the entry's description, and a new pick is read out politely
+    // once the keys pause. Only when the row picked changes: Will's row and
+    // the install row are named after the typed text, so typing on with one
+    // of them picked doesn't read it out again for every letter.
+    _describePick() {
+        const result = this._results[this._selected];
+        const action = result ? enterAction(result) : '';
+        const text = result ? `${rowName(result)}${action ? `. Enter: ${action}` : ''}` : '';
+        // On the entry, not the text inside it that has the keyboard: a
+        // screen reader may read every change of the focused one at once.
+        this._entry.get_accessible()?.set_description(text);
+        const typed = result?.kind === 'will' || result?.kind === 'install';
+        const key = result ? `${result.kind}:${typed ? '' : result.title}` : '';
+        const changed = key !== this._announcedKey;
+        this._announcedKey = key;
+        // A pick still waiting to be read out waits a little longer, and
+        // is read with its newest text.
+        if (!changed && !this._announceId)
+            return;
+        this._cancelAnnounce();
+        if (!text)
+            return;
+        this._announceId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ANNOUNCE_MS, () => {
+            this._announceId = 0;
+            this._entry.get_accessible()?.emit('notification', text, Atk.Live.POLITE);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    _cancelAnnounce() {
+        if (this._announceId)
+            GLib.source_remove(this._announceId);
+        this._announceId = 0;
     }
 
     // Gray autofill after the cursor, like Apple's Spotlight:
@@ -639,12 +721,7 @@ class Spotlight {
             this._ghost.clutter_text.set_markup('');
             return;
         }
-        // Every kind of row says what Enter does; one missing here must
-        // show nothing rather than "undefined" (EXT-16).
-        const action = {
-            app: 'Open app', file: 'Open file', will: 'Ask Will', install: 'Ask Will to install',
-            record: result.title === 'Stop recording' ? 'Stop recording' : 'Start recording',
-        }[result.kind] ?? '';
+        const action = enterAction(result);
         const says = action ? ` — ${action}` : '';
         let rest;
         if (result.kind !== 'will' && result.kind !== 'install' &&
@@ -655,9 +732,10 @@ class Spotlight {
         else
             rest = says;
         const esc = GLib.markup_escape_text;
+        // #6B6E76, Wisp's tertiary text: 5.1:1 on white (D-7.02-9, A11Y-08).
         this._ghost.clutter_text.set_markup(
             `<span fgalpha="1">${esc(typed, -1)}</span>` +
-            `<span foreground="#9A9CA3">${esc(rest, -1)}</span>`);
+            `<span foreground="#6B6E76">${esc(rest, -1)}</span>`);
     }
 
     _cursorAtEnd() {
@@ -743,6 +821,7 @@ class Spotlight {
         this.close(false);
         this._cancelEnterWait();
         this._cancelFileSearch();
+        this._cancelAnnounce();
         Main.overview.disconnect(this._overviewId);
         Main.layoutManager.disconnect(this._monitorsId);
         this._closing = false; // a fade still running must not touch it
@@ -780,6 +859,9 @@ export default class WispSpotlightExtension extends Extension {
             this.dir.get_child('will-icon.svg'),
             (request, choice) => this._answerApproval(request, choice));
         this._approvals.onExpired = chat => this._afterApproval(chat);
+        // Its "Will needs your yes" notices come from the same "Will" as
+        // the cron ones, so GNOME's list shows one group (A11Y-01).
+        this._approvals.noticeSource = () => this._noticeSource();
         this._link = new ChatLink(this);
         this.recorder = new Recorder({
             windowForPid: pid => this._link?.windowForPid(pid) ?? null,
@@ -802,6 +884,8 @@ export default class WispSpotlightExtension extends Extension {
             onFinished: (row, outcome) => this._onCronFinished(row, outcome).catch(logError),
         });
         this._lastTap = 0;
+        // Sticky, Slow and Bounce Keys change what a Super tap does (D-2.02-3).
+        this._a11yKeyboard = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
         this._superKey = new SuperKey(() => this._onSuper());
         // Will's eyes and hands on the desktop (Phase 2.06, D-2.06-3)
         this._desktop = new DesktopControl(this);
@@ -818,6 +902,7 @@ export default class WispSpotlightExtension extends Extension {
             }
         });
         this._watchSafety();
+        this._watchHighContrast();
     }
 
     // Whether work begun in cycle `gen` may still act. GNOME can turn the
@@ -837,6 +922,7 @@ export default class WispSpotlightExtension extends Extension {
         if (this._sessionId)
             Main.sessionMode.disconnect(this._sessionId);
         this._sessionId = 0;
+        this._unwatchHighContrast();
         this._unwatchSafety();
         this.recorder?.destroy();
         this.recorder = null;
@@ -846,6 +932,7 @@ export default class WispSpotlightExtension extends Extension {
         this._notices = null;
         this._superKey?.destroy();
         this._superKey = null;
+        this._a11yKeyboard = null;
         this._spotlight?.destroy();
         this._spotlight = null;
         this._approvals?.destroy();
@@ -861,14 +948,36 @@ export default class WispSpotlightExtension extends Extension {
         this._engine = null;
     }
 
+    // Slow Keys or Bounce Keys make a quick second tap impossible, or an
+    // accident: the double tap is off then, and one tap opens the spotlight.
+    // The overview is the Activities button or Super+A (D-2.02-3, A11Y-22).
+    get superDoubleTap() {
+        const a11y = this._a11yKeyboard;
+        return !(a11y?.get_boolean('slowkeys-enable') || a11y?.get_boolean('bouncekeys-enable'));
+    }
+
     _onSuper() {
         // Nothing opens over the lock screen (EXT-02), and the key isn't a
         // recording step there either.
         if (Main.sessionMode.isLocked)
             return;
+        // With Sticky Keys a lone Super tap latches the key for the next
+        // one: nothing opens, as in GNOME's own handler (D-2.02-3, EXT-22).
+        if (this._a11yKeyboard?.get_boolean('stickykeys-enable'))
+            return;
         this.recorder?.noteKey('Super');
+        if (!this.superDoubleTap) {
+            this._lastTap = 0;
+            if (Main.overview.visible)
+                Main.overview.hide();
+            else
+                this._spotlight.toggle();
+            return;
+        }
+        // The system double-click time, read each time: the user can
+        // change it in Settings (D-2.02-3).
         const now = GLib.get_monotonic_time() / 1000;
-        const doubleTap = now - this._lastTap < DOUBLE_TAP_MS;
+        const doubleTap = now - this._lastTap < Clutter.Settings.get_default().double_click_time;
         this._lastTap = doubleTap ? 0 : now;
 
         if (doubleTap) {
@@ -1014,8 +1123,11 @@ export default class WispSpotlightExtension extends Extension {
                     return;
                 this._approvals?.removeChat(chat);
                 chat.error = e.message;
-                this._setState(chat, ChatState.FAILED);
-                if (!this._link?.isViewing(chat.sessionId))
+                // A failed dot stays until seen (D-2.03-2): one already on
+                // screen in the Wisp app is seen at once, like an answer.
+                const viewing = this._link?.isViewing(chat.sessionId);
+                this._setState(chat, viewing ? ChatState.SEEN : ChatState.FAILED);
+                if (!viewing)
                     Main.notify('Will hit a problem', e.message);
             },
         };
@@ -1090,11 +1202,13 @@ export default class WispSpotlightExtension extends Extension {
         this._engine.follow(runId, this._handlers(chat));
     }
 
-    // A Wisp window opened, switched or focused a chat: an answer it shows
-    // is seen, and its questions ask inside the app, not in a popup.
+    // A Wisp window opened, switched or focused a chat: an answer or a
+    // problem it shows is seen (D-2.03-2), and its questions ask inside the
+    // app, not in a popup.
     onViewingChanged() {
         for (const chat of this._dots?.chats ?? []) {
-            if (chat.state === ChatState.READY && this._link.isViewing(chat.sessionId))
+            const done = chat.state === ChatState.READY || chat.state === ChatState.FAILED;
+            if (done && this._link.isViewing(chat.sessionId))
                 this._setState(chat, ChatState.SEEN);
         }
         this._approvals?.recheck();
@@ -1188,6 +1302,50 @@ export default class WispSpotlightExtension extends Extension {
         this._safetyFile = null;
     }
 
+    // --- GNOME's High Contrast (A11Y-24) -----------------------------------
+
+    // stylesheet-high-contrast.css goes on top of stylesheet.css while
+    // High Contrast is on. GNOME's own handler (main.js) runs first and
+    // builds a new theme that copies the sheets loaded so far, this one
+    // included, so this acts on the theme that is current by then and
+    // keeps track of whether it loaded the sheet. GNOME's extension loader
+    // never loads the file by itself: its name is not stylesheet-<variant>.css.
+    _watchHighContrast() {
+        this._hcFile = this.dir.get_child('stylesheet-high-contrast.css');
+        this._hcLoaded = false;
+        this._hcId = St.Settings.get().connect('notify::high-contrast',
+            () => this._syncHighContrast());
+        this._syncHighContrast();
+    }
+
+    _syncHighContrast() {
+        const want = St.Settings.get().high_contrast;
+        if (want === this._hcLoaded || !this._hcFile)
+            return;
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        if (!want) {
+            theme.unload_stylesheet(this._hcFile);
+            this._hcLoaded = false;
+            return;
+        }
+        try {
+            theme.load_stylesheet(this._hcFile);
+            this._hcLoaded = true;
+        } catch (e) {
+            console.warn(`Wisp: can't load the High Contrast styles: ${e.message}`);
+        }
+    }
+
+    _unwatchHighContrast() {
+        if (this._hcId)
+            St.Settings.get().disconnect(this._hcId);
+        this._hcId = 0;
+        if (this._hcLoaded)
+            St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._hcFile);
+        this._hcLoaded = false;
+        this._hcFile = null;
+    }
+
     // --- Scheduled jobs (Phase 4.03), called by crons.js -------------------
 
     _cronChat(row) {
@@ -1228,7 +1386,7 @@ export default class WispSpotlightExtension extends Extension {
         const viewing = this._link?.isViewing(chat.sessionId);
         if (outcome === 'failed') {
             chat.error = 'The scheduled job ended without an answer.';
-            this._setState(chat, ChatState.FAILED);
+            this._setState(chat, viewing ? ChatState.SEEN : ChatState.FAILED);
         } else {
             this._setState(chat, viewing ? ChatState.SEEN : ChatState.READY);
         }
@@ -1251,11 +1409,11 @@ export default class WispSpotlightExtension extends Extension {
         outcome === 'failed' ? chat.error : (answer.replace(/\s+/g, ' ').slice(0, 300) || 'Will finished. Open it to see what it did.'));
     }
 
-    // A notification from Will that opens the chat when clicked.
-    _notify(chat, title, body) {
-        // Never a new notification source once turned off (EXT-23).
+    // Will's notification source, made when first needed; null once
+    // turned off: never a new source from a gone extension (EXT-23).
+    _noticeSource() {
         if (!this._enabled)
-            return;
+            return null;
         if (!this._notices) {
             this._notices = new MessageTray.Source({
                 title: 'Will',
@@ -1264,9 +1422,17 @@ export default class WispSpotlightExtension extends Extension {
             this._notices.connect('destroy', () => (this._notices = null));
             Main.messageTray.add(this._notices);
         }
-        const notice = new MessageTray.Notification({source: this._notices, title, body});
+        return this._notices;
+    }
+
+    // A notification from Will that opens the chat when clicked.
+    _notify(chat, title, body) {
+        const source = this._noticeSource();
+        if (!source)
+            return;
+        const notice = new MessageTray.Notification({source, title, body});
         notice.connect('activated', () => this._showChat(chat));
-        this._notices.addNotification(notice);
+        source.addNotification(notice);
     }
 
     // A click on a chat in the widget opens it in the Wisp app (chat-view).
@@ -1280,7 +1446,7 @@ export default class WispSpotlightExtension extends Extension {
         const started = typeof chat.runId === 'string' || chat.scheduled;
         const follow = busy && !chat.scheduled ? chat.runId : null;
         if (started && this._link.openChat(chat.sessionId, follow)) {
-            if (chat.state === ChatState.READY)
+            if (chat.state === ChatState.READY || chat.state === ChatState.FAILED)
                 this._setState(chat, ChatState.SEEN);
             return;
         }
@@ -1297,6 +1463,7 @@ export default class WispSpotlightExtension extends Extension {
             break;
         case ChatState.FAILED:
             Main.notify('Will hit a problem', chat.error);
+            this._setState(chat, ChatState.SEEN);
             break;
         default:
             Main.notify('Will', chat.reply.slice(0, 400) || '(no answer)');
