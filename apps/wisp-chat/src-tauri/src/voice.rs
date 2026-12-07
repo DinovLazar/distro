@@ -190,10 +190,11 @@ pub async fn voice_cancel() -> Result<(), String> {
 /// launcher, so the Python is found here instead of in its first line.
 pub(crate) const IMAGE_HERMES: &str = "/usr/lib/wisp/hermes";
 
-/// Which Python runs Hermes: $WISP_HERMES_PYTHON, else the image's Hermes,
-/// else the interpreter named in the `hermes` command's first line, else python3.
+/// Which Python runs Hermes: $WISP_HERMES_PYTHON (development builds only,
+/// SEC-06), else the image's Hermes, else the interpreter named in the
+/// `hermes` command's first line, else python3.
 pub(crate) fn hermes_python() -> PathBuf {
-    if let Some(p) = std::env::var_os("WISP_HERMES_PYTHON") {
+    if let Some(p) = std::env::var_os("WISP_HERMES_PYTHON").filter(|_| cfg!(debug_assertions)) {
         return PathBuf::from(p);
     }
     let image_python = PathBuf::from(IMAGE_HERMES).join(".venv/bin/python");

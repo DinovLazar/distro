@@ -213,7 +213,7 @@ D-3.01-3) and installs `/usr/bin/wisp-chat`, the launcher and the icon
 its Python. The speech model (~150 MB, "base") downloads on first use.
 
 For voice on a hand-installed Hermes: install it with the `voice` extra
-(`uv sync --extra voice`). `WISP_HERMES_PYTHON` can point at Hermes's Python if
+(`uv sync --extra voice`). `WISP_HERMES_PYTHON` (development builds only) can point at Hermes's Python if
 `hermes` is not on `PATH`.
 
 - **Self-building** (Phase 4.06, D-4.06-1 to 3): one switch, off by
@@ -240,7 +240,7 @@ For voice on a hand-installed Hermes: install it with the `voice` extra
   and one that can't be opened can still be deleted (CHB-V01).
   `src/components/RecordingPage.svelte`, `src-tauri/src/recordings.rs`, which
   runs `/usr/libexec/wisp/wisp-recording` with Hermes's Python
-  (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point elsewhere).
+  (`WISP_RECORDING_BIN`, `WISP_RECORDINGS_DIR` to point elsewhere, in development builds only).
 
 ## Open ends
 

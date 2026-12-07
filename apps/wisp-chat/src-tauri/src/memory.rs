@@ -261,6 +261,25 @@ async fn settings() -> Result<Settings, EngineError> {
     Ok(settings_from(&backend::get("/api/config").await?))
 }
 
+/// The same settings through Hermes's own command line, `hermes config get
+/// memory`, which needs no settings backend.
+async fn settings_by_command_line() -> Result<Settings, EngineError> {
+    let out = hermes::run(&["config", "get", "memory", "--json"], Duration::from_secs(30)).await?;
+    if !out.ok {
+        // Nothing about memory in the config: Hermes's own defaults, on.
+        return if out.text.contains("Config key not set") {
+            Ok(settings_from(&Value::Null))
+        } else {
+            Err(EngineError::Failed(hermes::gist(&out.text)))
+        };
+    }
+    // `memory: null` reads like no settings at all, so Hermes's defaults too.
+    let v = hermes::json(&out.text)
+        .or_else(|| out.text.lines().any(|l| l.trim() == "null").then_some(Value::Null))
+        .ok_or_else(|| EngineError::Failed(hermes::gist(&out.text)))?;
+    Ok(settings_from(&json!({ "memory": v })))
+}
+
 fn limit_of(s: &Settings, book: Book) -> usize {
     match book {
         Book::AboutYou => s.about_you_limit,
@@ -278,7 +297,15 @@ fn notebook(dir: &Path, book: Book, limit: usize) -> Result<Notebook, EngineErro
 /// Whether memory is on, and everything Will remembers.
 #[tauri::command]
 pub async fn memory() -> Result<Memory, EngineError> {
-    let s = settings().await?;
+    // When the settings backend can't start, Hermes's command line says the
+    // same, so the page still shows memory and can turn it off (CHB-08).
+    let s = match settings().await {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("wisp: memory: Will's settings didn't answer ({e:?}); using Hermes's command line");
+            settings_by_command_line().await.map_err(|_| e)?
+        }
+    };
     let dir = memories_dir();
     Ok(Memory {
         on: s.on,
@@ -293,20 +320,7 @@ pub async fn memory() -> Result<Memory, EngineError> {
 /// backend.
 #[tauri::command]
 pub async fn memory_on() -> Result<bool, EngineError> {
-    let out = crate::hermes::run(&["config", "get", "memory", "--json"], std::time::Duration::from_secs(30)).await?;
-    if !out.ok {
-        // Nothing about memory in the config: Hermes's own default, on.
-        return if out.text.contains("Config key not set") {
-            Ok(true)
-        } else {
-            Err(EngineError::Failed(crate::hermes::gist(&out.text)))
-        };
-    }
-    // `memory: null` reads like no settings at all, so Hermes's default too.
-    let v = crate::hermes::json(&out.text)
-        .or_else(|| out.text.lines().any(|l| l.trim() == "null").then_some(Value::Null))
-        .ok_or_else(|| EngineError::Failed(crate::hermes::gist(&out.text)))?;
-    Ok(settings_from(&json!({ "memory": v })).on)
+    Ok(settings_by_command_line().await?.on)
 }
 
 /// Memory on or off: both of Hermes's notebooks together. What is already
@@ -443,6 +457,7 @@ mod tests {
         assert!(!s.on);
         assert_eq!((s.about_you_limit, s.notes_limit), (999, NOTES_LIMIT));
         assert!(settings_from(&json!({})).on, "Hermes's own default is on");
+        assert!(settings_from(&Value::Null).on, "no memory settings at all: Hermes's default too");
         assert!(Book::parse("../x").is_err());
     }
 }

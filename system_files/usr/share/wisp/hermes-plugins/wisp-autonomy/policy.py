@@ -234,6 +234,9 @@ SELF_PLACES = (
     # Will's agent folder (Phase 6.01, D-6.01-4): the files that steer him.
     # His skills and recordings in it are ordinary files.
     "Will/Personality.md", "Will/Instructions.md", "Will/How I use Wisp.md", "Will/Memory",
+    # The Undo for a skill Will saved from a recording (D-4.07-5): if he could
+    # rewrite it, Undo would put back a skill he planted (SEC-25).
+    ".local/share/wisp/skill-undo",
 )
 # The same places where an environment variable moves them. Added to the
 # home-based ones, never instead of them (SEC-06).
@@ -241,7 +244,7 @@ _ENV_SELF = {
     "HERMES_HOME": ("",),
     "XDG_CONFIG_HOME": ("wisp", "systemd/user/wisp-engine.service", "systemd/user/wisp-engine.service.d",
                         "environment.d", "systemd/user.conf", "systemd/user.conf.d", "dconf/user"),
-    "XDG_DATA_HOME": ("gnome-shell/extensions", "wisp/workshop-live", "wisp/workshop/.git"),
+    "XDG_DATA_HOME": ("gnome-shell/extensions", "wisp/workshop-live", "wisp/workshop/.git", "wisp/skill-undo"),
     "XDG_STATE_HOME": ("wisp",),
 }
 _ENV_SECRET = {
