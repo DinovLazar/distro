@@ -144,7 +144,7 @@ The first four Wisp wallpapers (4 Dec, D-7.03-1) are in `wallpapers/`: Silk, Low
 The default icon theme is **Yaru**, Ubuntu's icon theme (D-7.03-6). Wisp's own two themes ship as options (D-7.03-4, D-7.03-5); files, the full icon list and how to regenerate them are in `icons/README.md`:
 - **Wisp Flat**: flat colours, no gradients, each icon shaped like its object (folder, page, gear), with small details in a round badge.
 - **Wisp Facet**: the same icons in low-poly facets, lit from the top left like Will.
-- Wisp colours throughout: Wisp blue for files and folders, the accent blue (`#4F6BFF`) as the terminal's underscore and the settings gear's centre. The Wisp app's icon is Will's head with the blue dot, in every theme (D-7.03-7).
+- Wisp colours throughout: Wisp blue for files and folders, the accent blue (`#4F6BFF`) as the terminal's underscore and the settings gear's centre. The Wisp app's icon is Will's head, the flat "Mask" drawing (`character/icon/will-icon.svg`), in every theme (D-7.03-7, D-7.02-10).
 - Anything the Wisp themes do not draw, including every symbolic icon, falls back to Adwaita. Switching themes in Settings waits for Wisp's settings app.
 
 ## 9. Character: Will

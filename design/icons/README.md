@@ -12,7 +12,7 @@ The themes themselves live in `system_files/usr/share/icons/Wisp-Flat/` and `Wis
 86 icons per theme, plus about 160 alternative names (symlinks) so that RPM, Flatpak and older names all find them. Everything else falls back to Adwaita and hicolor (`Inherits=Adwaita,hicolor`), including all symbolic (one-colour) icons.
 
 - **GNOME apps:** Files, Terminal (Ptyxis, Console), Firefox, Web, Settings, Text Editor (and gedit), Software, Calculator, Calendar, Clocks, Weather, Maps, Contacts, Camera, Image Viewer, Document Viewer, Disks, System Monitor, Logs, Characters, Fonts, Connections, Help, Extensions, Disk Usage, Document Scanner, Videos, Music, Boxes, Archive Manager, Tour.
-- **Wisp:** the harness app, `io.github.dinovlazar.Wisp` (Will's head with the blue dot).
+- **Wisp:** the harness app, `io.github.dinovlazar.Wisp` (Will's head, the "Mask" icon from `../character/icon/will-icon.svg`, D-7.02-10).
 - **Popular apps:** Chromium, Chrome, Vim / Neovim, GIMP, VLC, LibreOffice (Writer, Calc, Impress, Start Center), Thunderbird (also Geary and Evolution), Inkscape, Blender, OBS Studio, Steam, Discord, Spotify, Telegram, VS Code (also VSCodium), Claude, ChatGPT, Krita, Audacity, Kdenlive, Transmission (also qBittorrent), Signal.
 - **Places:** folder, Documents, Downloads, Music, Pictures, Videos, Templates, Public, remote folder, Home, Desktop, trash (empty and full).
 - **Devices:** hard disk, USB stick, computer.

@@ -119,7 +119,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_workshop_compat.py — wisp-workshop after a GNOME update: settings gone or changed, add-ons that may not run (GAP1-13)
 - system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
-- system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head (copy of the Wisp-Flat icon, D-7.03-7)
+- system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head, the "Mask" icon (copy of the Wisp-Flat icon, D-7.03-7, D-7.02-10)
 - system_files/usr/share/applications/io.github.dinovlazar.WispStore.desktop — the "Wisp Store" launcher (Phase 5.02, D-5.02-4); takes store links and .flatpakref files (Phase 5.03)
 - system_files/etc/xdg/gnome-mimeapps.list — Wisp Store is the default for appstream:// and flatpak+https:// links and .flatpakref files (Phase 5.03, D-5.03-1, D-5.03-2)
 - system_files/etc/locale.conf — Wisp's default language, LANG=en_US.UTF-8; the installer's or the user's choice replaces it (D-1.04-3)
@@ -143,7 +143,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
 - design/character/README.md — Will, the Wisp fox and AI agent: story, personality, voice, look rules, files, proposals for where Will appears
 - design/character/v2/ — current Will: idle, working and sleeping PNGs, round avatar; animation/ has the three 6-second loops as transparent WebM, animated WebP and preview GIFs
-- design/character/icon/ — small Will icon (front-facing low-poly head) as SVG and PNGs at 16–256 px, used on the spotlight's Ask Will row
+- design/character/icon/ — Will's icon, v3 "Mask" (flat front-facing head, D-7.02-10), as SVG and PNGs at 16–256 px: the Wisp app icon, the spotlight's Ask Will row, the widget, and the apps' will-avatar.png
 - design/character/v1/ — first fox drawing: sitting, sleeping, avatar, flat silhouettes (light and dark)
 - design/character/src/ — generators: will.html (v2), fox-v1.html (v1) and render.js (Playwright renderer)
 - design/icons/ — icon themes (D-7.03-4, D-7.03-5): README (icon list, switching, regenerating), wisp-flat-sheet.png and wisp-facet-sheet.png (every icon), flat/ and facet/preview.png (first previews), options-v1-overview.png (the three styles offered); src/ (icons.js, theme.js, build-theme.js, render.js)
