@@ -28,6 +28,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ApprovalPopups} from './approvals.js';
+import {AutoDark} from './autodark.js';
 import {CronWatch} from './crons.js';
 import {DesktopControl} from './desktop.js';
 import {Chat, ChatState, Dots} from './dots.js';
@@ -906,6 +907,8 @@ export default class WispSpotlightExtension extends Extension {
         this._watchSafety();
         this._watchHighContrast();
         this._watchTheme();
+        // The setup's "Automatic" Look: dark from sunset to sunrise (D-7.06-4).
+        this._autoDark = new AutoDark();
     }
 
     // Whether work begun in cycle `gen` may still act. GNOME can turn the
@@ -918,6 +921,8 @@ export default class WispSpotlightExtension extends Extension {
 
     // Also tidies up after an enable() that failed half way (EXT-27).
     disable() {
+        this._autoDark?.destroy();
+        this._autoDark = null;
         this._desktop?.destroy();
         this._desktop = null;
         this._gen = (this._gen ?? 0) + 1;

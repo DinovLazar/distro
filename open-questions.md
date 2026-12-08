@@ -13,7 +13,6 @@ Options listed here are starting points to research when the question comes up, 
 | Q12 | Licence | Before the first public release | Open source; model not chosen |
 | Q16 | Which Hermes Agent features should extended-view have? | Part 4 | Partly answered 2026-12-05 (D-4.01-2): Crons, Activity, Usage, Skills, Plugins, Memory, Self-building, Settings, Phone chat, plus Projects and chats on the left. More can be added. Projects and old chats built in 4.02 (D-4.02-1 to 5); Crons, Skills and Plugins in 4.03 (D-4.03-1 to 6); Settings, Usage, Activity and Phone chat in 4.04 (D-4.04-1 to 6); Memory in 4.05 (D-4.05-1 to 4); Self-building in 4.06 (D-4.06-1 to 3) |
 | Q24 | Full list of what extended-view has (crons, projects, plugins, old chats, settings "and more") | Part 4 | Partly answered 2026-12-05 (D-4.01-2, D-4.01-3); see Q16 |
-| Q21 | What else does the agent ask in the onboarding chat? | Phase 7.06 | |
 | Q31 | How does the app store reach other distros: as a Flatpak on Flathub (it then needs permission to talk to Flatpak and PackageKit outside its sandbox), as .rpm and .deb packages, or both? | Before the store's first release | From D-5.01-6. Note from Phase 5.02: the store speaks PackageKit 1.x's D-Bus interface; PackageKit 2.0 (in development on its main branch) renames it, so a store for other distros will need both. Note from audit batch D: the Wisp extension accepts the store's Ask call only from `/usr/bin/wisp-store`, so a Flathub store will need another caller check (its app ID from `/proc/<pid>/root/.flatpak-info`, or a portal) |
 | Q28 | Where does Will (the fox) appear in the UI: avatar beside replies, working loop, onboarding, empty states, errors? | Phase 2.03 | Ten proposals in `design/character/README.md` |
 | Q30 | Should Wisp get a left dock like Ubuntu's (an always-visible app launcher)? | Part 7 | The user chose "top bar now, dock later" (D-7.04-1). Leave room for the taskbar dots |
@@ -72,7 +71,8 @@ Options listed here are starting points to research when the question comes up, 
 | Q7 | What is the AI app built with? | Chat app in Tauri; engine built on Hermes Agent | D-2.01-2, D-2.01-3 |
 | Q27 | How are the spotlight, dots and widget built on GNOME? | A GNOME Shell extension, which also shows the allow/deny popups | D-2.01-3 |
 | Q8 | Which AI models and providers? | API keys for Claude, OpenAI, Gemini, OpenRouter; Sign in with ChatGPT; local models; Claude Pro/Max via the official Claude Code program | D-2.01-1 |
-| Q18 | Which subscriptions in onboarding? | ChatGPT Plus/Pro (Sign in with ChatGPT) and Claude Pro/Max (through Claude Code). No Gemini plans | D-2.01-1 |
+| Q21 | What else does the agent ask in the onboarding chat? | How Will talks, name and about, uses, how careful, memory (off unless yes), then a first job | D-7.06-7 |
+| Q18 | Which subscriptions in onboarding? | ChatGPT Plus/Pro (Sign in with ChatGPT) only. Claude plans can't be used by other apps (D-7.06-5); no Gemini plans | D-2.01-1, D-7.06-5 |
 | Q9 | What can the agent do without asking? | User picks Careful, Balanced (default) or Free; deletes, admin and money always ask | D-2.01-4 |
 | Q11 | Name | Wisp | D-7.02-1 |
 | Q25 | Is the AI agent also called Wisp, or does it get its own name? | Its own name: Will, the Wisp fox | D-7.02-8 |

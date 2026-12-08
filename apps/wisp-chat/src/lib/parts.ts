@@ -83,7 +83,7 @@ export const PARTS: Part[] = [
     about: "Providers, keys, MCPs",
     intro: "How Will thinks and what it may do.",
     will: [
-      "Add an AI provider: an API key, Sign in with ChatGPT, a local model or Claude Code",
+      "Add an AI provider: an API key, Sign in with ChatGPT or a local model",
       "Pick Will's default model and effort",
       "Add MCP servers, so Will can use more apps and services",
       "Choose how careful Will is: Careful, Balanced or Free",

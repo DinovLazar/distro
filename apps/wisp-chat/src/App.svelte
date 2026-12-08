@@ -27,6 +27,7 @@
   import ProjectList from "./components/ProjectList.svelte";
   import ProjectPage from "./components/ProjectPage.svelte";
   import SafetyBanner from "./components/SafetyBanner.svelte";
+  import IntroCard from "./components/IntroCard.svelte";
   import TaughtSkill from "./components/TaughtSkill.svelte";
   import UserMessage from "./components/UserMessage.svelte";
   import WillMessage from "./components/WillMessage.svelte";
@@ -56,7 +57,22 @@
     type EngineEvent,
   } from "./lib/engine";
   import { chatName, whenLabel } from "./lib/chats";
-  import { recordingTaught, type Lesson } from "./lib/harness";
+  import { recordingTaught, setAutonomyLevel, setMemory, type Lesson } from "./lib/harness";
+  import {
+    aboutLine,
+    firstJobs,
+    INTRO_STEPS,
+    introSaveAbout,
+    introSaveStyle,
+    introSaveUses,
+    introTexts,
+    LEVELS,
+    markDone,
+    onboardingStart,
+    setIntroChat,
+    usesLine,
+    type IntroStep,
+  } from "./lib/onboarding";
   import { growForPanels, PANEL, shrinkAfterPanels } from "./lib/extend";
   import { shellActiveRun, shellFocusChat, shellStarted, shellViewing } from "./lib/link";
   import { bindSkillUndo, prepareSkillUndo } from "./lib/taught";
@@ -64,6 +80,10 @@
   import { listProjects, moveChat, projectOf, shortPath, type Project } from "./lib/projects";
   import { toolLabel } from "./lib/tools";
   import { addWillText, willApprovals, willText, type Turn, type UserTurn, type WillTurn } from "./lib/turns";
+
+  // Meet Will (Phase 7.06, D-7.06-6): straight after the first-run setup
+  // (Root), or with `wisp-chat --intro`.
+  let { intro = false }: { intro?: boolean } = $props();
 
   const win = getCurrentWindow();
 
@@ -208,7 +228,9 @@
   let launched = false;
   async function whenReady() {
     if (!launched || engine !== "ready") return;
-    if (pendingStart) {
+    if (introWanted) {
+      await startIntro();
+    } else if (pendingStart) {
       const { chat, run } = pendingStart;
       pendingStart = null;
       await openChat(chat, run);
@@ -249,6 +271,8 @@
     pendingStart = null;
     newIn = project;
     chatId = null;
+    introOn = false;
+    introStep = null;
     title = "New chat";
     turns = [];
     liveFrom = Infinity;
@@ -306,6 +330,8 @@
     pendingStart = null;
     chatId = id;
     newIn = null;
+    introOn = false;
+    introStep = null;
     title = "New chat";
     turns = [];
     liveFrom = Infinity;
@@ -514,12 +540,14 @@
         loadProjects(); // Will may have made a project in a chat started elsewhere
         refreshTitle();
         setTimeout(refreshTitle, 4000); // Hermes names a chat just after its first answer
+        introAdvance(turn, false);
         break;
       }
       case "run.cancelled":
         turn.status = "stopped";
         turn.activity = null;
         if (here) announce("Stopped");
+        introAdvance(turn, true);
         break;
       case "run.failed":
       case "run.interrupted":
@@ -528,9 +556,103 @@
         turn.error = typeof e.error === "string" ? e.error : "Something went wrong. Try again.";
         if (typeof e.output === "string" && e.output.trim() && !willText(turn).trim()) addWillText(turn, e.output);
         if (here) announce(`Will hit a problem: ${turn.error}`, "assertive");
+        introAdvance(turn, true);
         break;
     }
     if (stick) scrollDown(true);
+  }
+
+  // --- Meet Will (D-7.06-6, D-7.06-7) -----------------------------------
+  // Wisp's own greeting comes first; then for each answer picked on a card
+  // Wisp saves it in ~/Will (or Settings), sends it as the person's message,
+  // and Will, told what to say next, reacts and asks the next question.
+  // If Will can't answer, Wisp asks in its own words, so it never sticks.
+  let introWanted = false;
+  let introOn = $state(false); // the chat on screen is Meet Will
+  let introStep = $state<IntroStep | "jobs" | null>(null);
+  let introName = $state("");
+  let introUses = $state<string[]>([]);
+  let introSaved = $state<{ level: string; memory: boolean }>({ level: "Balanced", memory: false });
+  let introFallbacks: Partial<Record<IntroStep, string>> = {};
+  // Will's turns that answer a step, and which step comes after them.
+  const introAfter = new Map<number, IntroStep | "jobs">();
+
+  async function startIntro() {
+    introWanted = false;
+    const start = await onboardingStart().catch(() => null);
+    introName = start?.name ?? "";
+    const texts = await introTexts(introName).catch(() => null);
+    introFallbacks = texts?.fallbacks ?? {};
+    newChat();
+    chatId = await newChatId();
+    setIntroChat(chatId).catch(() => {});
+    title = "Meet Will";
+    introOn = true;
+    liveFrom = nextId;
+    turns.push({
+      id: nextId++,
+      role: "will",
+      parts: [{ kind: "text", text: texts?.greeting ?? "Hi! I’m **Will**. **First: how should I talk to you?**" }],
+      breakNext: false,
+      status: "done",
+      activity: null,
+    });
+    introStep = "style";
+    announce("Will says hello and asks how he should talk to you.");
+  }
+
+  function nextStep(step: IntroStep): IntroStep | "jobs" {
+    const i = INTRO_STEPS.indexOf(step);
+    return INTRO_STEPS[i + 1] ?? "jobs";
+  }
+
+  // Will answered (or couldn't): show the next question's buttons.
+  function introAdvance(turn: WillTurn, failed: boolean) {
+    const next = introAfter.get(turn.id);
+    if (!next) return;
+    introAfter.delete(turn.id);
+    if (failed) {
+      const step = INTRO_STEPS[INTRO_STEPS.indexOf(next as IntroStep) - 1] ?? "memory";
+      const words = introFallbacks[next === "jobs" ? "memory" : step];
+      if (words) {
+        turns.push({ id: nextId++, role: "will", parts: [{ kind: "text", text: words }], breakNext: false, status: "done", activity: null });
+      }
+    }
+    introStep = next;
+    if (next === "jobs") markDone("intro").catch(() => {});
+    scrollDown(true);
+  }
+
+  async function introAnswer(step: IntroStep, said: string, save: () => Promise<unknown>) {
+    introStep = null;
+    try {
+      await save();
+    } catch (e) {
+      problem(`Couldn’t save that answer. ${asEngineError(e).message}`);
+    }
+    try {
+      await deliver(said, false, step);
+    } catch {
+      // Will isn't there: Wisp asks the next question itself.
+      const turn: WillTurn = { id: nextId++, role: "will", parts: [], breakNext: false, status: "done", activity: null };
+      introAfter.set(turn.id, nextStep(step));
+      introAdvance(turn, true);
+    }
+  }
+
+  function skipIntro() {
+    markDone("intro").catch(() => {});
+    introOn = false;
+    introStep = null;
+    newChat();
+  }
+
+  function introJob(text: string | null) {
+    introStep = null;
+    introOn = false;
+    title = "Meet Will";
+    if (text) deliver(text, false).catch(() => {});
+    else composer?.focus();
   }
 
   // The composer's Send. A failed send already shows in the chat, or its
@@ -542,13 +664,22 @@
       tick().then(() => composer?.setText(text));
       return;
     }
+    // Meet Will: a typed answer to the question on screen counts as one.
+    const step = introStep;
+    if (step === "style") return void introAnswer("style", text, () => introSaveStyle("own", text, introName));
+    if (step === "about") return void introAnswer("about", text, () => introSaveAbout(introName, text));
+    if (step === "uses") return void introAnswer("uses", text, () => introSaveUses([], text));
+    if (step === "jobs") {
+      introStep = null;
+      introOn = false;
+    }
     deliver(text).catch(() => {});
   }
 
   // Send text to Will in the chat on screen, or in a new one. A failure is
   // shown first and then thrown, so teach() can tell (CHF-05). typed: the
   // text came from the message box, and goes back there if Will is away.
-  async function deliver(text: string, typed = true) {
+  async function deliver(text: string, typed = true, step: IntroStep | null = null) {
     const seq = openSeq;
     if (!chatId) {
       const id = await newChatId();
@@ -571,13 +702,14 @@
     turns.push(userTurn);
     turns.push({ id: nextId++, role: "will", parts: [], breakNext: false, status: "thinking", activity: null });
     const turn = turns[turns.length - 1] as WillTurn; // the reactive copy
+    if (step) introAfter.set(turn.id, nextStep(step));
     items = [];
     previews = {};
     await scrollDown(true, true);
     try {
       const images = sent.filter((a) => a.kind === "image").map((a) => a.path);
       const id = chatId;
-      turn.runId = await sendMessage(id, withAttachments(text, sent), images, choice, (e) => onEvent(turn, e));
+      turn.runId = await sendMessage(id, withAttachments(text, sent), images, choice, (e) => onEvent(turn, e), step);
       // The run gets a taskbar dot too (D-3.02-2).
       shellStarted(id, turn.runId, title !== "New chat" ? title : text.trim().split("\n")[0]);
     } catch (e) {
@@ -691,6 +823,7 @@
         setExtended(true);
       }
       if (start.chat) pendingStart = { chat: start.chat, run: start.run };
+      if (intro || start.intro) introWanted = true;
       launched = true;
       await whenReady();
       await tick(); // the box is back on once the chat has opened
@@ -791,6 +924,8 @@
     project={chatProject?.name ?? null}
     {extended}
     showClose={!extended}
+    intro={introOn}
+    onSkipIntro={skipIntro}
     onSwitch={() => setExtended(!extended)}
     onProject={() => {
       if (!chatProject) return;
@@ -867,6 +1002,32 @@
             <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} />
           {/if}
         {/each}
+        {#if introStep && !current}
+          <IntroCard
+            step={introStep}
+            name={introName}
+            jobs={firstJobs(introUses)}
+            saved={introSaved}
+            onStyle={(id, label) => introAnswer("style", label, () => introSaveStyle(id, id === "own" ? label : "", introName))}
+            onAbout={(name, about) => {
+              if (name.trim()) introName = name.trim();
+              introAnswer("about", aboutLine(name, about), () => introSaveAbout(name, about));
+            }}
+            onUses={(uses, own) => {
+              introUses = uses;
+              introAnswer("uses", usesLine(uses, own), () => introSaveUses(uses, own));
+            }}
+            onLevel={(id, label) => {
+              introSaved.level = LEVELS.find((l) => l.id === id)?.name ?? id;
+              introAnswer("careful", label, () => setAutonomyLevel(id as "careful" | "balanced" | "free"));
+            }}
+            onMemory={(on) => {
+              introSaved.memory = on;
+              introAnswer("memory", on ? "Yes, remember things." : "No, start fresh each chat.", () => setMemory(on));
+            }}
+            onJob={introJob}
+          />
+        {/if}
         <TaughtSkill chat={chatId} {stamp} busy={!!current} />
       {/if}
     </div>

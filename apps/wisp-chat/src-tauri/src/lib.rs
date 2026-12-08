@@ -18,6 +18,7 @@
 //! the Undo for the skill Will saves when taught a recording (D-4.07-5).
 //! `appearance.rs` picks the theme, shared with Wisp Store and the shell
 //! (D-7.04-7).
+//! The first-run setup and Meet Will (Phase 7.06) are `onboarding.rs`.
 
 mod activity;
 mod appearance;
@@ -27,6 +28,7 @@ mod engine;
 mod hermes;
 mod link;
 mod memory;
+mod onboarding;
 mod phone;
 mod plugins;
 mod projects;
@@ -91,6 +93,10 @@ struct Launch {
     /// `--recording <id>`: a skill recording just stopped; open it on the
     /// Skills page to check (Phase 4.07).
     recording: Option<String>,
+    /// `--setup`: Wisp's first-run setup, full screen (Phase 7.06).
+    setup: bool,
+    /// `--intro`: Meet Will, the introduction chat (D-7.06-6).
+    intro: bool,
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -112,6 +118,8 @@ fn launch() -> Launch {
         run: flag_value(&args, "--run"),
         list: args.iter().any(|a| a == "--all"),
         recording: flag_value(&args, "--recording"),
+        setup: args.iter().any(|a| a == "--setup"),
+        intro: args.iter().any(|a| a == "--intro"),
     }
 }
 
@@ -226,6 +234,7 @@ pub fn run() {
             settings::chatgpt_sign_in,
             settings::chatgpt_sign_in_status,
             settings::chatgpt_sign_out,
+            settings::claude_plan_remove,
             settings::add_local_model,
             settings::remove_local_model,
             settings::default_model,
@@ -282,6 +291,22 @@ pub fn run() {
             voice::voice_start,
             voice::voice_stop,
             voice::voice_cancel,
+            onboarding::onboarding_start,
+            onboarding::onboarding_progress,
+            onboarding::onboarding_mark,
+            onboarding::onboarding_set_intro_chat,
+            onboarding::onboarding_open,
+            onboarding::time_zones,
+            onboarding::set_time_zone,
+            onboarding::set_automatic_time_zone,
+            onboarding::wifi_networks,
+            onboarding::wifi_connect,
+            onboarding::open_wifi_settings,
+            onboarding::set_look,
+            onboarding::intro_save_style,
+            onboarding::intro_save_about,
+            onboarding::intro_save_uses,
+            onboarding::intro_texts,
         ])
         .build(tauri::generate_context!())
         .expect("error while running Wisp chat")

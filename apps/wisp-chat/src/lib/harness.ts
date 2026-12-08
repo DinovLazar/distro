@@ -359,6 +359,8 @@ export const chatgptSignIn = () => invoke<{ session_id: string; code: string; ur
 export const chatgptSignInStatus = (sessionId: string) =>
   invoke<[string, string | null]>("chatgpt_sign_in_status", { sessionId });
 export const chatgptSignOut = () => invoke<void>("chatgpt_sign_out");
+/** Remove a Claude plan sign-in an older Wisp saved (D-7.06-5). */
+export const claudePlanRemove = () => invoke<void>("claude_plan_remove");
 export const addLocalModel = (address: string, model: string) => invoke<void>("add_local_model", { address, model });
 export const removeLocalModel = (id: string) => invoke<void>("remove_local_model", { id });
 export const getDefaultModel = () => invoke<DefaultModel>("default_model");

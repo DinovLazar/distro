@@ -126,6 +126,10 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 - **Clicks and keys** go through a virtual mouse and keyboard (Clutter's virtual input devices, as gnome-remote-desktop uses), so the real pointer moves. **Text** goes to an app's text box whole through GNOME's input method, so accents and emoji type whatever the keyboard layout; elsewhere it is typed key by key. **Password boxes:** `Type` refuses while one has the keyboard.
 - **While Will acts** a Wisp-blue line runs round the screen with a pill, "Will is using your computer", and **Stop**. Stop ends every run Will is working on and refuses his clicks for a few seconds. A ring shows where he clicked. None of it shows in his own screenshots.
 
+## Automatic dark mode (Phase 7.06)
+
+The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). Automatic turns on `auto-dark` in this extension's settings, and `autodark.js` makes GNOME's style dark from sunset to sunrise, using the sun's times GNOME's Night Light knows (Settings > Displays > Night Light on "Sunset to Sunrise"), else Night Light's own hours, else 20:00 to 6:00. It switches only when the hours turn, so a choice made in between holds until the next turn. Picking Light or Dark in GNOME's Settings, or the quick settings' Dark Style button, turns automatic off.
+
 ## Files
 
 | File | What it does |
@@ -139,6 +143,7 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
+| `autodark.js`, `darkhours.js` | Automatic dark mode from sunset to sunrise (Phase 7.06); `darkhours.js` is the plain time sums |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |
@@ -146,7 +151,7 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 | `wisp-mark.svg` | Copy of `design/logo/wisp-mark.svg` |
 | `will-icon.svg` | Copy of `design/character/icon/will-icon.svg`, on the Ask Will row |
 
-Outside this folder: `/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.wisp-spotlight.gschema.xml`, the extension's settings (the `answer-will` shortcut, D-2.05-9), compiled with GNOME's other schemas in the image build.
+Outside this folder: `/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.wisp-spotlight.gschema.xml`, the extension's settings (the `answer-will` shortcut, D-2.05-9, and `auto-dark`, D-7.06-4), compiled with GNOME's other schemas in the image build.
 
 ## Will's engine
 

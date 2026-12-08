@@ -1,0 +1,111 @@
+#!/usr/bin/python3
+"""Wisp's first-run setup at the first login (Phase 7.06, D-7.06-2).
+
+Started by /etc/xdg/autostart/io.github.dinovlazar.WispFirstRun.desktop at
+every login, once GNOME is on screen. It opens the Wisp app's full-screen
+setup (`wisp-chat --setup`) until the setup is finished or skipped, which
+the app writes to ~/.config/wisp/onboarding.json.
+
+People who used Wisp before this setup existed (they have chats, or an AI
+provider set up) are not sent through it: they are marked as done, and
+Settings > Getting started can open the setup and Meet Will again.
+
+Exit codes: always 0, so a problem here never shows as a failed login item.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+STATE = CONFIG / "wisp" / "onboarding.json"
+HERMES = Path(os.environ.get("HERMES_HOME") or HOME / ".hermes")
+APP = os.environ.get("WISP_CHAT", "/usr/bin/wisp-chat")
+
+# Keys Hermes reads from ~/.hermes/.env for the providers Wisp offers.
+PROVIDER_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "OPENROUTER_API_KEY")
+
+
+def read_state() -> dict | None:
+    try:
+        data = json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def has_chats(hermes: Path) -> bool:
+    db = hermes / "state.db"
+    if not db.is_file():
+        return False
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)
+        try:
+            row = con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return False
+    return row is not None
+
+
+def has_provider(hermes: Path) -> bool:
+    if (hermes / "auth.json").is_file():
+        return True
+    try:
+        lines = (hermes / ".env").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    for line in lines:
+        name, sep, value = line.strip().partition("=")
+        if sep and name.strip() in PROVIDER_KEYS and value.strip().strip("'\""):
+            return True
+    return False
+
+
+def used_before(hermes: Path = HERMES) -> bool:
+    """Someone who used Wisp before the setup existed."""
+    return has_chats(hermes) or has_provider(hermes)
+
+
+def write_state(data: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    os.replace(tmp, STATE)
+
+
+def decide(state: dict | None, before: bool) -> str:
+    """What to do: "nothing", "mark" (an earlier user) or "open"."""
+    if state is not None:
+        return "nothing" if state.get("setup_done") else "open"
+    return "mark" if before else "open"
+
+
+def main() -> int:
+    uid = os.getuid()
+    # Not for system users or the greeter's dynamic users (BLD-16).
+    if uid < 1000 or uid >= 60000:
+        return 0
+    what = decide(read_state(), used_before() if not STATE.exists() else False)
+    if what == "mark":
+        try:
+            write_state({"setup_done": True, "intro_done": True, "intro_chat": None, "ai_skipped": False})
+        except OSError as e:
+            print(f"wisp-first-run: {e}", file=sys.stderr)
+        return 0
+    if what == "open":
+        try:
+            os.execv(APP, [APP, "--setup"])
+        except OSError as e:
+            print(f"wisp-first-run: can't start {APP}: {e}", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -357,6 +357,7 @@ pub async fn send_message(
     text: String,
     images: Vec<String>,
     choice: Option<ModelChoice>,
+    intro_step: Option<String>,
     on_event: Channel<Value>,
 ) -> Result<String, EngineError> {
     check_id(&session_id)?;
@@ -373,8 +374,14 @@ pub async fn send_message(
     let mut body = json!({"input": input, "session_id": session_id});
     // A chat in a project: Will hears the project's folder and notes
     // with every message (D-4.02-1).
-    if let Some(instructions) = crate::projects::instructions_for(&session_id) {
-        body["instructions"] = json!(instructions);
+    let mut instructions: Vec<String> = crate::projects::instructions_for(&session_id).into_iter().collect();
+    // Meet Will (D-7.06-6): after each answer Will hears what to say next.
+    // Only Wisp's own fixed words for a known step, never the window's text.
+    if let Some(step) = intro_step.as_deref() {
+        instructions.extend(crate::onboarding::intro_instructions(step));
+    }
+    if !instructions.is_empty() {
+        body["instructions"] = json!(instructions.join("\n\n"));
     }
     let choice = choice.unwrap_or_default();
     let filled = |v: Option<String>| v.filter(|s| !s.trim().is_empty());

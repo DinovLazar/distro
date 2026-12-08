@@ -76,7 +76,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 7.03 | Wallpapers and icons | Icons 2026-12-05: Yaru by default, Wisp Flat and Wisp Facet as options (D-7.03-4 to D-7.03-6). Wallpapers 2026-12-06: all 19 in the image, Glass logo wallpaper the default (D-7.03-1 to 3, D-7.03-8) |
 | 7.04 | Look and themes | Ubuntu-style top bar and tray icons (built 2026-12-05, D-7.04-1, D-7.04-2; dock later, Q30); window effects and smoother motion (D-7.04-3 to 6, built 2026-12-06); terminal, file manager and AI app themes (D-7.04-7 to 9, built 2026-12-08) |
 | 7.05 | Boot and installer branding | Boot splash, login screen, installer. Picked 2026-12-08: the Wisp mark with a breathing blue dot (D-7.05-1), the last person's wallpaper blurred on the login screen (D-7.05-2), "Wisp 45" (D-7.05-3), Fedora's installer dressed as Wisp (D-7.05-4), built |
-| 7.06 | Onboarding | Ubuntu-style distro setup (API key or subscription), then the agent's introduction chat in chat-view |
+| 7.06 | Onboarding | Ubuntu-style distro setup (API key or subscription), then the agent's introduction chat in chat-view. Picked 2026-12-08: Wisp's own full-screen setup at the first login (D-7.06-2), Standard steps (D-7.06-3), a Look page (D-7.06-4), Claude by API key only (D-7.06-5), Meet Will live with answer cards (D-7.06-6) and its questions (D-7.06-7), built |
 
 ## Later
 

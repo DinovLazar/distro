@@ -27,7 +27,16 @@ export const engineStatus = () => invoke<void>("engine_status");
 /** What to show first: `wisp-chat --chat <id> [--run <id>]`, `--all`, or a new chat. */
 /** How the app was opened: a chat, all chats, or a skill recording that
  *  just stopped (`--recording <id>`, Phase 4.07). */
-export type Launch = { chat: string | null; run: string | null; list: boolean; recording: string | null };
+export type Launch = {
+  chat: string | null;
+  run: string | null;
+  list: boolean;
+  recording: string | null;
+  /** `--setup`: the first-run setup, full screen (Phase 7.06). */
+  setup: boolean;
+  /** `--intro`: Meet Will (D-7.06-6). */
+  intro: boolean;
+};
 export const launch = () => invoke<Launch>("launch");
 export const newChatId = () => invoke<string>("new_chat_id");
 export const describePaths = (paths: string[]) => invoke<Attachment[]>("describe_paths", { paths });
@@ -49,10 +58,13 @@ export function sendMessage(
   images: string[],
   choice: ModelChoice,
   onEvent: (e: EngineEvent) => void,
+  /** Meet Will (D-7.06-6): the question just answered; Will then hears
+   *  Wisp's fixed words for what to say next. */
+  introStep: string | null = null,
 ): Promise<string> {
   const channel = new Channel<EngineEvent>();
   channel.onmessage = onEvent;
-  return invoke<string>("send_message", { sessionId, text, images, choice: { ...choice }, onEvent: channel });
+  return invoke<string>("send_message", { sessionId, text, images, choice: { ...choice }, introStep, onEvent: channel });
 }
 
 export const voiceStart = () => invoke<void>("voice_start");
