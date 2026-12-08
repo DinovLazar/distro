@@ -1,0 +1,43 @@
+/*
+ * Wisp's look for the installer's screens (D-7.05-4). Cockpit serves this
+ * file to Anaconda's web screens from /usr/share/cockpit/branding/<ID>-<VARIANT_ID>
+ * (the installer's os-release: fedora-wisp). Anaconda's own rules for a
+ * distribution go inside .anaconda; the brand tokens are the ones its
+ * documentation names. Colours and font: design/tokens/tokens.json.
+ */
+
+/* The Wisp mark beside "Wisp 45 installation". */
+.anaconda .logo {
+    background-image: url("logo.png");
+}
+
+.pf-v6-theme-dark .anaconda .logo {
+    background-image: url("logo-dark.png");
+}
+
+/* Light: accent-strong for buttons and links (white text on it passes WCAG
+   AA, as in the Wisp apps), darker on hover and press. */
+:not(.pf-v6-theme-dark) .anaconda {
+    --brand-default: #3D55E6;
+    --brand-default-light: #4F6BFF;
+    --brand-default-dark: #3347C7;
+    --pf-t--global--color--brand--default: #3D55E6;
+    --pf-t--global--color--brand--hover: #3347C7;
+    --pf-t--global--color--brand--clicked: #2B3CB0;
+}
+
+/* Dark: Wisp's on-dark blue. */
+.pf-v6-theme-dark .anaconda {
+    --brand-default: #7D90FF;
+    --brand-default-light: #7D90FF;
+    --brand-default-dark: #4F6BFF;
+    --pf-t--global--color--brand--default: #7D90FF;
+    --pf-t--global--color--brand--hover: #9AA9FF;
+    --pf-t--global--color--brand--clicked: #4F6BFF;
+}
+
+/* Inter, Wisp's font (D-7.02-3). */
+.anaconda {
+    --pf-t--global--font--family--body: "Inter", "Red Hat Text", sans-serif;
+    --pf-t--global--font--family--heading: "Inter", "Red Hat Display", sans-serif;
+}

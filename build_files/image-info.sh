@@ -10,7 +10,10 @@
 #    Others read version, build_date, commit and hermes_version; a key is
 #    only ever added, never renamed or removed.
 #  - IMAGE_ID=wisp and IMAGE_VERSION=<build date>.<first 12 of the commit> in
-#    /usr/lib/os-release. NAME, PRETTY_NAME, ID and VERSION_ID stay Fedora's.
+#    /usr/lib/os-release, and Wisp's name (D-7.05-3): NAME="Wisp",
+#    PRETTY_NAME="Wisp <Fedora's VERSION_ID>" ("Wisp 45"), LOGO=wisp-logo-icon
+#    and Wisp's own web addresses. ID, VERSION_ID, VERSION and the rest stay
+#    Fedora's: dnf, toolbox, flatpak and bootc read those.
 # The build arguments come from `just build`; a build without them gets
 # "unknown" for the commit and the base image, and today's date.
 
@@ -124,16 +127,32 @@ for key, value in written.items():
     if value in (None, "", {}):
         stop(f"{key} is empty in {INFO}")
 
-# os-release: only IMAGE_ID and IMAGE_VERSION are Wisp's. /usr/lib/os-release
-# is often a link into os.release.d; the file it points to is changed, the
-# link stays.
+# os-release: IMAGE_ID, IMAGE_VERSION and Wisp's name (D-7.05-3) are Wisp's.
+# The boot menu's entries ("Wisp 45 (ostree:0)") and Settings > About take
+# PRETTY_NAME. /usr/lib/os-release is often a link into os.release.d; the
+# file it points to is changed, the link stays.
 image_version = f"{build_date}.{commit[:12]}"
 check("IMAGE_VERSION", image_version, r"[0-9a-z._-]+")
 target = os.path.realpath(OS_RELEASE)
 with open(target, encoding="utf-8") as f:
-    lines = [line for line in f.read().splitlines()
-             if not line.startswith(("IMAGE_ID=", "IMAGE_VERSION="))]
-lines += ["IMAGE_ID=wisp", f"IMAGE_VERSION={image_version}"]
+    original = f.read().splitlines()
+version_id = ""
+for line in original:
+    if line.startswith("VERSION_ID="):
+        version_id = line.split("=", 1)[1].strip().strip('"')
+check("VERSION_ID", version_id, r"[0-9]+")
+wisp_lines = {
+    "NAME": '"Wisp"',
+    "PRETTY_NAME": f'"Wisp {version_id}"',
+    "LOGO": "wisp-logo-icon",
+    "HOME_URL": '"https://github.com/DinovLazar/distro"',
+    "SUPPORT_URL": '"https://github.com/DinovLazar/distro/issues"',
+    "BUG_REPORT_URL": '"https://github.com/DinovLazar/distro/issues"',
+    "IMAGE_ID": "wisp",
+    "IMAGE_VERSION": image_version,
+}
+lines = [line for line in original if line.split("=", 1)[0] not in wisp_lines]
+lines += [f"{key}={value}" for key, value in wisp_lines.items()]
 tmp = target + ".wisp-tmp"
 with open(tmp, "w", encoding="utf-8") as f:
     f.write("\n".join(lines) + "\n")
@@ -141,5 +160,5 @@ os.chmod(tmp, 0o644)
 os.replace(tmp, target)
 
 print(json.dumps(info, indent=2, sort_keys=True))
-print(f"os-release: IMAGE_ID=wisp IMAGE_VERSION={image_version}")
+print(f"os-release: PRETTY_NAME=Wisp {version_id} IMAGE_ID=wisp IMAGE_VERSION={image_version}")
 PY

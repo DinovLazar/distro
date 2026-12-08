@@ -1,0 +1,18 @@
+[Unit]
+Description=Wisp login screen: follow this person's wallpaper
+Documentation=file:///usr/libexec/wisp/wisp-login-background
+PartOf=graphical-session.target
+After=graphical-session.target
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+
+[Service]
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-login-background watch
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=graphical-session.target

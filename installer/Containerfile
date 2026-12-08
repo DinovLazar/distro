@@ -1,0 +1,36 @@
+# Wisp's installer (Phase 7.05, installer B, D-7.05-4): Fedora's installer
+# (Anaconda, with its new web screens) dressed as Wisp. This container is not
+# Wisp: it is the small system the ISO boots into. image-builder
+# (.github/workflows/build-installer.yml) turns it into the ISO and puts the
+# Wisp image itself inside, so the install works offline.
+#
+# Built from the repository root:
+#   podman build -f installer/Containerfile -t localhost/wisp-installer .
+# Follows osbuild's "Anaconda WebUI" example for image-builder's
+# bootc-generic-iso type (osbuild.org > image-builder > bootc ISOs).
+
+FROM quay.io/fedora/fedora-bootc:45
+
+# Anaconda and its web screens (shown in Firefox inside GNOME Kiosk), the
+# pieces Fedora's installer media carries, Plymouth for Wisp's boot screen,
+# Inter for Wisp's look, and the tools image-builder needs to make the ISO
+# (xorriso, squashfs-tools, isomd5sum; podman and GRUB come with the base).
+RUN dnf5 install -y \
+        anaconda anaconda-install-img-deps anaconda-dracut anaconda-webui \
+        dracut-config-generic dracut-network dracut-live net-tools \
+        grub2-efi-x64-cdboot \
+        cockpit-ws cockpit-bridge \
+        firefox gnome-kiosk mesa-dri-drivers default-fonts-core-sans rsms-inter-fonts \
+        plymouth plymouth-plugin-two-step plymouth-theme-spinner \
+        jq xorriso xorrisofs squashfs-tools isomd5sum \
+    && dnf5 clean all
+
+# Wisp's boot screen (D-7.05-1), the same theme as the installed PC.
+COPY system_files/usr/share/plymouth/themes/wisp/ /usr/share/plymouth/themes/wisp/
+
+# Wisp's installer files: the boot menu (iso.yaml), what gets installed
+# (interactive-defaults.ks), Anaconda's Wisp profile and the screens' look.
+COPY installer/files/ /
+
+COPY installer/setup.sh /tmp/wisp-installer-setup.sh
+RUN bash /tmp/wisp-installer-setup.sh && rm -f /tmp/wisp-installer-setup.sh

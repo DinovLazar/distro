@@ -1,0 +1,32 @@
+[Unit]
+Description=Wisp login screen: take the newest background picture
+Documentation=file:///usr/libexec/wisp/wisp-login-background
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/wisp/wisp-login-background apply
+# It only reads small files from the drop folder and writes one file in
+# /etc/wisp/login; it never decodes a picture.
+ProtectSystem=strict
+ReadWritePaths=/etc/wisp/login /var/lib/wisp/login-drop
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0022

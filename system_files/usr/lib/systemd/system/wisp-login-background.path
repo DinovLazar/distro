@@ -1,0 +1,9 @@
+[Unit]
+Description=Wisp login screen: watch for a new background picture
+
+[Path]
+PathChanged=/var/lib/wisp/login-drop
+Unit=wisp-login-background.service
+
+[Install]
+WantedBy=multi-user.target

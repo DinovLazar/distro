@@ -1,0 +1,36 @@
+[Plymouth Theme]
+Name=Wisp
+Description=Wisp's boot screen: the Wisp mark on black, its blue dot breathing while Wisp starts (D-7.05-1)
+ModuleName=two-step
+
+[two-step]
+ImageDir=/usr/share/plymouth/themes/wisp
+# The mark (the throbber frames) in the middle of the screen
+HorizontalAlignment=.5
+VerticalAlignment=.5
+# A disk password box, as in Fedora's own theme
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.382
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.382
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.96
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x000000
+BackgroundEndColor=0x000000
+ProgressBarBackgroundColor=0x2A2C33
+ProgressBarForegroundColor=0xF1F2F6
+MessageBelowAnimation=true
+
+[boot-up]
+UseEndAnimation=false
+UseFirmwareBackground=false
+
+[shutdown]
+UseEndAnimation=false
+UseFirmwareBackground=false
+
+[reboot]
+UseEndAnimation=false
+UseFirmwareBackground=false

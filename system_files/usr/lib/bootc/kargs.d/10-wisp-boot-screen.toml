@@ -1,0 +1,5 @@
+# Wisp's boot screen (D-7.05-1): show Plymouth's splash instead of the kernel's
+# text. rhgb starts the graphical splash, quiet hides the kernel's messages
+# (press Esc during boot to see them).
+kargs = ["rhgb", "quiet"]
+match-architectures = ["x86_64"]
