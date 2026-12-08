@@ -482,6 +482,8 @@ if [ "${#kernels[@]}" -ne 1 ] || [ ! -f "${kernels[0]}" ]; then
     exit 1
 fi
 kver="$(basename "$(dirname "${kernels[0]}")")"
+# dracut copies /root in; on bootc it points into /var, empty in a build.
+mkdir -p "$(realpath /root)"
 DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kver" --reproducible --add ostree \
     --tmpdir /tmp -f "/usr/lib/modules/$kver/initramfs.img"
 chmod 0600 "/usr/lib/modules/$kver/initramfs.img"
