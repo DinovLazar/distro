@@ -28,6 +28,10 @@ dnf5 install -y vim-enhanced nano git gnome-tweaks
 # fastfetch, btop and the GitHub CLI, picked from Claude's suggestions (D-7.01-12)
 dnf5 install -y fastfetch btop gh
 
+# JetBrains Mono, Wisp's code font (D-7.02-3), for the terminal: picked by the
+# user with the terminal theme (D-7.04-8). Other apps can use it too.
+dnf5 install -y jetbrains-mono-fonts-all
+
 # Sysprof, one of Ubuntu's stock apps picked by the user (D-7.01-16). A Fedora
 # package, not a Flatpak: it needs its system service (sysprofd) to profile.
 dnf5 install -y sysprof
@@ -115,6 +119,24 @@ check_version compiz-alike-magic-lamp-effect@hermes83.github.com "$LAMP_VERSION"
 # Glide profile there once (D-7.04-4).
 test -f /usr/share/wisp/window-effects/wisp-glide.conf
 systemctl --global enable wisp-window-effects.service
+
+# Terminal and GNOME app themes (D-7.04-8, D-7.04-9). Ptyxis reads its own
+# palettes only from each user's ~/.local/share and GTK its stylesheet from
+# ~/.config/gtk-4.0, so wisp-look.service puts Wisp's there at login. The
+# prompt line is /etc/profile.d/wisp-prompt.sh. Check that what they lean on
+# is in the image: Ptyxis and its profile settings, the font, git's prompt
+# helper, and the files themselves.
+test -x /usr/bin/ptyxis
+gsettings list-keys org.gnome.Ptyxis | grep -x default-profile-uuid >/dev/null
+gsettings list-keys org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/check/ | grep -x opacity >/dev/null
+fc-list | grep "JetBrains Mono" >/dev/null
+test -r /usr/share/git-core/contrib/completion/git-prompt.sh
+test -f /usr/share/wisp/ptyxis/wisp.palette
+test -f /usr/share/wisp/ptyxis/wisp-night.palette
+test -f /usr/share/wisp/gtk-4.0/wisp.css
+test -f /etc/profile.d/wisp-prompt.sh
+bash -n /etc/profile.d/wisp-prompt.sh
+systemctl --global enable wisp-look.service
 
 # Icon themes: Yaru is the default (D-7.03-6); Wisp-Flat and Wisp-Facet are the
 # options (D-7.03-4, D-7.03-5) and fall back to Adwaita and hicolor for anything

@@ -66,7 +66,7 @@
     height: 18px;
     border-radius: 50%;
     background: var(--wisp-text);
-    color: #fff;
+    color: var(--wisp-on-primary);
     display: grid;
     place-items: center;
     opacity: 0;

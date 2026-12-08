@@ -417,7 +417,7 @@
     bottom: 0;
     margin: 6px -12px 0;
     padding: 10px 12px 12px;
-    background: linear-gradient(to bottom, rgba(250, 250, 248, 0), var(--wisp-canvas) 14px);
+    background: linear-gradient(to bottom, transparent, var(--wisp-canvas) 14px);
     display: flex;
     flex-direction: column;
     gap: 6px;

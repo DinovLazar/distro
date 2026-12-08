@@ -127,7 +127,7 @@
     font-weight: 500;
     color: var(--wisp-text-secondary);
   }
-  .pill:hover:not(:disabled) { background: rgba(17, 18, 20, 0.06); color: var(--wisp-text); }
+  .pill:hover:not(:disabled) { background: rgba(var(--wisp-tint-rgb), 0.06); color: var(--wisp-text); }
   .pill:disabled { opacity: 0.4; cursor: default; }
   .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .effort { white-space: nowrap; }
@@ -142,7 +142,7 @@
     padding: 10px;
     border-radius: 16px;
     background: var(--wisp-surface);
-    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.04);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.04);
   }
   .caption {
     font-size: 12px;
@@ -166,7 +166,7 @@
     color: var(--wisp-text);
   }
   .row:hover, .row:focus-visible { background: var(--wisp-surface-sunken); }
-  .row:focus-visible, .efforts button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .row:focus-visible, .efforts button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-focus-ring); }
   .panel:focus { outline: none; }
   .row :global(svg) { color: var(--wisp-accent); flex: none; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -183,6 +183,6 @@
     color: var(--wisp-text-secondary);
   }
   .efforts button:hover { color: var(--wisp-text); }
-  .efforts button.on { background: var(--wisp-text); color: #fff; }
+  .efforts button.on { background: var(--wisp-text); color: var(--wisp-on-primary); }
   .note { font-size: 12px; color: var(--wisp-text-secondary); padding: 8px 8px 2px; }
 </style>

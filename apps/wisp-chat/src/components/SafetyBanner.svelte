@@ -100,10 +100,10 @@
     padding: 0 16px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-primary-button);
-    color: #fff;
+    color: var(--wisp-on-primary);
     font-size: 13px;
     font-weight: 600;
   }
-  .pill:hover:not(:disabled) { background: #2A2C31; }
+  .pill:hover:not(:disabled) { background: var(--wisp-primary-button-hover); }
   .pill:disabled { opacity: 0.55; cursor: default; }
 </style>

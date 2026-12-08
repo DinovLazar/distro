@@ -2,9 +2,11 @@
 //! distro's own packages, skills from the hubs Will uses, and add-ons, each
 //! with Download and Send to agent (product-spec.md, Part 4; D-5.01-1 to 8,
 //! D-5.02-1 to 5). Tauri 2 + Svelte like the Wisp app (D-5.01-2).
+//! `appearance.rs` takes the Wisp theme the Wisp app picks (D-7.04-7).
 
 mod addons;
 mod agent;
+mod appearance;
 mod appstream;
 mod apps;
 mod error;
@@ -35,7 +37,13 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .setup(|app| {
+            appearance::watch(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            appearance::appearance_get,
+            appearance::appearance_set,
             platform::platform,
             apps::home,
             apps::category_apps,

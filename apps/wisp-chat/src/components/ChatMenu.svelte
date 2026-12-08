@@ -140,7 +140,7 @@
     padding: 6px;
     border-radius: 14px;
     background: var(--wisp-surface);
-    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.05);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.05);
     outline: none;
   }
   button[role^="menuitem"] {
@@ -157,7 +157,7 @@
   button[role^="menuitem"] :global(svg) { flex: none; color: var(--wisp-text-secondary); }
   button[role^="menuitem"]:hover, button[role^="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); }
   /* A clear 2 px ring inside the item, not just its gray fill (A11Y-06). */
-  button[role^="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  button[role^="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-focus-ring); }
   .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .end { margin-left: auto; display: grid; place-items: center; color: var(--t3); }
   .danger, .danger :global(svg) { color: var(--wisp-danger-text) !important; }

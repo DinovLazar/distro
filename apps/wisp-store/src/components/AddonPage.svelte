@@ -67,5 +67,5 @@
 {/if}
 
 <style>
-  .warn { margin: -12px 12px 20px; font-size: 13px; color: #7A4B00; }
+  .warn { margin: -12px 12px 20px; font-size: 13px; color: var(--wisp-warning-text); }
 </style>

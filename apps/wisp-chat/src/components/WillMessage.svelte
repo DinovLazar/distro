@@ -141,7 +141,7 @@
     height: 36px;
     border-radius: 50%;
     flex: none;
-    box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(17, 18, 20, 0.15);
+    box-shadow: 0 0 0 2px var(--wisp-surface), 0 2px 8px rgba(var(--wisp-shadow-rgb), 0.15);
   }
   .body { flex: 1; min-width: 0; }
   .name {

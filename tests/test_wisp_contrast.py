@@ -196,7 +196,7 @@ class TokensCssInStepTest(unittest.TestCase):
         css = TOKENS_CSS.read_text(encoding="utf-8")
         # Only the first :root block: the base light values the JSON holds,
         # not any later override (a high-contrast block, say).
-        root = re.search(r":root\s*\{(.*?)\}", css, re.S)
+        root = re.search(r":root\s*(?:,[^{]*)?\{(.*?)\}", css, re.S)
         self.assertIsNotNone(root, "tokens.css has no :root block")
         declared = dict(
             re.findall(r"--wisp-([a-z0-9-]+)\s*:\s*(#[0-9A-Fa-f]{3,8})\s*;", root.group(1))

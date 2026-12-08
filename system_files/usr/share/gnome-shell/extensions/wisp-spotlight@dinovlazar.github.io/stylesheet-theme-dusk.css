@@ -1,0 +1,305 @@
+/* Written by design/tokens/build_tokens.py from tokens.json. Don't edit by hand. */
+/* Wisp shell theme: Dusk (dark). Loaded on top of
+   stylesheet.css by extension.js while this theme is on (D-7.04-7). */
+
+.wisp-spotlight-backdrop {
+  background-color: rgba(0, 0, 0, 0.2) !important;
+}
+
+.wisp-spotlight {
+  background-color: #211B2B !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important;
+  color: #F2EDF7 !important;
+}
+
+.wisp-entry {
+  color: #F2EDF7 !important;
+  caret-color: #F0A070 !important;
+  selection-background-color: rgba(240, 160, 112, 0.25) !important;
+}
+
+.wisp-entry StLabel.hint-text {
+  color: #B5AAC2 !important;
+}
+
+.wisp-results {
+  border-top: 1px solid #352C42 !important;
+}
+
+.wisp-row {
+  color: #F2EDF7 !important;
+}
+
+.wisp-row:selected {
+  background-color: #3A2B33 !important;
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-row-subtitle {
+  color: #B5AAC2 !important;
+}
+
+.wisp-row-hint {
+  color: #B5AAC2 !important;
+}
+
+.wisp-row-will .wisp-row-subtitle {
+  color: #F3B48C !important;
+}
+
+.wisp-footer {
+  color: #B5AAC2 !important;
+}
+
+.wisp-flying-prompt {
+  background-color: #F0A070 !important;
+  color: #1A1420 !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4) !important;
+}
+
+.wisp-ghost {
+  color: #A79BB5 !important;
+}
+
+.wisp-widget {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget .popup-menu-content {
+  background-color: #211B2B !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+}
+
+.wisp-widget .popup-menu-content.bms-popup-blurred.bms-popup-blurred {
+  background-color: rgba(33, 27, 43, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.wisp-widget-avatar {
+  background-color: #3A2B33 !important;
+}
+
+.wisp-widget-title {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-summary {
+  color: #B5AAC2 !important;
+}
+
+.wisp-widget-divider {
+  background-color: #352C42 !important;
+}
+
+.wisp-widget .wisp-widget-row {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget .wisp-widget-row:hover,
+.wisp-widget .wisp-widget-row:focus {
+  background-color: #352C42 !important;
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget .wisp-widget-row:focus {
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-widget .wisp-widget-row:active {
+  background-color: #352C42 !important;
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-chat {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-row-seen .wisp-widget-chat,
+.wisp-widget-row-failed .wisp-widget-chat {
+  color: #B5AAC2 !important;
+}
+
+.wisp-widget-status {
+  color: #B5AAC2 !important;
+}
+
+.wisp-widget-row-needs-you .wisp-widget-status {
+  color: #F5C26B !important;
+}
+
+.wisp-widget-row-ready .wisp-widget-status {
+  color: #5FD39A !important;
+}
+
+.wisp-widget-time {
+  color: #A79BB5 !important;
+}
+
+.wisp-widget .wisp-widget-more {
+  border-top: 1px solid #352C42 !important;
+}
+
+.wisp-widget .wisp-widget-more:hover,
+.wisp-widget .wisp-widget-more:focus {
+  background-color: #352C42 !important;
+}
+
+.wisp-widget .wisp-widget-more:focus {
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-widget .wisp-widget-more:active {
+  background-color: #352C42 !important;
+}
+
+.wisp-widget-more-label {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-more-count {
+  color: #A79BB5 !important;
+}
+
+.wisp-widget-more-icon {
+  color: #B5AAC2 !important;
+}
+
+.wisp-widget .wisp-widget-safety {
+  color: #F2EDF7 !important;
+  background-color: #3F312E !important;
+}
+
+.wisp-widget .wisp-widget-safety:hover,
+.wisp-widget .wisp-widget-safety:focus {
+  background-color: #584430 !important;
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget .wisp-widget-safety:focus {
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-widget .wisp-widget-safety:active {
+  background-color: #695031 !important;
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-safety-icon {
+  color: #F5C26B !important;
+}
+
+.wisp-widget-safety-title {
+  color: #F2EDF7 !important;
+}
+
+.wisp-widget-safety-hint {
+  color: #F5C26B !important;
+}
+
+.wisp-approval {
+  color: #F2EDF7 !important;
+  background-color: #211B2B !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-top: 3px solid #F5B83D !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+
+.wisp-approval-avatar {
+  background-color: #3F312E !important;
+}
+
+.wisp-approval-heading {
+  color: #F2EDF7 !important;
+}
+
+.wisp-approval-chat {
+  color: #B5AAC2 !important;
+}
+
+.wisp-approval-count {
+  color: #F5C26B !important;
+  background-color: #3F312E !important;
+}
+
+.wisp-approval-title {
+  color: #F2EDF7 !important;
+}
+
+.wisp-approval-detail-scroll {
+  background-color: #2D2539 !important;
+}
+
+.wisp-approval-detail-scroll:focus {
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-approval-detail {
+  color: #F2EDF7 !important;
+}
+
+.wisp-approval-note {
+  color: #F5C26B !important;
+}
+
+.wisp-approval-error {
+  color: #FF9080 !important;
+}
+
+.wisp-approval-deny,
+.wisp-approval-always {
+  color: #F2EDF7 !important;
+  background-color: #2D2539 !important;
+}
+
+.wisp-approval-always {
+  color: #F3B48C !important;
+}
+
+.wisp-approval-deny:hover,
+.wisp-approval-always:hover {
+  background-color: #352C42 !important;
+}
+
+.wisp-approval-deny:focus,
+.wisp-approval-always:focus {
+  box-shadow: inset 0 0 0 2px #F0A070 !important;
+}
+
+.wisp-approval-deny:active,
+.wisp-approval-always:active {
+  background-color: #40354F !important;
+}
+
+.wisp-approval-allow {
+  color: #1A1420 !important;
+  background-color: #F0A070 !important;
+}
+
+.wisp-approval-allow:hover,
+.wisp-approval-allow:focus {
+  background-color: #F3B48C !important;
+}
+
+.wisp-approval-allow:focus {
+  box-shadow: inset 0 0 0 2px #1A1420 !important;
+}
+
+.wisp-approval-allow:active {
+  background-color: #E08A55 !important;
+}
+
+.wisp-approval-deny:insensitive,
+.wisp-approval-always:insensitive {
+  color: #A79BB5 !important;
+  background-color: #2D2539 !important;
+}
+
+.wisp-approval-allow:insensitive {
+  color: rgba(26, 20, 32, 0.85) !important;
+  background-color: #7E574A !important;
+}
+
+.wisp-approval-footer {
+  color: #A79BB5 !important;
+}

@@ -29,11 +29,11 @@
     flex: none;
     display: grid;
     place-items: center;
-    background: linear-gradient(160deg, #EEF1FF, #DDE3FF);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--wisp-accent) 10%, var(--wisp-surface)), color-mix(in srgb, var(--wisp-accent) 20%, var(--wisp-surface)));
     color: var(--wisp-accent);
   }
-  .tile.plugin { background: linear-gradient(160deg, #FFF1E6, #FFE0C8); color: #C2560F; }
-  .tile.extension { background: linear-gradient(160deg, #EAF7F0, #D3EFDF); color: #1E8E57; }
-  .tile.app { background: linear-gradient(160deg, #F2F1ED, #E6E4DD); color: var(--wisp-text-secondary); }
+  .tile.plugin { background: linear-gradient(160deg, color-mix(in srgb, #C2560F 10%, var(--wisp-surface)), color-mix(in srgb, #C2560F 20%, var(--wisp-surface))); color: #C2560F; }
+  .tile.extension { background: linear-gradient(160deg, color-mix(in srgb, #1E8E57 10%, var(--wisp-surface)), color-mix(in srgb, #1E8E57 20%, var(--wisp-surface))); color: #1E8E57; }
+  .tile.app { background: linear-gradient(160deg, var(--wisp-surface-sunken), var(--wisp-fill-active)); color: var(--wisp-text-secondary); }
   .letter { font-weight: 700; }
 </style>

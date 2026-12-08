@@ -1,0 +1,18 @@
+# Wisp's look in the terminal and GNOME's apps (D-7.04-8, D-7.04-9): Wisp's
+# terminal palettes and profiles, and Wisp's colours and shapes for GNOME's
+# apps, put in place at every login (wisp-look-setup acts once where it
+# should and keeps Wisp's own files up to date).
+[Unit]
+Description=Wisp look for the terminal and GNOME apps
+Before=graphical-session-pre.target
+# Not for system users, such as the login screen's (BLD-16).
+ConditionUser=!@system
+
+[Service]
+Type=oneshot
+# Nor for the greeter's and setup's dynamic users, UID 60000 up (BLD-16).
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-look-setup
+
+[Install]
+WantedBy=graphical-session-pre.target

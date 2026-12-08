@@ -41,12 +41,14 @@
     discord: "A Discord bot you make in the Developer Portal.",
     slack: "A Slack app in your workspace.",
   };
-  const TILE: Record<string, { bg: string; fg: string; letter: string }> = {
-    telegram: { bg: "#E3F2FC", fg: "#1D8BD1", letter: "T" },
-    whatsapp: { bg: "#E2F7EA", fg: "#1E9E57", letter: "W" },
-    signal: { bg: "#E6ECFD", fg: "#3A66E3", letter: "S" },
-    discord: { bg: "#ECEBFD", fg: "#5865F2", letter: "D" },
-    slack: { bg: "#F7E8F2", fg: "#9B2C74", letter: "S" },
+  // Each app's own colour; the tile behind it is that colour at 14% over
+  // the theme's surface, so it works in every theme (D-7.04-7).
+  const TILE: Record<string, { fg: string; letter: string }> = {
+    telegram: { fg: "#1D8BD1", letter: "T" },
+    whatsapp: { fg: "#1E9E57", letter: "W" },
+    signal: { fg: "#3A66E3", letter: "S" },
+    discord: { fg: "#5865F2", letter: "D" },
+    slack: { fg: "#9B2C74", letter: "S" },
   };
 
   let apps = $state<PhoneApp[] | null>(null);
@@ -384,7 +386,7 @@
   {@const app = open}
   <div class="hp">
     <div class="head">
-      <span class="tile big" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
+      <span class="tile big" style="background: color-mix(in srgb, {TILE[app.id]?.fg} 14%, var(--wisp-surface)); color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
       <span class="hp-row-text">
         <span class="hp-name">{app.name}</span>
         <span class="state {app.needs_allow_list ? 'off' : app.state}"><span class="dot"></span>{stateWords(app)}</span>
@@ -531,7 +533,7 @@
                it, not inside it (A11Y-03, CHF-13). -->
           <div class="hp-item app-item">
             <button class="hp-row click app" onclick={() => show(app)}>
-              <span class="tile" aria-hidden="true" style="background: {TILE[app.id]?.bg}; color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
+              <span class="tile" aria-hidden="true" style="background: color-mix(in srgb, {TILE[app.id]?.fg} 14%, var(--wisp-surface)); color: {TILE[app.id]?.fg}">{TILE[app.id]?.letter}</span>
               <span class="hp-row-text">
                 <span class="hp-name">{app.name}</span>
                 {#if setUp(app)}
@@ -577,7 +579,7 @@
   .state { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t3); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--wisp-dot-gray); }
   .state.on .dot { background: var(--wisp-dot-green); }
-  .state.on { color: #1E7A4C; }
+  .state.on { color: var(--wisp-success-text); }
   .state.connecting .dot { background: #fff; box-shadow: 0 0 0 1.5px var(--wisp-control-edge); } /* 3:1 ring, A11Y-09 */
   .state.problem .dot { background: var(--danger); }
   .state.problem { color: var(--wisp-danger-text); }
@@ -596,7 +598,7 @@
     border-radius: var(--wisp-radius-control);
     box-shadow: 0 0 0 1px var(--wisp-border);
   }
-  .choice.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(79, 107, 255, 0.04); }
+  .choice.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(var(--wisp-accent-rgb), 0.04); }
   .choice .hp-name { font-size: 13px; }
   .help { padding: 0 2px; }
   .pad { padding: 0 8px; line-height: 1.5; }

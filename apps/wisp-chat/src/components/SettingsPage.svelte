@@ -8,6 +8,7 @@
   // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT, a local model, and
   // Claude Pro or Max only through the official Claude Code program.
   import { onDestroy, onMount, tick } from "svelte";
+  import { appearance, setTheme, type Appearance } from "../lib/theme.svelte";
   import { wispSlide } from "../lib/motion";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { asEngineError } from "../lib/engine";
@@ -205,6 +206,23 @@
   // How careful Will is is a safety setting (D-2.01-4): there the arrows
   // only move, Space or Enter chooses, and they stop at the ends, so a
   // stray arrow can't put Will on Free.
+  // Appearance (D-7.04-7): GNOME's Light and Dark by default, or one theme.
+  const LOOKS: { id: Appearance["setting"]; name: string; about: string }[] = [
+    { id: "follow", name: "Same as GNOME", about: "Wisp Paper in Light, Wisp Night in Dark (default)" },
+    { id: "paper", name: "Wisp Paper", about: "Light" },
+    { id: "night", name: "Wisp Night", about: "Dark" },
+    { id: "forest", name: "Forest", about: "Light green" },
+    { id: "dusk", name: "Dusk", about: "Dark plum" },
+  ];
+
+  async function pickLook(id: Appearance["setting"]) {
+    try {
+      await setTheme(id);
+    } catch (e) {
+      problem = `Couldn’t change the theme: ${e}`;
+    }
+  }
+
   function radioKeys(e: KeyboardEvent, choose: (i: number) => void, { safe = false } = {}) {
     const step = e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
@@ -899,6 +917,37 @@
         <span class="go"><Icon name="next" size={12} /></span>
       </button>
     {/if}
+    <h3 class="hp-section" id="{uid}-look">Appearance</h3>
+    <div class="looks" role="radiogroup" aria-labelledby="{uid}-look">
+      {#each LOOKS as l, i (l.id)}
+        {@const on = appearance.setting === l.id}
+        <button
+          role="radio"
+          aria-checked={on}
+          tabindex={on ? 0 : -1}
+          class="look"
+          class:on
+          class:wide={l.id === "follow"}
+          onclick={() => pickLook(l.id)}
+          onkeydown={(ev) => radioKeys(ev, (n) => pickLook(LOOKS[n].id))}
+        >
+          {#if l.id === "follow"}
+            <span class="pair" aria-hidden="true">
+              <span class="mini" data-wisp-theme-preview="paper"><span class="bubble"></span><span class="line"></span><span class="spot"></span></span>
+              <span class="mini" data-wisp-theme-preview="night"><span class="bubble"></span><span class="line"></span><span class="spot"></span></span>
+            </span>
+          {:else}
+            <span class="mini" aria-hidden="true" data-wisp-theme-preview={l.id}><span class="bubble"></span><span class="line"></span><span class="spot"></span></span>
+          {/if}
+          <span class="hp-row-text">
+            <span class="hp-name">{l.name}</span>
+            <span class="hp-sub">{l.about}</span>
+          </span>
+        </button>
+      {/each}
+    </div>
+    <p class="hp-sub pad">The Super bar, Will’s questions and Wisp Store take the theme too.</p>
+
     <h3 class="hp-section">Updates</h3>
     <UpdatesSection />
   </div>
@@ -923,7 +972,7 @@
     background: var(--wisp-surface-sunken);
   }
   .seg button { height: 26px; border-radius: 8px; font-size: 11.5px; font-weight: 600; color: var(--wisp-text-secondary); }
-  .seg button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(17, 18, 20, 0.08); }
+  .seg button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(var(--wisp-shadow-rgb), 0.08); }
   .levels { display: flex; flex-direction: column; gap: 6px; }
   .level {
     display: flex;
@@ -934,12 +983,43 @@
     border-radius: var(--wisp-radius-control);
     box-shadow: 0 0 0 1px var(--wisp-border);
   }
-  .level:hover { background: #FBFBFA; }
-  .level.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(79, 107, 255, 0.04); }
+  .level:hover { background: var(--wisp-surface-hover); }
+  .level.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(var(--wisp-accent-rgb), 0.04); }
   .level .hp-name { font-size: 13px; }
   /* The ring is a control edge: 3:1 on white (D-7.02-9; A11Y-09). */
   .radio { width: 14px; height: 14px; margin-top: 2px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--wisp-control-edge); }
   .level.on .radio { box-shadow: inset 0 0 0 4px var(--wisp-accent); }
+  .looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .look {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+    padding: 8px;
+    border-radius: var(--wisp-radius-control);
+    box-shadow: 0 0 0 1px var(--wisp-border);
+  }
+  .look.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 10px; }
+  .look:hover { background: var(--wisp-surface-hover); }
+  .look.on { box-shadow: 0 0 0 2px var(--wisp-accent); background: rgba(var(--wisp-accent-rgb), 0.04); }
+  .look .hp-name { font-size: 13px; }
+  .look .hp-sub { font-size: 11.5px; }
+  .pair { display: flex; gap: 4px; flex: none; }
+  .pair .mini { width: 46px; }
+  /* A tiny window in the theme's own colours: tokens.css gives each
+     [data-wisp-theme-preview] that theme's variables. */
+  .mini {
+    position: relative;
+    display: block;
+    height: 34px;
+    border-radius: 7px;
+    background: var(--wisp-canvas);
+    box-shadow: inset 0 0 0 1px var(--wisp-border);
+    overflow: hidden;
+  }
+  .mini .bubble { position: absolute; right: 6px; top: 6px; width: 40%; height: 8px; border-radius: 4px; background: var(--wisp-primary-button); }
+  .mini .line { position: absolute; left: 6px; top: 18px; width: 55%; height: 4px; border-radius: 2px; background: var(--wisp-text-tertiary); }
+  .mini .spot { position: absolute; left: 6px; bottom: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--wisp-accent); }
   .code-card { align-items: center; text-align: center; }
   .code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 22px; font-weight: 600; letter-spacing: 0.12em; }
   .code-card .hp-actions { align-self: stretch; justify-content: center; }
@@ -954,5 +1034,5 @@
   .need { margin-top: 4px; gap: 2px; }
   .need .hp-label { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
   .need .hp-input { font-size: 12px; padding: 6px 8px; }
-  .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #1E7A4C; padding-top: 3px; white-space: nowrap; }
+  .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wisp-success-text); padding-top: 3px; white-space: nowrap; }
 </style>

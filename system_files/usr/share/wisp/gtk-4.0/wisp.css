@@ -1,0 +1,98 @@
+/* Written by design/tokens/build_tokens.py from tokens.json. Don't edit by hand. */
+/* Wisp colours and soft shapes for GNOME's apps (D-7.04-9): Wisp Paper,
+   and Wisp Night when Settings > Appearance is Dark. To go back to GNOME's
+   own look, remove the @import line from ~/.config/gtk-4.0/gtk.css. */
+
+:root {
+  --accent-bg-color: #3D55E6;
+  --accent-fg-color: #FFFFFF;
+  --accent-color: #3D55E6;
+  --destructive-bg-color: #C2412D;
+  --destructive-fg-color: #FFFFFF;
+  --destructive-color: #A8361F;
+  --success-color: #1B7A48;
+  --warning-color: #946000;
+  --error-color: #A8361F;
+  --window-bg-color: #FAFAF8;
+  --window-fg-color: #111214;
+  --view-bg-color: #FFFFFF;
+  --view-fg-color: #111214;
+  --headerbar-bg-color: #FFFFFF;
+  --headerbar-backdrop-color: #FFFFFF;
+  --headerbar-fg-color: #111214;
+  --headerbar-shade-color: rgba(17, 18, 20, 0.07);
+  --sidebar-bg-color: #F2F1ED;
+  --sidebar-backdrop-color: #F2F1ED;
+  --sidebar-fg-color: #111214;
+  --sidebar-shade-color: rgba(17, 18, 20, 0.07);
+  --secondary-sidebar-bg-color: #FAFAF8;
+  --secondary-sidebar-backdrop-color: #FAFAF8;
+  --secondary-sidebar-fg-color: #111214;
+  --card-bg-color: #FFFFFF;
+  --card-fg-color: #111214;
+  --dialog-bg-color: #FAFAF8;
+  --dialog-fg-color: #111214;
+  --popover-bg-color: #FFFFFF;
+  --popover-fg-color: #111214;
+  --thumbnail-bg-color: #FFFFFF;
+  --thumbnail-fg-color: #111214;
+  --shade-color: rgba(17, 18, 20, 0.07);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent-bg-color: #3D55E6;
+    --accent-fg-color: #FFFFFF;
+    --accent-color: #9AA8FF;
+    --destructive-bg-color: #C2412D;
+    --destructive-fg-color: #FFFFFF;
+    --destructive-color: #FF8A7A;
+    --success-color: #4FD08C;
+    --warning-color: #F5B83D;
+    --error-color: #FF8A7A;
+    --window-bg-color: #0F1115;
+    --window-fg-color: #ECEEF3;
+    --view-bg-color: #171A21;
+    --view-fg-color: #ECEEF3;
+    --headerbar-bg-color: #171A21;
+    --headerbar-backdrop-color: #171A21;
+    --headerbar-fg-color: #ECEEF3;
+    --headerbar-shade-color: rgba(0, 0, 0, 0.36);
+    --sidebar-bg-color: #222631;
+    --sidebar-backdrop-color: #222631;
+    --sidebar-fg-color: #ECEEF3;
+    --sidebar-shade-color: rgba(0, 0, 0, 0.36);
+    --secondary-sidebar-bg-color: #0F1115;
+    --secondary-sidebar-backdrop-color: #0F1115;
+    --secondary-sidebar-fg-color: #ECEEF3;
+    --card-bg-color: #171A21;
+    --card-fg-color: #ECEEF3;
+    --dialog-bg-color: #0F1115;
+    --dialog-fg-color: #ECEEF3;
+    --popover-bg-color: #171A21;
+    --popover-fg-color: #ECEEF3;
+    --thumbnail-bg-color: #171A21;
+    --thumbnail-fg-color: #ECEEF3;
+    --shade-color: rgba(0, 0, 0, 0.36);
+  }
+}
+
+/* Soft shapes (design language section 6): sidebar rows and fields with
+   10 px corners, 16 px menus, and in Files the folder view as a card on
+   the sidebar's colour, with a pill path bar and rounder picked items.
+   Selectors that a GNOME update renames simply stop matching. */
+.navigation-sidebar > row { border-radius: 10px; }
+entry, spinbutton { border-radius: 10px; }
+popover > contents { border-radius: 16px; }
+
+window.nautilus-window { background-color: var(--sidebar-bg-color); }
+window.nautilus-window .content-pane {
+  margin: 8px 8px 8px 0;
+  border-radius: 18px;
+  background-color: var(--view-bg-color);
+  box-shadow: 0 1px 2px var(--shade-color), 0 6px 18px var(--shade-color);
+}
+window.nautilus-window .content-pane headerbar { background-color: transparent; box-shadow: none; }
+window.nautilus-window .path-bar-box,
+window.nautilus-window .path-bar { border-radius: 999px; }
+window.nautilus-window gridview > child { border-radius: 14px; }

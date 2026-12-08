@@ -14,8 +14,8 @@
 | App style | Light and soft: white windows, dark user bubbles, pill buttons (chat-view option A) |
 | Wallpapers (made for the project) | `[PLACEHOLDER: postponed by the user on 2026-12-04]` |
 | Icon pack | `[PLACEHOLDER: icon pack]` |
-| Terminal theme | `[PLACEHOLDER: terminal theme]` |
-| File manager theme | `[PLACEHOLDER: file manager theme]` |
-| AI app themes | Light and soft chosen; dark `[PLACEHOLDER]` |
+| Terminal theme | Wisp palette (Paper in Light, Night in Dark) plus a Wisp Night glass profile; the Wisp prompt `folder branch ›`; JetBrains Mono (D-7.04-8) |
+| File manager theme | Wisp colours and soft shapes in Files and GNOME's apps (D-7.04-9) |
+| AI app themes | Wisp Paper (light), Wisp Night (dark), Forest, Dusk; Same as GNOME by default (D-7.04-7) |
 | Boot splash, login screen, installer | `[PLACEHOLDER: boot and installer look]` |
 | Onboarding flow | An easy, custom first-boot flow. Design not started |

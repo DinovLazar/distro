@@ -59,7 +59,7 @@
     font-weight: 600;
     padding: 0 7px;
     border-radius: 999px;
-    background: #EEF1FF;
+    background: color-mix(in srgb, var(--wisp-accent) 10%, var(--wisp-surface));
     color: var(--accent-text);
   }
   .busy { color: var(--accent-text); font-weight: 600; }

@@ -957,7 +957,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 1px rgba(17, 18, 20, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.08);
     pointer-events: none;
     z-index: 8;
   }
@@ -1033,7 +1033,7 @@
   }
   .col.empty { justify-content: center; }
   .hello { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-bottom: 40px; }
-  .hello img { width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 0 3px #fff, 0 6px 20px rgba(17, 18, 20, 0.15); margin-bottom: 10px; }
+  .hello img { width: 72px; height: 72px; border-radius: 50%; box-shadow: 0 0 0 3px var(--wisp-surface), 0 6px 20px rgba(var(--wisp-shadow-rgb), 0.15); margin-bottom: 10px; }
   .hello h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
   .hello p { max-width: 400px; color: var(--wisp-text-secondary); }
   .hello code { font-size: 13px; color: var(--wisp-text); background: var(--wisp-surface-sunken); border-radius: 6px; padding: 1px 6px; }
@@ -1049,10 +1049,10 @@
     font-weight: 500;
     color: var(--wisp-text);
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.04);
   }
   .starter :global(svg) { color: var(--wisp-text-secondary); }
-  .starter:hover { background: var(--wisp-canvas); box-shadow: 0 0 0 1px #D6D5CF, 0 4px 12px rgba(17, 18, 20, 0.06); }
+  .starter:hover { background: var(--wisp-canvas); box-shadow: 0 0 0 1px var(--wisp-border-strong), 0 4px 12px rgba(var(--wisp-shadow-rgb), 0.06); }
   .recent {
     width: min(420px, 100%);
     margin-top: 26px;
@@ -1089,7 +1089,7 @@
     padding: 0 18px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-primary-button);
-    color: #fff;
+    color: var(--wisp-on-primary);
     font-size: 14px;
     font-weight: 600;
   }
@@ -1105,7 +1105,7 @@
     padding: 7px 7px 7px 16px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.04);
     font-size: 13px;
     color: var(--wisp-text-secondary);
   }
@@ -1132,7 +1132,7 @@
     place-items: center;
     background: var(--wisp-surface);
     color: var(--wisp-text-secondary);
-    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.05);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.05);
     z-index: 5;
   }
   .jump:hover { color: var(--wisp-text); }
@@ -1150,7 +1150,7 @@
     padding: 9px 16px;
     border-radius: var(--wisp-radius-pill);
     background: var(--wisp-text);
-    color: #fff;
+    color: var(--wisp-on-primary);
     font-size: 13px;
     box-shadow: var(--wisp-shadow-raised);
     z-index: 6;
@@ -1163,18 +1163,18 @@
     border-radius: 50%;
     display: grid;
     place-items: center;
-    color: rgba(255, 255, 255, 0.8);
+    color: color-mix(in srgb, var(--wisp-on-primary) 80%, transparent);
   }
-  .dismiss:hover { background: rgba(255, 255, 255, 0.16); color: #fff; }
-  /* On the dark toast the usual blue ring is only 3.3:1: white, like the
-     store's (A11Y-06). */
-  .dismiss:focus-visible { outline-color: #fff; }
+  .dismiss:hover { background: color-mix(in srgb, var(--wisp-on-primary) 16%, transparent); color: var(--wisp-on-primary); }
+  /* On the toast the usual blue ring is only 3.3:1: the toast's own text
+     colour, like the store's (A11Y-06). */
+  .dismiss:focus-visible { outline-color: var(--wisp-on-primary); }
   .drop {
     position: absolute;
     inset: 8px;
     border-radius: 16px;
     border: 2px dashed var(--wisp-accent);
-    background: rgba(79, 107, 255, 0.06);
+    background: rgba(var(--wisp-accent-rgb), 0.06);
     display: grid;
     place-items: center;
     pointer-events: none;

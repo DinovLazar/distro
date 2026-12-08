@@ -36,6 +36,8 @@ import {ChatLink} from './link.js';
 import {Recorder, inputMethodFieldsMissing} from './recorder.js';
 import {Searcher} from './search.js';
 
+// Wisp's themes other than the default choice, "follow" (D-7.04-7).
+const WISP_THEMES = ['paper', 'night', 'forest', 'dusk'];
 const FILE_SEARCH_DELAY_MS = 120;
 const ENTER_WAIT_MS = 400; // the longest Enter waits for file results (EXT-15)
 const SENTENCE_WORDS = 3; // this many words or more reads as a prompt for Will
@@ -903,6 +905,7 @@ export default class WispSpotlightExtension extends Extension {
         });
         this._watchSafety();
         this._watchHighContrast();
+        this._watchTheme();
     }
 
     // Whether work begun in cycle `gen` may still act. GNOME can turn the
@@ -922,6 +925,7 @@ export default class WispSpotlightExtension extends Extension {
         if (this._sessionId)
             Main.sessionMode.disconnect(this._sessionId);
         this._sessionId = 0;
+        this._unwatchTheme();
         this._unwatchHighContrast();
         this._unwatchSafety();
         this.recorder?.destroy();
@@ -1334,6 +1338,8 @@ export default class WispSpotlightExtension extends Extension {
         } catch (e) {
             console.warn(`Wisp: can't load the High Contrast styles: ${e.message}`);
         }
+        // High Contrast is light only: the Wisp theme steps aside for it.
+        this._syncTheme();
     }
 
     _unwatchHighContrast() {
@@ -1344,6 +1350,86 @@ export default class WispSpotlightExtension extends Extension {
             St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._hcFile);
         this._hcLoaded = false;
         this._hcFile = null;
+    }
+
+    // --- Wisp's themes (D-7.04-7) -------------------------------------------
+
+    // The Wisp app's Settings > Appearance writes ~/.config/wisp/appearance.json:
+    // "follow" (the default: Wisp Paper while GNOME is Light, Wisp Night while
+    // it is Dark) or one theme. stylesheet.css is Wisp Paper; any other theme
+    // loads stylesheet-theme-<name>.css on top, written from the design tokens
+    // by design/tokens/build_tokens.py. The taskbar dots never change. With
+    // High Contrast on, no theme sheet is loaded: its sheet is light only.
+    _watchTheme() {
+        const config = GLib.get_user_config_dir();
+        this._themeConfig = Gio.File.new_for_path(GLib.build_filenamev([config, 'wisp', 'appearance.json']));
+        this._themeLoaded = null; // the Gio.File of the sheet loaded, if any
+        try {
+            this._themeMonitor = this._themeConfig.monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, null);
+            this._themeMonitorId = this._themeMonitor.connect('changed', () => this._syncTheme());
+        } catch (e) {
+            console.warn(`Wisp: can't watch the theme setting: ${e.message}`);
+        }
+        this._interface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
+        this._schemeId = this._interface.connect('changed::color-scheme', () => this._syncTheme());
+        this._syncTheme();
+    }
+
+    // "follow" or a theme from the file; anything else is "follow".
+    _themeSetting() {
+        try {
+            const [, bytes] = this._themeConfig.load_contents(null);
+            const theme = JSON.parse(new TextDecoder().decode(bytes))?.theme;
+            if (['follow', ...WISP_THEMES].includes(theme))
+                return theme;
+        } catch {
+            // no file yet, or half written: the default
+        }
+        return 'follow';
+    }
+
+    _syncTheme() {
+        if (!this._themeConfig || !this._interface)
+            return;
+        const setting = this._themeSetting();
+        const dark = this._interface.get_string('color-scheme') === 'prefer-dark';
+        const name = WISP_THEMES.includes(setting) ? setting : (dark ? 'night' : 'paper');
+        const wantName = St.Settings.get().high_contrast || name === 'paper' ? null : name;
+        const want = wantName ? this.dir.get_child(`stylesheet-theme-${wantName}.css`) : null;
+        const same = want && this._themeLoaded ? want.equal(this._themeLoaded) : want === this._themeLoaded;
+        if (same)
+            return;
+        const theme = St.ThemeContext.get_for_stage(global.stage).get_theme();
+        if (this._themeLoaded) {
+            theme.unload_stylesheet(this._themeLoaded);
+            this._themeLoaded = null;
+        }
+        if (!want)
+            return;
+        try {
+            theme.load_stylesheet(want);
+            this._themeLoaded = want;
+        } catch (e) {
+            console.warn(`Wisp: can't load the ${wantName} theme: ${e.message}`);
+        }
+    }
+
+    _unwatchTheme() {
+        if (this._themeMonitor) {
+            if (this._themeMonitorId)
+                this._themeMonitor.disconnect(this._themeMonitorId);
+            this._themeMonitor.cancel();
+        }
+        this._themeMonitor = null;
+        this._themeMonitorId = 0;
+        if (this._interface && this._schemeId)
+            this._interface.disconnect(this._schemeId);
+        this._interface = null;
+        this._schemeId = 0;
+        if (this._themeLoaded)
+            St.ThemeContext.get_for_stage(global.stage).get_theme().unload_stylesheet(this._themeLoaded);
+        this._themeLoaded = null;
+        this._themeConfig = null;
     }
 
     // --- Scheduled jobs (Phase 4.03), called by crons.js -------------------

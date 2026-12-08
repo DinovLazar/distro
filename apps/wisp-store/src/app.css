@@ -4,10 +4,10 @@
   /* Aliases for the contrast tokens (D-7.02-9; A11Y-07): small text passes
      4.5:1 on every store surface. Batch H removes the aliases. */
   --t3: var(--wisp-text-tertiary);
-  --accent-text: #3D55E6; /* accent darkened for small text (section 5) */
+  --accent-text: var(--wisp-accent-text); /* accent for small text (section 5); lighter in dark themes */
   --danger: var(--wisp-danger-text); /* text only; #C2412D stays for fills */
   --ok: var(--wisp-success-text);
-  --hover: #E9E8E3;
+  --hover: var(--wisp-fill-hover);
   font-family: "Inter Variable", var(--wisp-font-ui);
   font-size: 15px;
   line-height: 1.55;
@@ -21,12 +21,12 @@ button, input { font: inherit; color: inherit; }
 button { border: 0; background: none; cursor: pointer; }
 /* One focus ring for every control, 5.8:1 on white (A11Y-06). Don't switch
    it off locally; a composite field shows it on :focus-within instead. */
-:focus-visible { outline: 2px solid var(--wisp-accent-strong); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--wisp-focus-ring); outline-offset: 2px; }
 /* A heading or a progress bar takes focus only so the next Tab starts from
    there (A11Y-14); it is not a control, so it gets no ring. */
 [tabindex="-1"]:focus { outline: none; }
 code, pre, kbd { font-family: "JetBrains Mono Variable", var(--wisp-font-mono); }
-::selection { background: rgba(79, 107, 255, 0.18); }
+::selection { background: rgba(var(--wisp-accent-rgb), 0.18); }
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
@@ -71,8 +71,8 @@ button:is(.pill, .ib, .chip):active:not(:disabled, [aria-disabled="true"]) { tra
   color: var(--wisp-text);
 }
 .pill:hover:not(:disabled, [aria-disabled="true"]) { background: var(--hover); }
-.pill.primary { background: var(--wisp-primary-button); color: #fff; }
-.pill.primary:hover:not(:disabled, [aria-disabled="true"]) { background: #2A2C31; }
+.pill.primary { background: var(--wisp-primary-button); color: var(--wisp-on-primary); }
+.pill.primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wisp-primary-button-hover); }
 .pill.danger { color: var(--danger); }
 /* aria-disabled: busy for a moment, but keeps keyboard focus (A11Y-14). */
 .pill:is(:disabled, [aria-disabled="true"]) { opacity: 0.5; cursor: default; }
@@ -106,12 +106,12 @@ button:is(.pill, .ib, .chip):active:not(:disabled, [aria-disabled="true"]) { tra
 ::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(17, 18, 20, 0.14);
+  background: rgba(var(--wisp-tint-rgb), 0.14);
   border-radius: 999px;
   border: 3px solid transparent;
   background-clip: padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background-color: rgba(17, 18, 20, 0.3); }
+::-webkit-scrollbar-thumb:hover { background-color: rgba(var(--wisp-tint-rgb), 0.3); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 /* A grid of cards that fills the page. */
@@ -123,7 +123,7 @@ button:is(.pill, .ib, .chip):active:not(:disabled, [aria-disabled="true"]) { tra
 
 /* Placeholder shimmer while a page loads. */
 .ghost {
-  background: linear-gradient(90deg, var(--wisp-surface-sunken) 0%, #F7F6F3 50%, var(--wisp-surface-sunken) 100%);
+  background: linear-gradient(90deg, var(--wisp-surface-sunken) 0%, color-mix(in srgb, var(--wisp-surface-sunken) 40%, var(--wisp-surface)) 50%, var(--wisp-surface-sunken) 100%);
   background-size: 200% 100%;
   animation: shimmer 1.4s ease-in-out infinite;
   border-radius: var(--wisp-radius-card);
@@ -132,10 +132,10 @@ button:is(.pill, .ib, .chip):active:not(:disabled, [aria-disabled="true"]) { tra
 @media (prefers-reduced-motion: reduce) { .ghost { animation: none; } }
 
 /* GNOME's High Contrast (A11Y-24): darker grays and edges and a thicker
-   focus ring, the same as the Wisp app. Light only; the dark theme is not
-   decided. Harmless if WebKitGTK never reports prefers-contrast. */
+   focus ring, the same as the Wisp app. Wisp Paper only: the other themes
+   keep their own colours. Harmless if WebKitGTK never reports prefers-contrast. */
 @media (prefers-contrast: more) {
-  :root {
+  :root:not([data-wisp-theme]) {
     --wisp-text-secondary: #3A3C42;
     --wisp-text-tertiary: #4A4C53;
     --wisp-border: #8B8D94;

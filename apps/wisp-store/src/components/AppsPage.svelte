@@ -27,6 +27,6 @@
     text-align: left;
   }
   .cat:hover { background: var(--hover); }
-  .ic { width: 44px; height: 44px; border-radius: 13px; background: #fff; color: var(--wisp-accent); display: grid; place-items: center; box-shadow: 0 1px 2px rgba(17,18,20,.06); }
+  .ic { width: 44px; height: 44px; border-radius: 13px; background: var(--wisp-surface); color: var(--wisp-accent); display: grid; place-items: center; box-shadow: 0 1px 2px rgba(var(--wisp-shadow-rgb),.06); }
   .name { font-weight: 600; font-size: 15px; }
 </style>

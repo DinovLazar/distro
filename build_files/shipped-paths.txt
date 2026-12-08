@@ -57,6 +57,7 @@ user-unit wisp-engine.service
 user-unit wisp-agent-folder.path
 user-unit wisp-agent-folder.service
 user-unit wisp-window-effects.service
+user-unit wisp-look.service
 user-unit wisp-update-ready.service
 user-unit wisp-update-ready.timer
 user-unit wisp-after-update.service
@@ -113,3 +114,9 @@ path /usr/share/icons/hicolor/scalable/apps/wisp-logo-icon.svg
 user-unit wisp-login-background.service
 system-unit wisp-login-background.path
 system-unit wisp-login-background.service
+
+# Terminal and GNOME app themes (D-7.04-8, D-7.04-9): palette ids in users'
+# Ptyxis profiles, and the stylesheet users' gtk.css imports a copy of
+path /usr/share/wisp/ptyxis/wisp.palette
+path /usr/share/wisp/ptyxis/wisp-night.palette
+path /usr/share/wisp/gtk-4.0/wisp.css

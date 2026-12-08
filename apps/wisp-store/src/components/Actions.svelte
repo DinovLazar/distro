@@ -267,8 +267,8 @@
     align-items: center;
     padding: 12px 14px;
     border-radius: 14px;
-    background: #FFF6E5;
-    color: #7A4B00;
+    background: color-mix(in srgb, var(--wisp-dot-yellow) 14%, var(--wisp-surface));
+    color: var(--wisp-warning-text);
     font-size: 13px;
     max-width: 640px;
     margin-top: 10px;

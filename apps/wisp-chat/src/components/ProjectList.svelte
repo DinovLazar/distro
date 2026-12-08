@@ -166,7 +166,7 @@
     text-align: left;
   }
   button.row:hover { background: var(--wisp-surface-sunken); }
-  .row.current { background: #E9E8E3; }
+  .row.current { background: var(--wisp-fill-hover); }
   /* The tertiary gray is just under 4.5:1 on the current row's darker fill. */
   .row.current .about { color: var(--wisp-text-secondary); }
   .icon {
@@ -179,7 +179,7 @@
     box-shadow: 0 0 0 1px var(--wisp-border);
     color: var(--accent-text);
   }
-  .icon.new { background: none; box-shadow: none; border: 1px dashed #D3D2CC; color: var(--wisp-text-secondary); }
+  .icon.new { background: none; box-shadow: none; border: 1px dashed var(--wisp-border-strong); color: var(--wisp-text-secondary); }
   .text { display: flex; flex-direction: column; min-width: 0; }
   .name { font-size: 13.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .about { font-size: 12px; line-height: 1.4; color: var(--t3); }
@@ -192,7 +192,7 @@
     margin-left: -8px;
     border: 0;
     border-radius: 7px;
-    outline: 2px solid var(--wisp-accent-strong);
+    outline: 2px solid var(--wisp-focus-ring);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 13.5px;

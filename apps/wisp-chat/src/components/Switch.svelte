@@ -37,7 +37,7 @@
     width: 34px;
     height: 20px;
     border-radius: 10px;
-    background: #D9D9D6;
+    background: var(--wisp-switch-off);
     /* The off track's edge, 3.3:1 on white, so an off switch still reads
        as a control (D-7.02-9; A11Y-09, VIS-14). */
     box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
@@ -53,7 +53,7 @@
     height: 16px;
     border-radius: 50%;
     background: #fff;
-    box-shadow: 0 1px 2px rgba(17, 18, 20, 0.25);
+    box-shadow: 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.25);
     transition: transform 0.16s ease;
   }
   .switch.on .knob { transform: translateX(14px); }
