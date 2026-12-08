@@ -261,6 +261,9 @@ done
 #  - A step may run again after a half-done try, so every part of it must be
 #    safe to repeat.
 #  - Return non-zero if any part failed, and say on stderr what failed.
+#  - Never leave config.yaml unreadable: Hermes then falls back on its own
+#    settings and refuses every write. A step that adds YAML checks the
+#    result reads, as step 2 does (wisp-engine-migrate phone-default).
 WISP_DEFAULTS_LATEST=2
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
 
@@ -365,22 +368,18 @@ PY
 
 # Step 2 (D-4.04-8, SEC-15): Hermes answers a stranger with a pairing code,
 # and on WhatsApp it does so even past an allow list. Wisp has no way to
-# approve one, so strangers get no answer at all. A config that already
-# says, at the top or under gateway:, is left alone (an app's own setting
-# wins over either anyway).
+# approve one, so strangers get no answer at all: config.yaml gets
+# unauthorized_dm_behavior: ignore at its end. A config that already says,
+# at the top or under gateway:, is left alone (an app's own setting wins
+# over either anyway). wisp-engine-migrate phone-default decides with
+# Hermes's own YAML reader, not a line match, so every spelling counts
+# (quoted, a space before the colon, gateway: {...}); a missed one meant the
+# key twice, and Hermes can't read a config.yaml like that. A config.yaml
+# it can't read is left as it is, and the new one is written whole, only if
+# it reads as the old one plus the key; else the step fails and runs again
+# at the next start. No Hermes Python fails it too, as in step 1.
 wisp_defaults_2() {
-    local config="$HERMES_HOME/config.yaml"
-    if awk '/^[^[:space:]#]/ { top = $0 }
-            /^unauthorized_dm_behavior:/ || (/^[[:space:]]+unauthorized_dm_behavior:/ && top ~ /^gateway:/) { found = 1 }
-            END { exit !found }' "$config"; then
-        return 0
-    fi
-    cat >> "$config" <<'YAML' || {
-
-# Strangers who message Will on a phone app get no answer and no pairing
-# code: only the people on the app's allow list can talk to him.
-unauthorized_dm_behavior: ignore
-YAML
+    "$migrate" phone-default --hermes-home "$HERMES_HOME" --hermes-python "$hermes_python" </dev/null || {
         echo "wisp: could not tell Will's engine to ignore strangers on phone apps (unauthorized_dm_behavior)" >&2
         return 1
     }
