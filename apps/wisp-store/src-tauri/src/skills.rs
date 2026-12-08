@@ -95,10 +95,34 @@ async fn load() -> Vec<Entry> {
     read(&theirs).or_else(|| read(&ours)).unwrap_or_default()
 }
 
+/// Hermes sources that read any website instead of a hub (CHB-17).
+const LINK_SOURCES: [&str; 2] = ["well-known", "url"];
+
+/// Does this point at a web address rather than a hub? Hermes installs a
+/// `well-known:https://…` identifier from that website's own skill list and
+/// a bare `https://…/SKILL.md` from anywhere: any website, not a hub
+/// (CHB-17, D-4.03-3).
+fn is_link(s: &str) -> bool {
+    let s = s.trim().to_ascii_lowercase();
+    s.contains("://") || ["http:", "https:", "well-known:"].iter().any(|p| s.starts_with(p))
+}
+
+/// A hub's own listing: nothing some website serves (CHB-17). Hermes's
+/// index builder crawls its `well-known` source too, so such rows can be in
+/// the index; they are left out rather than offered and then refused.
+fn from_hub(e: &Entry) -> bool {
+    !e.identifier.is_empty() && !LINK_SOURCES.contains(&e.source.as_str()) && !is_link(&e.identifier)
+}
+
+/// The index as the store offers it: hub skills only (CHB-17).
+async fn load_hub() -> Vec<Entry> {
+    load().await.into_iter().filter(|e| from_hub(e)).collect()
+}
+
 static INDEX: OnceCell<Vec<Entry>> = OnceCell::const_new();
 
 async fn index() -> Result<&'static [Entry]> {
-    let list = INDEX.get_or_init(load).await;
+    let list = INDEX.get_or_init(load_hub).await;
     if list.is_empty() {
         Err(StoreError::Offline("The skills index didn't answer. Check the internet connection.".into()))
     } else {
@@ -337,6 +361,18 @@ fn safe_arg(s: &str) -> Result<&str> {
     }
 }
 
+/// May this identifier be added? Only a skill the store's Skills Index lists
+/// from a hub: never a link, a made-up identifier, spaces, control characters
+/// or ".." (CHB-17, D-4.03-3). Hermes's identifiers come in many shapes
+/// (`official/...`, `skills-sh/...`, `@owner/slug`, bare slugs, GitHub
+/// paths), so this is the index's own list rather than a pattern.
+fn installable(list: &[Entry], id: &str) -> bool {
+    !id.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !is_link(id)
+        && !id.contains("..")
+        && list.iter().any(|e| e.identifier == id && from_hub(e))
+}
+
 /// Read what `hermes skills install` printed (same rules as the Skills page).
 pub fn install_result(id: &str, text: &str) -> Result<Added> {
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -364,6 +400,11 @@ pub fn install_result(id: &str, text: &str) -> Result<Added> {
 #[tauri::command]
 pub async fn install_skill(identifier: String, anyway: bool, folder: Option<String>) -> Result<Added> {
     let id = safe_arg(&identifier)?.to_string();
+    // Only what the Skills Index lists from a hub, with Hermes here or not,
+    // and for "Add anyway" (--force) too (CHB-17, D-4.03-3).
+    if !installable(index().await?, &id) {
+        return Err(StoreError::Failed("Wisp Store only adds skills the skill hubs list. Search the store for it.".into()));
+    }
     if platform::get().await.hermes {
         let mut args = vec!["skills", "install", id.as_str(), "--yes"];
         if anyway {
@@ -546,5 +587,47 @@ mod tests {
         assert_eq!(split_github("me/one-skill"), Some(("me/one-skill".into(), "".into())));
         let entry = Entry { path: "skills/pdf-tools".into(), name: "PDF".into(), ..Default::default() };
         assert_eq!(folder_name(&entry), "pdf-tools");
+    }
+
+    #[test]
+    fn hub_skills_only() {
+        // CHB-17, D-4.03-3: only what the index lists from a hub, never a link.
+        let entry = |source: &str, identifier: &str| Entry { source: source.into(), identifier: identifier.into(), ..Default::default() };
+        let list = vec![
+            entry("official", "official/research/arxiv"),
+            entry("clawhub", "pdf-tools"),
+            entry("well-known", "well-known:https://example.com/.well-known/skills/pdf"),
+            entry("url", "https://example.com/SKILL.md"),
+            entry("well-known", "example/site-skill"),
+            entry("github", "https://github.com/me/skill"),
+            entry("skills-sh", "skills-sh/me/../skill"),
+            entry("github", "me/my skill"),
+        ];
+        assert!(installable(&list, "official/research/arxiv"));
+        assert!(installable(&list, "pdf-tools"));
+        // Not in the index.
+        assert!(!installable(&list, "official/research/other"));
+        assert!(!installable(&list, "https://elsewhere.example/SKILL.md"));
+        // In the index, but from a website, a link, or with ".." or a space.
+        assert!(!installable(&list, "well-known:https://example.com/.well-known/skills/pdf"));
+        assert!(!installable(&list, "https://example.com/SKILL.md"));
+        assert!(!installable(&list, "example/site-skill"));
+        assert!(!installable(&list, "https://github.com/me/skill"));
+        assert!(!installable(&list, "skills-sh/me/../skill"));
+        assert!(!installable(&list, "me/my skill"));
+        // The listings leave the website rows (and rows without an identifier) out.
+        let hub: Vec<&str> = list.iter().filter(|e| from_hub(e)).map(|e| e.identifier.as_str()).collect();
+        assert_eq!(hub, vec!["official/research/arxiv", "pdf-tools", "skills-sh/me/../skill", "me/my skill"]);
+        assert!(!from_hub(&entry("official", "")));
+    }
+
+    #[test]
+    fn links() {
+        assert!(is_link("HTTPS://example.com/SKILL.md"));
+        assert!(is_link("http:example.com"));
+        assert!(is_link("well-known:https://example.com/x"));
+        assert!(is_link("git+ssh://example.com/x"));
+        assert!(!is_link("http-requests"));
+        assert!(!is_link("official/web/http-client"));
     }
 }

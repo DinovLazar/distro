@@ -35,10 +35,22 @@ keep it in step with the code, and walk it at every bump.
 (h) Every config key wisp-engine-setup writes (and any key it or
     wisp-engine-migrate sets or gets with `hermes config`) is a key Hermes
     knows; Hermes reads Wisp's approvals as manual with a one-hour window;
-    /usr/lib/wisp/hermes-config-version matches DEFAULT_CONFIG.
+    /usr/lib/wisp/hermes-config-version matches DEFAULT_CONFIG. Hermes's
+    gateway reads Wisp's config as unauthorized_dm_behavior "ignore" on
+    WhatsApp, Telegram, Signal, Discord and Slack (D-4.04-8, SEC-15): the
+    value it uses, not only a module that names the key.
 (i) A config as Wisp writes it, without _config_version, migrates:
     docker_config_migrate.py exits 0, stamps the current version and keeps
     Wisp's settings. A config already at the current version is left alone.
+(j) wisp-engine-setup's default step 2 (wisp-engine-migrate phone-default),
+    run on this Python with hermes_yaml, Hermes's own YAML reader: the key
+    in any spelling (quoted, a space before the colon, under gateway: in
+    block or flow style) leaves config.yaml byte for byte, and Hermes's
+    gateway reads that choice; no key adds it after the old bytes (CRLF, no
+    final newline and an empty file too), and the gateway then reads
+    ignore; a config Hermes can't read (a key twice, a list, two documents)
+    or one the key can't be added to (a flow-style top level) is left as it
+    is and the step fails, so it runs again at the next start.
 
 Usage: hermes-contract.py --plugins /usr/share/wisp/hermes-plugins
 Needs HERMES_HOME set to a missing or empty folder; it never touches a real one.
@@ -65,7 +77,8 @@ HERMES_BIN = HERMES_ROOT / "libexec" / "hermes"
 MIGRATE_SCRIPT = HERMES_ROOT / "scripts" / "docker_config_migrate.py"
 CONFIG_VERSION_FILE = Path("/usr/lib/wisp/hermes-config-version")
 PROVENANCE = Path("/etc/hermes/image-provenance.json")
-ENGINE_SCRIPTS = (Path("/usr/libexec/wisp/wisp-engine-setup"), Path("/usr/libexec/wisp/wisp-engine-migrate"))
+ENGINE_MIGRATE = Path("/usr/libexec/wisp/wisp-engine-migrate")
+ENGINE_SCRIPTS = (Path("/usr/libexec/wisp/wisp-engine-setup"), ENGINE_MIGRATE)
 
 # (a) Tool -> the argument names policy.py reads. A tuple: at least one of them.
 TOOL_ARGS = {
@@ -96,7 +109,10 @@ WISP_KEYS = [
     "unauthorized_dm_behavior",
 ]
 # Keys Hermes reads but leaves out of DEFAULT_CONFIG, and the module that reads each.
-READERS = {"skills.creation_nudge_interval": "agent.agent_init", "unauthorized_dm_behavior": "gateway.config"}
+# The top-level unauthorized_dm_behavior is bridged into the gateway's config
+# by gateway/config_loader.py (gateway/config.py only sees the bridged value);
+# check_dm_read checks the value the gateway ends up with.
+READERS = {"skills.creation_nudge_interval": "agent.agent_init", "unauthorized_dm_behavior": "gateway.config_loader"}
 # `hermes config set|get <section.key>` in Wisp's engine scripts.
 CONFIG_CALL = re.compile(r"\bconfig\s+(?:set|get)\s+([A-Za-z_][\w-]*(?:\.[\w-]+)+)")
 
@@ -138,6 +154,41 @@ command_allowlist:
 # code: only the people on the app's allow list can talk to him.
 unauthorized_dm_behavior: ignore
 """
+
+# (h), (j) The phone apps Wisp's Phone chat sets up (D-4.04-2), as Hermes's
+# Platform values, and what Hermes's gateway does with a stranger on each.
+# load_gateway_config(strict=True) raises instead of falling back when it
+# can't read config.yaml (gateway/config.py, v0.23.6).
+PHONE_APPS = ("whatsapp", "telegram", "signal", "discord", "slack")
+GATEWAY_DM_CODE = """
+import json, sys
+from gateway.config import Platform, load_gateway_config
+config = load_gateway_config(strict=True)
+print(json.dumps({name: config.get_unauthorized_dm_behavior(Platform(name)) for name in sys.argv[1:]}))
+"""
+
+# (j) config.yaml -> what wisp-engine-setup's default step 2 must do with it:
+# "present" leaves it byte for byte (and the gateway reads the user's
+# decline), "added" puts Wisp's lines after the old bytes (and the gateway
+# reads ignore), "refused" writes nothing and fails, so the step runs again.
+# The user's value is decline, not pair: pair is Hermes's own default
+# (gateway/config.py, v0.23.6), so a Hermes that stopped reading one of these
+# spellings or the nested gateway key would still read pair and stay green.
+PHONE_CASES = (
+    ("no key", "approvals:\n  mode: manual\n", "added"),
+    ("double quotes", '"unauthorized_dm_behavior": decline\n', "present"),
+    ("single quotes", "'unauthorized_dm_behavior': decline\n", "present"),
+    ("a space before the colon", "unauthorized_dm_behavior : decline\n", "present"),
+    ("under gateway", "gateway:\n  unauthorized_dm_behavior: decline\n", "present"),
+    ("gateway in flow style", "gateway: {unauthorized_dm_behavior: decline}\n", "present"),
+    ("a key twice", "model: first\nmodel: second\n", "refused"),
+    ("CRLF", "approvals:\r\n  mode: manual\r\n", "added"),
+    ("no final newline", "approvals:\n  mode: manual", "added"),
+    ("empty", "", "added"),
+    ("top level in flow style", "{approvals: {mode: manual}}\n", "refused"),
+    ("top level a list", "- approvals\n", "refused"),
+    ("two documents", "approvals: {}\n---\nmodel: x\n", "refused"),
+)
 
 RESULTS: list[tuple[str, str, str]] = []
 
@@ -490,6 +541,34 @@ def check_config_keys() -> None:
         fail("approvals read", f"Hermes reads Wisp's config as mode {mode!r}, timeout {timeout!r}")
 
 
+def gateway_dm(home: Path, env: dict) -> dict:
+    """What Hermes's gateway does with a stranger on each of Wisp's phone
+    apps, with HERMES_HOME=home. In a process of its own, so the gateway's
+    env bridging and plugin loading never reach this one."""
+    r = subprocess.run([sys.executable, "-I", "-B", "-c", GATEWAY_DM_CODE, *PHONE_APPS],
+                       env={**env, "HERMES_HOME": str(home)}, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, timeout=120)
+    lines = r.stdout.strip().splitlines()
+    if r.returncode != 0 or not lines:
+        out = (r.stdout + r.stderr).strip().splitlines()
+        raise RuntimeError(f"the gateway could not read {home / 'config.yaml'}: exit {r.returncode}: "
+                           + " | ".join(out[-6:]))
+    return json.loads(lines[-1])
+
+
+def check_dm_read(home: Path, env: dict) -> None:
+    """D-4.04-8, SEC-15: strangers get no answer and no pairing code, on
+    WhatsApp even past an allow list. The value Hermes uses, from the
+    throwaway home whose config.yaml is WISP_CONFIG."""
+    got = gateway_dm(home, env)
+    wrong = {app: got.get(app) for app in PHONE_APPS if got.get(app) != "ignore"}
+    if wrong:
+        fail("strangers ignored", f"Hermes's gateway reads Wisp's config as {wrong}; strangers would get a "
+                                  "pairing code (unauthorized_dm_behavior)")
+    else:
+        ok("strangers ignored", "unauthorized_dm_behavior ignore on " + ", ".join(PHONE_APPS))
+
+
 # (c) ------------------------------------------------------------------------
 
 def check_plugins(plugins: list[Path], env: dict) -> None:
@@ -604,6 +683,63 @@ def check_migration(base: Path, plugins: list[Path], names: list[str], env: dict
             ok(name, f"now at {latest}, Wisp's settings kept")
 
 
+# (j) ------------------------------------------------------------------------
+
+def check_phone_step(base: Path, env: dict) -> None:
+    why = resolve("hermes_yaml", ["safe_load"])
+    if why:
+        fail("phone step reader", f"{why}; the step would not read config.yaml as Hermes does")
+    else:
+        ok("phone step reader", "hermes_yaml.safe_load, Hermes's own")
+    for name, text, want in PHONE_CASES:
+        label = f"phone step: {name}"
+        home = base / ("phone-" + re.sub(r"[^a-z0-9]+", "-", name.lower()))
+        home.mkdir(parents=True)
+        config = home / "config.yaml"
+        before = text.encode("utf-8")
+        config.write_bytes(before)
+        config.chmod(0o600)
+        r = subprocess.run([str(ENGINE_MIGRATE), "phone-default", "--home", str(base), "--hermes-home", str(home),
+                            "--hermes-python", sys.executable], env={**env, "HERMES_HOME": str(home)},
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+        after = config.read_bytes()
+        problems = []
+        if (r.returncode == 0) != (want != "refused"):
+            problems.append(f"exit {r.returncode}, but this config should be {want}")
+        if any(p.name.startswith(".config.yaml.") for p in home.iterdir()):
+            problems.append("a temp file was left")
+        if want == "added":
+            nl = b"\r\n" if b"\r\n" in before else b"\n"
+            tail = after[len(before):]
+            if not after.startswith(before) or not tail.endswith(nl + b"unauthorized_dm_behavior: ignore" + nl):
+                problems.append(f"not the old bytes plus Wisp's lines: {after!r}")
+            elif nl == b"\r\n" and tail.replace(b"\r\n", b"").count(b"\n"):
+                problems.append("CRLF file got bare newlines")
+            elif before and not before.endswith(b"\n") and not tail.startswith(nl):
+                problems.append("the last line was not ended first")
+            if config.stat().st_mode & 0o777 != 0o600:
+                problems.append(f"mode {config.stat().st_mode & 0o777:o}, not 600")
+        elif after != before:
+            problems.append(f"config.yaml was changed: {after!r}")
+        if want != "refused" and not problems:
+            expected = "ignore" if want == "added" else "decline"
+            try:
+                got = gateway_dm(home, env)
+            except Exception as exc:  # noqa: BLE001 - a config the gateway can't read is the finding
+                got = {"error": str(exc)}
+            wrong = {app: got.get(app) for app in PHONE_APPS if got.get(app) != expected}
+            if wrong:
+                problems.append(f"Hermes's gateway reads {wrong or got}, not {expected}"
+                                + (f" ({got['error']})" if "error" in got else ""))
+        if problems:
+            out = (r.stdout + r.stderr).strip().splitlines()
+            fail(label, "; ".join(problems) + (f" [step: {' | '.join(out[-4:])}]" if out else ""))
+        else:
+            ok(label, {"present": "left alone; the gateway reads the user's decline",
+                       "added": "added; the gateway reads ignore",
+                       "refused": "nothing written; the step runs again"}[want])
+
+
 # ----------------------------------------------------------------------------
 
 def main() -> int:
@@ -651,7 +787,9 @@ def main() -> int:
     run_check("migrate apis", check_migrate_apis)
     run_check("config keys", check_config_keys)
     run_check("plugins", check_plugins, plugins, env)
+    run_check("strangers", check_dm_read, home, env)  # after: it loads the plugins in a process of its own
     run_check("migration", check_migration, scratch, plugins, names, env)
+    run_check("phone step", check_phone_step, scratch, env)
 
     failed = [r for r in RESULTS if r[0] == "FAIL"]
     if failed:

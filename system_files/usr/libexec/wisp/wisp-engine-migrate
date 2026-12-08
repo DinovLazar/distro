@@ -19,6 +19,14 @@ the image, D-7.01-13), so this does the same job for image changes.
             is done, and the stamp names this Hermes.
   defaults  prints how many of Wisp's numbered default steps already ran
             (wisp-engine-setup, GAP1-06); `defaults --set N` records N.
+  phone-default
+            wisp-engine-setup's default step 2 (D-4.04-8, SEC-15): reads
+            config.yaml with Hermes's own YAML reader and, when neither its
+            top level nor its gateway: section names unauthorized_dm_behavior
+            (in any spelling), adds `unauthorized_dm_behavior: ignore` at the
+            end. The new file is written whole, and only if it reads as the
+            old one plus that key. A config.yaml Hermes can't read is left
+            as it is (Hermes refuses every write to it).
 
 Files (written whole: a temp file, then a rename):
 
@@ -46,7 +54,9 @@ Nothing is put back on its own: a snapshot is restored by hand, in a
 terminal, with `hermes` and then `/backup snapshot restore <id>`.
 
 It never stops the engine: errors are logged and it exits 0 (only
-`defaults --set` exits 1 when it could not record).
+`defaults --set` exits 1 when it could not record, and `phone-default` when
+config.yaml was not checked or the key not added: the step then runs again
+at the next start).
 
 Options: --home, --hermes-home, --provenance, --hermes-python,
 --migrate-script and --state-dir replace the defaults below (the tests use
@@ -116,6 +126,96 @@ for key in sys.argv[1:]:
         print(key)
 '''
 
+# wisp-engine-setup's default step 2 (D-4.04-8, SEC-15), run with Hermes's
+# Python on config.yaml. It reads the file as Hermes does (hermes_yaml, UTF-8
+# with or without a BOM, any line ends), so every spelling of the key counts:
+# quoted, a space before the colon, gateway: {...} in flow style. A line
+# match missed those and added the key twice, and Hermes refuses to read a
+# config.yaml with a key twice: its settings, the gateway's included, fall
+# back and every write is refused. It prints "present" or "added"; anything
+# else means nothing was written. build_files/hermes-contract.py runs it on
+# Hermes's own Python.
+PHONE_TIMEOUT = 30
+PHONE_CODE = r'''
+import os
+import stat
+import sys
+import tempfile
+try:
+    from hermes_yaml import safe_load  # Hermes's own reader for config.yaml
+except ImportError:
+    from ruamel.yaml import YAML
+    def safe_load(text):
+        yaml = YAML(typ="safe", pure=True)
+        yaml.version = (1, 1)
+        return yaml.load(text)
+KEY = "unauthorized_dm_behavior"
+LINES = ("# Strangers who message Will on a phone app get no answer and no pairing",
+         "# code: only the people on the app's allow list can talk to him.",
+         KEY + ": ignore")
+
+def stop(why):
+    sys.exit(" ".join(str(why).split())[:400] + "; nothing was written")
+
+def read(raw):
+    data = safe_load(raw.decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n"))
+    if data is None:
+        return {}  # empty, or only comments
+    if not isinstance(data, dict):
+        raise ValueError("its top level is a %s, not settings" % type(data).__name__)
+    return data
+
+path = os.path.realpath(sys.argv[1])  # a link stays a link
+try:
+    with open(path, "rb") as f:
+        raw = f.read()
+    data = read(raw)
+except Exception as e:
+    stop("config.yaml cannot be read (%s: %s)" % (type(e).__name__, e))
+gateway = data.get("gateway")
+if KEY in data or (isinstance(gateway, dict) and KEY in gateway):
+    print("present")  # the user's own choice; Hermes reads the top one first
+    sys.exit(0)
+
+# Wisp's lines at the end, after a blank line, with the file's own line ends.
+nl = b"\r\n" if b"\r\n" in raw else b"\n"
+new = raw
+if new and not new.endswith((b"\n", b"\r")):
+    new += nl
+if new.strip():
+    new += nl
+new += nl.join(line.encode("utf-8") for line in LINES) + nl
+try:
+    after = read(new)
+except Exception as e:
+    after = e
+rest = {k: v for k, v in after.items() if k != KEY} if isinstance(after, dict) else None
+if rest is None or after.get(KEY) != "ignore" or not (rest == data or repr(rest) == repr(data)):
+    stop("adding '%s: ignore' at the end of config.yaml would change how it reads (%s); "
+         "add the line by hand" % (KEY, after if isinstance(after, Exception) else "other settings"))
+
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".config.yaml.")
+try:
+    with os.fdopen(fd, "wb") as f:
+        f.write(new)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, stat.S_IMODE(os.stat(path).st_mode))
+    with open(path, "rb") as f:
+        if f.read() != raw:
+            stop("something else changed config.yaml meanwhile")
+    os.replace(tmp, path)
+except BaseException as e:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    if isinstance(e, Exception):
+        stop("could not write config.yaml (%s: %s)" % (type(e).__name__, e))
+    raise
+print("added")
+'''
+
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)")
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
@@ -130,7 +230,7 @@ def now() -> str:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="wisp-engine-migrate")
-    p.add_argument("command", choices=("prepare", "commit", "defaults"))
+    p.add_argument("command", choices=("prepare", "commit", "defaults", "phone-default"))
     p.add_argument("--set", dest="set_to", type=int, default=None)
     p.add_argument("--home", default=None)
     p.add_argument("--hermes-home", default=None)
@@ -395,9 +495,36 @@ def defaults(opts) -> int:
     return 0
 
 
+def phone_default(opts) -> int:
+    """wisp-engine-setup's default step 2 (D-4.04-8, SEC-15): 0 when
+    config.yaml already names unauthorized_dm_behavior or now says ignore,
+    1 when it was not checked or nothing could be added safely."""
+    try:
+        if not os.access(opts.hermes_python, os.X_OK):
+            log(f"Will's engine has no Python at {opts.hermes_python}; strangers on phone apps are not "
+                "ignored yet (config.yaml was not checked)")
+            return 1
+        p = subprocess.run([opts.hermes_python, "-I", "-B", "-c", PHONE_CODE, str(opts.hermes_home / "config.yaml")],
+                           env=hermes_env(opts), stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                           errors="replace", timeout=PHONE_TIMEOUT)
+    except Exception as e:  # noqa: BLE001 - never a 0 that would record the step as done
+        log(f"strangers on phone apps are not ignored yet ({e})")
+        return 1
+    said = (p.stdout or "").split()[-1:]
+    if p.returncode == 0 and said in (["present"], ["added"]):
+        if said == ["added"]:
+            print("wisp-engine-migrate: strangers who message Will on phone apps now get no answer "
+                  "(config.yaml: unauthorized_dm_behavior: ignore)", flush=True)
+        return 0
+    why = (p.stderr or "").strip().splitlines()
+    log(f"strangers on phone apps are not ignored yet: {why[-1] if why else f'exit {p.returncode}'}")
+    return 1
+
+
 def main(argv: list[str]) -> int:
     opts = parse_args(argv)
-    return {"prepare": prepare, "commit": commit, "defaults": defaults}[opts.command](opts)
+    return {"prepare": prepare, "commit": commit, "defaults": defaults,
+            "phone-default": phone_default}[opts.command](opts)
 
 
 if __name__ == "__main__":

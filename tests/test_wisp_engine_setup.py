@@ -38,12 +38,60 @@ fi
 exit 0
 """
 
-# Hermes's Python for wisp-engine-setup's default steps: the computer-use
-# rules come as a script on stdin, read and left; anything else does nothing.
-FAKE_HERMES_PYTHON = """#!/bin/sh
-cat >/dev/null
-exit 0
-"""
+# Default step 2 (wisp-engine-migrate phone-default) in a stand-in for
+# Hermes's Python: its code runs for real, with a small reader in place of
+# Hermes's hermes_yaml (block mappings, "- " items and comments; a key twice
+# is an error, as in Hermes). Hermes's real reader is tested in
+# test_wisp_engine_migrate.PhoneDefaultYaml and by build_files/hermes-contract.py.
+RUN_PHONE_CODE = '''
+import sys
+import types
+
+
+def run_phone_code(code, rest):
+    def safe_load(text):
+        root = {}
+        stack = [(-1, root)]
+        for line in text.split("\\n"):
+            body = line.split(" #")[0].rstrip()
+            if not body.strip() or body.lstrip().startswith(("#", "- ")):
+                continue
+            indent = len(body) - len(body.lstrip())
+            key, colon, value = body.strip().partition(":")
+            if not colon:
+                raise ValueError("cannot read the line " + repr(line))
+            while stack[-1][0] >= indent:
+                stack.pop()
+            parent = stack[-1][1]
+            if key in parent:
+                raise ValueError("found duplicate key " + repr(key))
+            parent[key] = value.strip() or {}
+            if not value.strip():
+                stack.append((indent, parent[key]))
+        return root or None
+    module = types.ModuleType("hermes_yaml")
+    module.safe_load = safe_load
+    sys.modules["hermes_yaml"] = module
+    sys.argv = ["-c", *rest]
+    exec(compile(code, "<wisp-engine-migrate phone-default>", "exec"), {"__name__": "__main__"})
+'''
+
+
+def fake_python(body: str) -> str:
+    """A stand-in for Hermes's Python: this Python, run_phone_code, then body."""
+    return f"#!{sys.executable}\n{RUN_PHONE_CODE}\n{body}"
+
+
+# Hermes's Python for wisp-engine-setup's default steps: step 1's
+# computer-use rules come as a script on stdin, read and left; step 2 runs
+# its code as above.
+FAKE_HERMES_PYTHON = fake_python("""
+args = sys.argv[1:]
+if "-c" in args and "unauthorized_dm_behavior" in args[args.index("-c") + 1]:
+    run_phone_code(args[args.index("-c") + 1], args[args.index("-c") + 2:])
+elif "-" in args:
+    sys.stdin.read()
+""")
 
 
 def free_port():
@@ -260,14 +308,15 @@ class PhoneGate(Env):
     """Phone chat: only the people on an app's allow list reach Will, and
     strangers get no pairing code (D-4.04-8, SEC-15)."""
 
-    def setup(self, *extra):
+    def setup(self, *extra, python=None):
         # Not a subclass, so Setup's own tests don't run twice. The config
-        # default is Wisp's default step 2 (GAP1-06), after step 1, which
-        # needs Hermes's Python: a stand-in that only reads its script.
-        python = self.home.parent / "hermes-python"
-        if not python.exists():
-            python.write_text(FAKE_HERMES_PYTHON)
-            python.chmod(0o755)
+        # default is Wisp's default step 2 (GAP1-06), after step 1; both
+        # need Hermes's Python: FAKE_HERMES_PYTHON.
+        if python is None:
+            python = self.home.parent / "hermes-python"
+            if not python.exists():
+                python.write_text(FAKE_HERMES_PYTHON)
+                python.chmod(0o755)
         return Setup.setup(self, "--hermes-python", str(python), *extra)
 
     def env_lines(self):
@@ -275,6 +324,10 @@ class PhoneGate(Env):
 
     def config(self):
         return (self.home / ".hermes/config.yaml").read_text()
+
+    def steps_done(self):
+        stamp = self.home / ".hermes/.wisp-engine-stamp.json"
+        return json.loads(stamp.read_text()).get("wisp_defaults") if stamp.exists() else None
 
     def write_env(self, text):
         (self.home / ".hermes").mkdir(exist_ok=True)
@@ -289,6 +342,56 @@ class PhoneGate(Env):
                          ["GATEWAY_ALLOW_ALL_USERS=false"])
         self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
                          ["unauthorized_dm_behavior: ignore"])
+        self.assertTrue(self.config().endswith(
+            "\n\n# Strangers who message Will on a phone app get no answer and no pairing\n"
+            "# code: only the people on the app's allow list can talk to him.\n"
+            "unauthorized_dm_behavior: ignore\n"))
+        self.assertEqual(self.steps_done(), 2)
+
+    def test_an_unreadable_config_is_left_as_it_is_and_tried_again(self):
+        # Hermes refuses a key twice; adding a line would not fix that, and
+        # the step must not count as done (SEC-15).
+        (self.home / ".hermes").mkdir()
+        config = self.home / ".hermes/config.yaml"
+        config.write_text("approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n"
+                          "model: first\nmodel: second\n")
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("config.yaml cannot be read", r.stderr)
+        self.assertIn("nothing was written", r.stderr)
+        self.assertIn("default step 2 for Will's engine did not finish", r.stderr)
+        self.assertNotIn("unauthorized_dm_behavior", self.config())
+        self.assertEqual(self.steps_done(), 1)
+        before = config.read_bytes()
+        r = self.setup()
+        self.assertIn("default step 2 for Will's engine did not finish", r.stderr)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertEqual(self.steps_done(), 1)
+        # Mended by hand: the next start adds the line, once.
+        config.write_text(config.read_text().replace("model: second\n", ""))
+        for _ in range(2):
+            r = self.setup()
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
+                         ["unauthorized_dm_behavior: ignore"])
+        self.assertEqual(self.steps_done(), 2)
+
+    def test_no_engine_python_writes_nothing_and_runs_again(self):
+        (self.home / ".hermes").mkdir()
+        config = self.home / ".hermes/config.yaml"
+        config.write_text("approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n")
+        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 1}))
+        before = config.read_bytes()
+        r = self.setup(python=self.home.parent / "no-such-python")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("has no Python at", r.stderr)
+        self.assertIn("default step 2 for Will's engine did not finish", r.stderr)
+        self.assertEqual(config.read_bytes(), before)
+        self.assertEqual(self.steps_done(), 1)
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("unauthorized_dm_behavior: ignore", self.config())
+        self.assertEqual(self.steps_done(), 2)
 
     def test_an_allow_all_value_is_kept_and_logged(self):
         self.write_env("API_SERVER_ENABLED=true\nGATEWAY_ALLOW_ALL_USERS=true\n")

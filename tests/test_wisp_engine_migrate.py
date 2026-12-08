@@ -6,7 +6,9 @@ wisp-engine-check's commit.
 Everything runs with a temporary home and a stand-in for Hermes's Python
 that only writes down how it was called: for a snapshot it makes the
 snapshot's folder and prints its id, for the migration it adds a
-_config_version line.
+_config_version line, and default step 2 (phone-default) runs its code with
+a small YAML reader (test_wisp_engine_setup.RUN_PHONE_CODE). PhoneDefaultYaml
+runs that code with ruamel.yaml, as Hermes does, where this Python has it.
 
 Run: python3 -m unittest discover -s tests
 """
@@ -32,7 +34,7 @@ CHECK = LIBEXEC / "wisp-engine-check"
 OLD_REV = "a6d60eda2aa6d0bf59189a79647ca8e35600a141"
 NEW_REV = "0123456789abcdef0123456789abcdef01234567"
 
-FAKE_PYTHON = """#!{python}
+FAKE_PYTHON = """
 import json, os, sys
 from pathlib import Path
 args = sys.argv[1:]
@@ -43,7 +45,9 @@ with open(home / "python-calls.jsonl", "a") as f:
 if "-c" in args:
     i = args.index("-c")
     code, rest = args[i + 1], args[i + 2:]
-    if "create_quick_snapshot" in code:
+    if "unauthorized_dm_behavior" in code:  # default step 2
+        run_phone_code(code, rest)
+    elif "create_quick_snapshot" in code:
         if (home / "snapshot-fails").exists():
             sys.exit(1)
         snap = "20261207-120000-" + rest[0]
@@ -66,7 +70,7 @@ if "_config_version" not in text:
 
 
 def write_fake_python(path: Path) -> None:
-    path.write_text(FAKE_PYTHON.format(python=sys.executable))
+    path.write_text(engine_setup.fake_python(FAKE_PYTHON))
     path.chmod(0o755)
 
 
@@ -337,6 +341,156 @@ class Migrate(unittest.TestCase):
         # A broken stamp reads as none done.
         (self.hermes_home / ".wisp-engine-stamp.json").write_text("{not json")
         self.assertEqual(self.run_migrate("defaults").stdout, "0\n")
+
+
+STRANGERS = ("# Strangers who message Will on a phone app get no answer and no pairing\n"
+             "# code: only the people on the app's allow list can talk to him.\n"
+             "unauthorized_dm_behavior: ignore\n")
+
+# config.yaml without the key -> config.yaml after default step 2.
+ADDED = (
+    ("approvals:\n  mode: manual\n", "approvals:\n  mode: manual\n\n" + STRANGERS),
+    ("approvals:\r\n  mode: manual\r\n", "approvals:\r\n  mode: manual\r\n\r\n" + STRANGERS.replace("\n", "\r\n")),
+    ("approvals:\n  mode: manual", "approvals:\n  mode: manual\n\n" + STRANGERS),
+    ("", STRANGERS),
+    ("# only a comment\n", "# only a comment\n\n" + STRANGERS),
+    ("﻿approvals:\n  mode: manual\n", "﻿approvals:\n  mode: manual\n\n" + STRANGERS),
+    ("platforms:\n  telegram:\n    unauthorized_dm_behavior: pair\n",
+     "platforms:\n  telegram:\n    unauthorized_dm_behavior: pair\n\n" + STRANGERS),
+)
+
+
+def ruamel_available() -> bool:
+    """Whether this Python reads YAML as Hermes's does (the step runs it with -I)."""
+    return subprocess.run([sys.executable, "-I", "-c", "import ruamel.yaml"], capture_output=True).returncode == 0
+
+
+class PhoneDefault(unittest.TestCase):
+    """wisp-engine-migrate phone-default, wisp-engine-setup's default step 2
+    (D-4.04-8, SEC-15), with the stand-in's small YAML reader."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.home = base / "home"
+        self.hermes_home = self.home / ".hermes"
+        self.hermes_home.mkdir(parents=True)
+        self.config = self.hermes_home / "config.yaml"
+        self.python = self.engine_python(base)
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith(("HERMES_", "_HERMES"))}
+        self.env["HOME"] = str(self.home)
+
+    def engine_python(self, base: Path) -> Path:
+        python = base / "python"
+        write_fake_python(python)
+        return python
+
+    def phone(self, text=None, python=None):
+        if text is not None:
+            self.config.write_bytes(text.encode("utf-8"))
+        return subprocess.run([sys.executable, str(MIGRATE), "phone-default", "--home", str(self.home),
+                               "--hermes-home", str(self.hermes_home), "--hermes-python",
+                               str(python or self.python)], env=self.env, capture_output=True, text=True, timeout=60)
+
+    def assert_left_alone(self, text, code):
+        r = self.phone(text)
+        self.assertEqual(r.returncode, code, r.stderr)
+        self.assertEqual(self.config.read_bytes(), text.encode("utf-8"))
+        self.assertEqual(sorted(p.name for p in self.hermes_home.iterdir()), ["config.yaml"], "no temp file left")
+        return r
+
+    def test_a_missing_key_is_added_once(self):
+        for text, after in ADDED:
+            with self.subTest(text=text):
+                self.config.write_bytes(text.encode("utf-8"))
+                self.config.chmod(0o640)
+                r = self.phone()
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("strangers who message Will on phone apps now get no answer", r.stdout)
+                self.assertEqual(self.config.read_bytes(), after.encode("utf-8"))
+                self.assertEqual(self.config.stat().st_mode & 0o777, 0o640)
+                self.assertEqual(sorted(p.name for p in self.hermes_home.iterdir()), ["config.yaml"])
+                # The next run finds it and leaves the file alone.
+                r = self.assert_left_alone(after, 0)
+                self.assertEqual(r.stdout, "")
+
+    def test_a_choice_already_there_is_left_alone(self):
+        for text in ("approvals:\n  mode: manual\nunauthorized_dm_behavior: pair\n",
+                     "gateway:\n  unauthorized_dm_behavior: decline\n",
+                     "unauthorized_dm_behavior:\n"):
+            with self.subTest(text=text):
+                self.assert_left_alone(text, 0)
+
+    def test_an_unreadable_config_is_left_as_it_is(self):
+        # A key twice: Hermes can't read it, and a line more would not help.
+        r = self.assert_left_alone("model: first\nmodel: second\n", 1)
+        self.assertIn("config.yaml cannot be read", r.stderr)
+        self.assertIn("nothing was written", r.stderr)
+        self.assertIn("strangers on phone apps are not ignored yet", r.stderr)
+
+    def test_a_linked_config_stays_a_link(self):
+        real = Path(self.tmp.name) / "dotfiles/config.yaml"
+        real.parent.mkdir()
+        real.write_text("approvals:\n  mode: manual\n")
+        self.config.symlink_to(real)
+        r = self.phone()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(self.config.is_symlink())
+        self.assertEqual(real.read_text(), "approvals:\n  mode: manual\n\n" + STRANGERS)
+
+    def test_no_engine_python_or_no_answer_writes_nothing(self):
+        silent = Path(self.tmp.name) / "silent-python"
+        silent.write_text("#!/bin/sh\nexit 0\n")
+        silent.chmod(0o755)
+        for python, said in ((Path(self.tmp.name) / "missing", "has no Python at"), (silent, "exit 0")):
+            with self.subTest(python=python.name):
+                self.config.write_text("approvals:\n  mode: manual\n")
+                r = self.phone(python=python)
+                self.assertEqual(r.returncode, 1, r.stderr)
+                self.assertIn(said, r.stderr)
+                self.assertEqual(self.config.read_text(), "approvals:\n  mode: manual\n")
+
+
+@unittest.skipUnless(ruamel_available(), "needs ruamel.yaml (Wisp runs it with Hermes's Python)")
+class PhoneDefaultYaml(PhoneDefault):
+    """The same, and every spelling of the key, with a real YAML reader:
+    ruamel.yaml, which Hermes's own reader (hermes_yaml) is built on."""
+
+    def engine_python(self, base: Path) -> Path:
+        return Path(sys.executable)
+
+    def test_every_spelling_of_the_key_is_a_choice(self):
+        for text in ('"unauthorized_dm_behavior": pair\n',
+                     "'unauthorized_dm_behavior': pair\n",
+                     "unauthorized_dm_behavior : pair\n",
+                     "approvals:\n  mode: manual\ngateway:\n  unauthorized_dm_behavior: pair\n",
+                     "gateway: {unauthorized_dm_behavior: pair}\n",
+                     "gateway: {unauthorized_dm_behavior: pair}\r\nmodel: x\r\n"):
+            with self.subTest(text=text):
+                self.assert_left_alone(text, 0)
+
+    def test_what_hermes_cannot_read_is_left_alone(self):
+        for text in ("gateway:\n  a: 1\n  a: 2\n", "- approvals\n", "approvals: 1\n---\nmodel: 2\n",
+                     "approvals: [manual\n", "just words\n"):
+            with self.subTest(text=text):
+                r = self.assert_left_alone(text, 1)
+                self.assertIn("config.yaml cannot be read", r.stderr)
+
+    def test_a_flow_style_top_level_is_not_spoiled(self):
+        # The key can't be added after it, so nothing is.
+        r = self.assert_left_alone("{approvals: {mode: manual}}\n", 1)
+        self.assertIn("would change how it reads", r.stderr)
+
+    def test_what_is_added_reads_as_ignore(self):
+        from ruamel.yaml import YAML
+        for text, after in ADDED:
+            with self.subTest(text=text):
+                self.phone(text)
+                raw = self.config.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")
+                yaml = YAML(typ="safe", pure=True)
+                data = yaml.load(raw)
+                self.assertEqual(data["unauthorized_dm_behavior"], "ignore")
 
 
 def check_env(env: dict) -> dict:

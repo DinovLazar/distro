@@ -35,6 +35,7 @@
   let heading = $state<HTMLElement>();
   let row = $state<HTMLButtonElement>();
   let goButton = $state<HTMLButtonElement>();
+  let restartButton = $state<HTMLButtonElement>();
   let setNote = $state<HTMLElement>();
 
   const built = $derived(build ? buildDay(build) : null);
@@ -82,7 +83,10 @@
     row?.focus();
   }
 
+  // The buttons are aria-disabled, not disabled, while busy: a disabled
+  // button drops keyboard focus to the page, so they only ignore presses (A11Y-14).
   async function confirm() {
+    if (busy) return;
     busy = true;
     problem = "";
     try {
@@ -103,18 +107,25 @@
   }
 
   async function restart() {
+    if (busy) return;
     busy = true;
     problem = "";
     try {
+      // GNOME's restart dialog is up, or the PC restarts: the keyboard stays where it is.
       await restartNow();
+      busy = false;
+      return;
     } catch (e) {
       problem = asEngineError(e).message;
-    } finally {
-      busy = false;
     }
+    // Couldn't restart: the keyboard goes back to Restart now, as in confirm() (A11Y-14).
+    busy = false;
+    await tick();
+    restartButton?.focus();
   }
 
   async function later() {
+    if (busy) return;
     restartAsked = true;
     await tick();
     setNote?.focus();
@@ -139,8 +150,8 @@
     {SET_NOTE} {UNTIL_UPDATE}
     {#if !restartAsked}
       <div class="hp-actions acts">
-        <button class="hp-btn small" disabled={busy} onclick={later}>Later</button>
-        <button class="hp-btn small blue" disabled={busy} onclick={restart}>Restart now</button>
+        <button class="hp-btn small" aria-disabled={busy || undefined} onclick={later}>Later</button>
+        <button class="hp-btn small blue" bind:this={restartButton} aria-disabled={busy || undefined} onclick={restart}>Restart now</button>
       </div>
     {/if}
   </div>
@@ -149,7 +160,7 @@
     class="hp-row click nav"
     bind:this={row}
     disabled={!canGoBack}
-    class:dim={!canGoBack}
+    class:dim={!canGoBack || busy}
     aria-expanded={stage === "confirm"}
     aria-disabled={busy || undefined}
     onclick={stage === "confirm" ? cancel : openCard}
@@ -163,9 +174,10 @@
       {/if}
     </span>
   </button>
-  {#if loadProblem}
-    <p class="hp-note bad">{loadProblem}</p>
-  {:else if preview && !preview.can_go_back}
+  <!-- There from the first render, before the look for the previous Wisp
+       ends, so a failure is read out when it appears (A11Y-15). -->
+  <div class="hp-live" role="alert">{#if loadProblem}<p class="hp-note bad">{loadProblem}</p>{/if}</div>
+  {#if preview && !preview.can_go_back}
     <p class="hp-note">There is no previous Wisp on this PC yet.</p>
   {/if}
 {/if}
@@ -192,8 +204,8 @@
     <p class="text">Your files stay as they are. {UNTIL_UPDATE}</p>
     <div class="hp-live" role="alert">{#if problem}<p class="hp-note bad">{problem}</p>{/if}</div>
     <div class="hp-actions">
-      <button class="hp-btn small" disabled={busy} onclick={cancel}>Cancel</button>
-      <button class="hp-btn small blue" bind:this={goButton} disabled={busy} onclick={confirm}>{busy ? "Going back…" : "Go back"}</button>
+      <button class="hp-btn small" aria-disabled={busy || undefined} onclick={cancel}>Cancel</button>
+      <button class="hp-btn small blue" bind:this={goButton} aria-disabled={busy || undefined} onclick={confirm}>{busy ? "Going back…" : "Go back"}</button>
     </div>
   </div>
 {:else if stage === "set"}
@@ -202,8 +214,13 @@
 
 <style>
   .nav { align-items: center; }
-  .hp-row.click:disabled { cursor: default; }
-  .hp-row.click:disabled:hover { background: none; }
+  /* Busy rows are aria-disabled (A11Y-14) and look like disabled ones. */
+  .hp-row.click:is(:disabled, [aria-disabled="true"]) { cursor: default; }
+  .hp-row.click:is(:disabled, [aria-disabled="true"]):hover { background: none; }
+  /* Busy buttons keep their colour on hover and press too, like the
+     approval card's (harness.css already fades them). */
+  .hp-btn[aria-disabled="true"] { background: var(--wisp-surface-sunken); }
+  .hp-btn.blue[aria-disabled="true"] { background: var(--wisp-accent-strong); }
   .mono { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; }
   h4 { outline: none; }
   .hp-note:focus { outline: none; }
