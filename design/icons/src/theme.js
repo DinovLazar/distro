@@ -223,22 +223,11 @@ D['audacity'] = (S) => S.rect(88, 112, 336, 288, 48, 'navy') + [40, 90, 150, 70,
 D['kdenlive'] = (S) => S.rect(96, 200, 320, 200, 28, 'slate-d') + S.shape([[96, 140], [404, 104], [412, 168], [104, 204]], 'slate', 10) + st('M150 136 L176 196 M226 128 L252 188 M302 118 L328 180', W, 14) + `<path d="M224 252 L310 300 L224 348Z" fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round"/>`;
 D['transmission'] = (S) => S.circle(256, 256, 164, 'red') + st('M256 160 V330 M196 272 L256 332 L316 272', W, 34);
 D['signal'] = (S) => S.shape([[150, 340], [236, 340], [118, 420]], 'blue', 16) + S.circle(256, 236, 160, 'blue') + `<circle cx="190" cy="236" r="24" fill="#fff"/><circle cx="256" cy="236" r="24" fill="#fff"/><circle cx="322" cy="236" r="24" fill="#fff"/>`;
-D['io.github.dinovlazar.Wisp'] = (S) => {
-  if (S.kind === 'flat') {
-    const k = 6.6, ox = 256 - 32 * k, oy = 44;
-    const T = (p) => P(p.map(([x, y]) => [ox + x * k, oy + y * k]));
-    const g = (p, c) => `<polygon points="${T(p)}" fill="${c}" stroke="${c}" stroke-width="10" stroke-linejoin="round"/>`;
-    return g([[8, 6], [26, 20], [14, 32]], '#8197FF') + g([[56, 6], [38, 20], [50, 32]], '#5D78FF') +
-      g([[12, 12], [22, 20], [15, 26]], '#2B2F39') + g([[52, 12], [42, 20], [49, 26]], '#2B2F39') +
-      g([[26, 20], [32, 18], [32, 58], [6, 38], [14, 32]], '#8197FF') + g([[38, 20], [32, 18], [32, 58], [58, 38], [50, 32]], '#5D78FF') +
-      g([[22, 42], [32, 40], [42, 42], [32, 58]], '#F1F2F6') +
-      `<circle cx="${ox + 23 * k}" cy="${oy + 34 * k}" r="20" fill="#15171E"/><circle cx="${ox + 41 * k}" cy="${oy + 34 * k}" r="20" fill="#15171E"/>` +
-      `<circle cx="${ox + 21.5 * k}" cy="${oy + 32.5 * k}" r="6" fill="#fff"/><circle cx="${ox + 39.5 * k}" cy="${oy + 32.5 * k}" r="6" fill="#fff"/>` +
-      g([[29, 53], [35, 53], [32, 57]], '#15171E') + `<circle cx="408" cy="410" r="32" fill="#4F6BFF"/>`;
-  }
+// The Wisp app: Will's head, the same "Mask" drawing in every theme (D-7.03-7, D-7.02-10), from design/character/icon/will-icon.svg.
+D['io.github.dinovlazar.Wisp'] = () => {
   const will = require('fs').readFileSync(require('path').join(__dirname, '../../character/icon/will-icon.svg'), 'utf8')
     .replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '').replace(/<!--.*?-->/g, '');
-  return `<g transform="translate(45 44) scale(6.6)">${will}</g><circle cx="408" cy="410" r="32" fill="#4F6BFF"/>`;
+  return `<g transform="translate(40 40) scale(6.75)">${will}</g>`;
 };
 // Wisp Store (Phase 5.02): a blue shopping bag with the Prompt mark's chevron and Will's orange dot.
 D['io.github.dinovlazar.WispStore'] = (S) => st('M196 196 V156 a60 60 0 0 1 120 0 V196', '#2F43B8', 24) + S.rect(104, 168, 304, 248, 40, 'blue') + st('M196 238 L262 292 L196 346', W, 30) + `<circle cx="322" cy="334" r="21" fill="#FF8A3D"/>`;

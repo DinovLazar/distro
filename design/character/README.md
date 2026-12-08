@@ -38,7 +38,7 @@ Both were right. The lights were Will. Will is a fox whose tail carries a little
 - **Style.** Low-poly: flat triangular facets lit from the top left, in Wisp blues (`#AAB6FF` at the top down to `#3A45AD` at the feet). The muzzle and chest are pale (`#DDE3FF`), the inner ears deep (`#262B6B`). Eyes and nose are `ink` (`#15171E`), with a small white highlight in the eye.
 - **The light.** The blue dot is in every full piece, near Will's nose. It is the `accent` colour and never another colour.
 - **The tail.** The tip goes white and breaks into drifting triangles (fox fire).
-- **Small sizes.** Below about 64 px, use the flat silhouette (v1) instead of the low-poly fox.
+- **Small sizes.** For icons and pictures up to about 128 px (app icon, rows, avatars), use the flat "Mask" head in `icon/`. The low-poly fox is for big art: wallpapers, onboarding, empty screens.
 - **Don't** make Will orange or realistic, put Will in a box, give Will clothes, or change the dot's colour. Keep the fox original: no other company's fox, and no copying of other mascots' poses.
 
 ### The three moods (v2)
@@ -59,7 +59,7 @@ Every loop is 6 seconds at 30 fps and joins up seamlessly.
 | `v2/will-avatar.png` | Round avatar, 1024 px, for the agent's picture |
 | `v2/animation/will-*.webm` | The three loops as transparent VP9 video, 1200 px wide (the main format for the app) |
 | `v2/animation/will-*-preview.gif` | Small previews on a night-blue background, for docs and chat |
-| `icon/` | Small Will icon (2026-12-05, asked for by the user for the spotlight's "Ask Will" row): a front-facing low-poly head in Wisp blues, `will-icon.svg` plus PNGs at 16–256 px. Use it for Will in lists, rows and buttons at 16–48 px |
+| `icon/` | Will's icon, v3 "Mask" (D-7.02-10, 8 Dec 2026, replacing the low-poly head of 5 Dec): a flat, front-facing fox head in Wisp blue (`#4F6BFF`) with a white fox mask, deep inner ears (`#262B6B`) and `ink` eyes and nose, drawn by hand on a 64 px grid. `will-icon.svg` plus PNGs at 16–256 px; the same file works on light and dark. It is the Wisp app's icon, the Super bar's "Ask Will" row, the chats widget and, on a pale `#EEF1FF` circle, Will's picture in the Wisp app and Wisp Store (`apps/*/src/assets/will-avatar.png`). The other four v3 options are in the project files (`will-icon-v3/`) |
 | `v1/` | The first drawing (sitting, sleeping, avatar, flat silhouette light and dark). The silhouettes are still the small-size version |
 | `src/will.html`, `src/render.js` | The v2 generator: one HTML page that draws Will on a canvas, and a Playwright script that renders stills or frames |
 | `src/fox-v1.html` | The v1 generator (same renderer; v1 used port 8766 and `fox.html?pose=sit|sleep|avatar|mark`) |
