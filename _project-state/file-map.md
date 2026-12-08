@@ -135,6 +135,10 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/logo/ — Prompt mark SVG masters (light, on-dark), PNGs at 1024–16 px, and mark-plus-wordmark lockup PNGs
 - design/logo/variants/ — four logo variants (mono black, mono white, blue, app icon on a dark tile) as SVG and PNG, plus a preview PNG
 - design/logo/animation/ — the 3-second "wink" loop of the mark as GIF, MP4, transparent WebM and animated SVG
+- installer/Containerfile, installer/setup.sh — the installer system: Fedora bootc 45 with Anaconda's web screens, set up as Fedora's installer media and named Wisp 45 (D-7.05-4)
+- installer/files/ — the installer's own files: the ISO's boot menu (usr/lib/image-builder/bootc/iso.yaml), what it installs (usr/share/anaconda/interactive-defaults.ks), Anaconda's Wisp profile (etc/anaconda/profile.d/wisp.conf), the screens' look (usr/share/cockpit/branding/fedora-wisp/) (D-7.05-4)
+- .github/workflows/build-installer.yml — builds the Wisp installer ISO with osbuild's image-builder, the signed Wisp build inside (D-7.05-4)
+- tests/test_wisp_installer.py — tests that the installer's kickstart, boot menu, profile, look and workflow agree (D-7.05-4)
 - design/boot/ — the boot screen: src/plymouth-frames.py draws the Plymouth frames, preview.png (D-7.05-1)
 - design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
 - design/character/README.md — Will, the Wisp fox and AI agent: story, personality, voice, look rules, files, proposals for where Will appears

@@ -1,0 +1,15 @@
+# The ISO's volume label and boot menu, read by image-builder (D-7.05-4).
+# ${kernelpath}, ${initrdpath} and ${root} are filled in by image-builder.
+# rhgb quiet shows Wisp's boot screen (D-7.05-1) while the installer starts;
+# inst.webui opens Fedora's new installer screens, dressed as Wisp.
+label: "Wisp-45-Installer"
+grub2:
+  default: 0
+  timeout: 5
+  entries:
+    - name: "Install Wisp 45"
+      linux: "${kernelpath} ${root} inst.webui rhgb quiet"
+      initrd: "${initrdpath}"
+    - name: "Install Wisp 45 (basic graphics)"
+      linux: "${kernelpath} ${root} inst.webui nomodeset"
+      initrd: "${initrdpath}"

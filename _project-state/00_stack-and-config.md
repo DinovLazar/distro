@@ -470,3 +470,12 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Login logo | dconf gdm database `/etc/dconf/db/gdm.d/01-wisp-login`, `dconf update` at build; build stops if the gdm profile no longer reads `system-db:gdm` | D-7.05-2 |
 | Name | os-release `NAME="Wisp"`, `PRETTY_NAME="Wisp 45"` (from VERSION_ID), `LOGO=wisp-logo-icon`, GitHub URLs; ID/VERSION_ID stay Fedora's; gnome-control-center's distributor logo files (found in its binary) replaced with Wisp's lockup | D-7.05-3 |
 | Tested against | `python3 -m unittest discover -s tests`: 387 tests OK in the cloud (16 skipped; GdkPixbuf rendering only in the image build); `login-theme.py` on a hand-made gresource. Not built or booted yet | |
+
+## 2026-12-08 · Phase 7.05 installer
+
+| What | Value | Decision |
+|---|---|---|
+| Installer system | `installer/Containerfile`: `quay.io/fedora/fedora-bootc:45` + anaconda, anaconda-install-img-deps, anaconda-dracut, anaconda-webui, dracut-config-generic, dracut-network, dracut-live, net-tools, grub2-efi-x64-cdboot, cockpit-ws, cockpit-bridge, firefox, gnome-kiosk, mesa-dri-drivers, default-fonts-core-sans, rsms-inter-fonts, plymouth, plymouth-plugin-two-step, plymouth-theme-spinner, jq, xorriso, xorrisofs, squashfs-tools, isomd5sum (installer only, not in Wisp); set up by `installer/setup.sh` after osbuild's Anaconda WebUI example; initramfs `dracut --add "anaconda dmsquash-live plymouth"` | D-7.05-4 |
+| Installer name and look | os-release in the installer: NAME Wisp, PRETTY_NAME "Wisp 45", VARIANT_ID wisp; `/.buildstamp` Product=Wisp, IsFinal=True; Anaconda profile `wisp.conf` (base fedora, Firefox, date-time page hidden); Cockpit branding `fedora-wisp` | D-7.05-4 |
+| ISO | osbuild image-builder `ghcr.io/osbuild/image-builder-cli:v92.0.0` (pinned by digest), type `bootc-generic-iso`, `--bootc-installer-payload-ref ghcr.io/dinovlazar/distro:stable` (signature checked with cosign.pub first), `--bootc-default-fs ext4`, on ubuntu-24.04; label `Wisp-45-Installer`; kickstart `bootc --source-imgref containers-storage:…:stable` | D-7.05-4 |
+| Tested against | `tests/test_wisp_installer.py` (13 tests) in the cloud; the container and ISO only in CI; not booted yet | |
