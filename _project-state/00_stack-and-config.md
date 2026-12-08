@@ -146,7 +146,7 @@ The only home for the stack: base system, build tooling, components and their ex
 | What | Choice | Decision |
 |---|---|---|
 | Project list | Wisp's own JSON file, `~/.config/wisp/projects.json` (`$XDG_CONFIG_HOME` honoured): name, folder, notes, chat ids. No new dependencies | D-4.02-5 |
-| Project folders | `~/Projects/<name>` (`<name> 2` if taken) until Q23; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1 |
+| Project folders | `~/Projects/<name>` (`<name> 2` if taken) or a folder the user picks; `WISP_PROJECTS_DIR` overrides it for tests | D-4.02-1, D-6.02-1, D-6.02-3 |
 | Engine link (old chats) | `PATCH /api/sessions/{id}` with `title` or `pinned`, `DELETE /api/sessions/{id}`, `GET /api/sessions/{id}` for a project's chats, `pinned` read from the list; project context sent as `instructions` on `POST /v1/runs` | D-4.02-5 |
 | Tested against | Hermes Agent main `981d97ed` (5 Dec 2026), Python 3.14, with a stand-in model: rename, pin, delete and the project instructions reaching the model's system prompt | — |
 
@@ -438,6 +438,16 @@ Recorded when batch F was merged with main, which by then held batches A to E (D
 | Hermes contract | `build_files/hermes-contract.py` also checks `unauthorized_dm_behavior`: in its key list, read by `gateway.config`, in Wisp's config and in the migrate check | D-4.04-8 |
 | Tested against | On the Mac, 2026-12-07, the merged tree: `python3 -m unittest discover -s tests` 330 tests OK (1 skipped); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on every script in `/usr/libexec/wisp` | — |
 
+
+## 2026-12-07 · Phase 6.02 projects folder
+
+| What | Value | Decision |
+|---|---|---|
+| Projects folder | `~/Projects`, made and pinned (gtk-3.0 bookmarks, once; state `~/.config/wisp/projects-folder-state.json`) by `/usr/libexec/wisp/wisp-projects-folder setup` from `wisp-engine-setup` | D-6.02-1 |
+| Will's projects | Hermes plugin `wisp-projects`: tool `wisp_project` (`start` name [folder], `undo`) gets the chat's `session_id` from Hermes's dispatcher; writes `~/.config/wisp/projects.json` under `flock` on `projects.json.lock` (the app's `projects.rs` too, `std::fs::File::lock`); switch `~/.config/wisp/projects-folder.json` (`{"on": false}`, on when missing) | D-6.02-2 to 4 |
+| Autonomy free folders | `BUILTIN_FREE_FOLDERS` (`~/Projects`, `~/Will`, D-2.05-7) plus the folder of every project in `$HOME/.config/wisp/projects.json` strictly inside the home folder (`project_folders()` in `policy.py`), plus `free_folders` in `~/.config/wisp/autonomy.json` | D-6.02-4 |
+| Tested against (6.02) | After merging main with audit batches A to F: 346 Python tests (17 new), `cargo test --lib` (65 run, 3 ignored), vitest, `svelte-check`; a real Hermes Agent v0.23.6 with a stand-in model calling `wisp_project` (folder made, chat moved, note reached the model); app screens in a browser with the Tauri side mocked. Not tested: the VM (Files sidebar pin on GNOME 51, a real model choosing to make a project) | — |
+
 ## 2026-12-08 · Audit follow-ups: Phone chat's step 2, its Hermes check, the store's skill installer
 
 The four points the review of the A to F merges left open (`completions/Audit-Followups-Completion.md`). No packages, crates or npm modules added.
@@ -447,4 +457,4 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Engine defaults | Still `WISP_DEFAULTS_LATEST=2`. Step 2 now calls `wisp-engine-migrate phone-default`, which runs in Hermes's Python and reads `config.yaml` with Hermes's own `hermes_yaml.safe_load` (ruamel's safe reader, YAML 1.1, if that import ever fails). The key counts as set at the top level or under `gateway:` in any spelling (quoted, a space before the colon, flow style); the file is then left byte for byte. A `config.yaml` Hermes can't read (a key twice, two documents, not a mapping) is left as it is, and so is one where the added lines would read differently (a flow-style top level): the step fails and runs again at the next start. Otherwise Wisp's lines go after the old bytes (the last line ended first, CRLF kept), the new file is checked to read as the old one plus `ignore`, then written whole (temp file, same mode, rename; a linked `config.yaml` stays a link) | D-4.04-8, SEC-15, GAP1-06 |
 | Hermes contract | (h) `READERS` names `gateway.config_loader` for `unauthorized_dm_behavior` (its `_TOPLEVEL_BRIDGE` reads the top-level key), and a new check, "strangers ignored", asks Hermes's gateway (`load_gateway_config(strict=True)`, `get_unauthorized_dm_behavior`) for WhatsApp, Telegram, Signal, Discord and Slack with Wisp's config and wants `ignore`. New (j): `hermes_yaml.safe_load` imports, and `phone-default` on 13 sample configs (added: no key, CRLF, no final newline, empty; left alone: both quote styles, a space before the colon, block and flow `gateway:`, with the gateway then reading the user's `decline`; refused: a key twice, a flow-style top level, a list, two documents) | D-4.04-8, GAP1-16 |
 | Wisp Store skills | `install_skill` adds only an identifier its Skills Index lists from a hub: never a website source (`well-known`, `url`), a link, `..`, spaces or control characters, for "Add anyway" too. Website-sourced rows are left out of the index the store shows | CHB-17, D-4.03-3, D-5.01-7 |
-| Tested against | On the Mac, 2026-12-08: `python3 -m unittest discover -s tests` 346 tests OK (10 skipped: the 9 new real-ruamel tests, as no Python here or on the CI runner has ruamel, and the PyYAML one); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on `wisp-engine-setup`; `py_compile` on `wisp-engine-migrate` and `hermes-contract.py`. The contract and the store's Rust run only in the image build | — |
+| Tested against | On the Mac, 2026-12-08, with main's Phase 6.02 merged in: `python3 -m unittest discover -s tests` 363 tests OK (10 skipped: the 9 new real-ruamel tests, as no Python here or on the CI runner has ruamel, and the PyYAML one); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on `wisp-engine-setup`; `py_compile` on `wisp-engine-migrate` and `hermes-contract.py`. The contract and the store's Rust run only in the image build | — |

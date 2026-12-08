@@ -1,7 +1,7 @@
 # Audit · Follow-ups after the A to F merges — Completion Report
 
 **Date:** 2026-12-08
-**Commit range:** one commit on branch `claude/audit-followups`, on top of f3648a9 (main, batches A to F merged, D-0.00-15)
+**Commit range:** f4b27e2 on branch `claude/audit-followups`, on top of f3648a9 (main, batches A to F merged, D-0.00-15), then main merged in again (Phase 6.02, PR #39); PR #43
 **Outcome (one line):** Phone chat's default step 2 can no longer leave `config.yaml` unreadable or override a choice the user wrote by hand, the image build checks what Hermes's gateway really does with strangers, the Updates part of Settings works with a screen reader and the keyboard, and Wisp Store adds only skills a hub lists.
 
 ## 1. What shipped (plain language)
@@ -17,7 +17,7 @@ When the user asked Claude to merge batches A to F, the review of the merges fou
 | ✅ | Updates: after a failed restart, keyboard focus was not given back | Fixed | Later, Restart now, Cancel and Go back are `aria-disabled` while busy, not `disabled`, and ignore presses then (A11Y-14). After a failed restart the keyboard goes back to Restart now, as it already did for Go back. Busy buttons keep their colour on hover; the busy row looks dimmed |
 | ✅ | Wisp Store's `install_skill` passed any identifier to `hermes skills install` (CHB-17 was closed only in the Wisp app) | Fixed | `skills.rs`: only an identifier the store's Skills Index lists from a hub, never a website source (`well-known`, `url`), a link, `..`, spaces or control characters, for "Add anyway" too. Hermes's index builder also crawls websites' skill lists, so those rows are left out of what the store shows rather than offered and then refused (the Wisp app already drops them, CHB-17). Two Rust unit tests; they run with `cargo test`, which CI doesn't run yet (the `cargo test` in CI question, batch A §8) |
 
-Checks on the Mac, 2026-12-08, on the final tree: `python3 -m unittest discover -s tests` 346 tests OK, 10 skipped (the 9 PhoneDefaultYaml tests, as no Python on the Mac has ruamel, and the older PyYAML one); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on `wisp-engine-setup`; `py_compile` on `wisp-engine-migrate` and `hermes-contract.py`. How it was made: three fixer agents, then three reviewers per area each trying to break the change, and three skeptics voting on every finding. One finding was upheld and fixed (the "left alone" cases used Hermes's default value, so they could not fail); three about the store were voted down.
+Checks on the Mac, 2026-12-08, on the final tree (main's Phase 6.02 merged in): `python3 -m unittest discover -s tests` 363 tests OK, 10 skipped (the 9 PhoneDefaultYaml tests, as no Python on the Mac has ruamel, and the older PyYAML one); svelte-check 0 errors (Wisp app 358 files, Wisp Store 184); vitest 34 passed, 2 skipped; `bash -n` on `wisp-engine-setup`; `py_compile` on `wisp-engine-migrate` and `hermes-contract.py`. How it was made: three fixer agents, then three reviewers per area each trying to break the change, and three skeptics voting on every finding. One finding was upheld and fixed (the "left alone" cases used Hermes's default value, so they could not fail); three about the store were voted down.
 
 ## 3. Decisions made during this phase
 None. Every change follows an existing decision: D-4.04-8 and GAP1-06 (step 2), GAP1-16 (the contract), A11Y-14 and A11Y-15 (batch E's patterns), CHB-17 with D-4.03-3 and D-5.01-7 (skills from the hubs, no links).

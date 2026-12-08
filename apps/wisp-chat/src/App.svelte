@@ -451,6 +451,9 @@
         break;
       case "tool.completed":
         turn.activity = "Thinking";
+        // Will made (or took back) a project for this chat (Phase 6.02):
+        // show it in the left panel and the chat's header at once.
+        if (e.tool === "wisp_project") loadProjects();
         break;
       case "message.interim":
         usedTools.add(turn.id);
@@ -508,6 +511,7 @@
           announce(start ? `Will answered: ${start}` : "Will answered");
         }
         stamp++;
+        loadProjects(); // Will may have made a project in a chat started elsewhere
         refreshTitle();
         setTimeout(refreshTitle, 4000); // Hermes names a chat just after its first answer
         break;

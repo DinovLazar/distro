@@ -92,6 +92,10 @@ chmod 700 "$HERMES_HOME"
 
 # Will's folder first, so Hermes finds SOUL.md, memories and skills in it.
 HERMES_HOME="$HERMES_HOME" /usr/libexec/wisp/wisp-agent-folder setup || true
+# The projects folder, ~/Projects (D-6.02-1): made if missing, pinned in
+# Files once. The wisp-projects plugin (enabled below with the others) lets
+# Will make a project with its own folder there (D-6.02-2).
+/usr/libexec/wisp/wisp-projects-folder setup || true
 
 env_file="$HERMES_HOME/.env"
 touch "$env_file"
@@ -172,7 +176,7 @@ approvals:
   mode: manual      # Hermes asks about every risky command it spots (no AI guessing)
   timeout: 3600     # no answer in an hour counts as a no
 plugins:
-  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop]
+  enabled: [wisp-autonomy, wisp-self-building, wisp-agent-folder, wisp-desktop, wisp-projects]
 YAML
         if [ -n "$config_version" ]; then
             printf '%s\n' "# The settings format this file follows (Will's engine keeps it up to date)." \
