@@ -62,6 +62,19 @@ COPY build_files/hermes-build.sh /hermes-build.sh
 RUN --mount=type=cache,dst=/tmp/hermes-uv-cache \
     bash /hermes-build.sh "$HERMES_TAG" /usr/lib/wisp/hermes "$HERMES_COMMIT"
 
+# The login screen's look (D-7.05-2): GNOME Shell's own theme with Wisp's
+# login background rule added, made from the same Silverblue base as the image
+# below plus glib2-devel (glib-compile-resources), which stays out of the
+# image. build.sh checks that the image's theme is still the one this started
+# from, then puts it in place.
+FROM quay.io/fedora/fedora-silverblue:45 AS login-theme
+RUN dnf5 install -y --setopt=install_weak_deps=False glib2-devel \
+    && dnf5 clean all
+COPY build_files/login-theme.py /login-theme.py
+COPY system_files/usr/share/wisp/login/login-screen.css /login-screen.css
+RUN python3 -I /login-theme.py /usr/share/gnome-shell/gnome-shell-theme.gresource \
+        /login-screen.css /out
+
 # Base image: Fedora Silverblue 45 (Fedora Atomic, GNOME), unchanged (D-1.01-2)
 FROM quay.io/fedora/fedora-silverblue:45
 
@@ -70,6 +83,9 @@ COPY --from=wisp-chat /out/ /
 COPY --from=wisp-store /out/ /
 COPY --from=hermes /usr/lib/wisp/hermes /usr/lib/wisp/hermes
 COPY --from=hermes /out-etc/hermes /etc/hermes
+
+# Wisp's login theme from the login-theme stage; build.sh puts it in place
+COPY --from=login-theme /out/ /usr/share/wisp/login/theme/
 
 # Wisp's public signing key: installed PCs accept only images signed with it
 # (D-1.02-1). build.sh adds the rule that uses it to /etc/containers/policy.json.

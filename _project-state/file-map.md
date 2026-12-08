@@ -19,7 +19,8 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - build_files/hermes-contract.py — run by build.sh: checks that the pinned Hermes still has what Wisp needs (tool arguments, hooks, plugins loading, approve, the parts the app and helpers use, settings migration, what Hermes's gateway does with strangers, and setup's default step 2 on 13 sample configs); its docstring is the list (BLD-05, GAP1-16, GAP1-V01)
 - build_files/signing-policy.py — run by build.sh: writes /etc/containers/policy.json so installed PCs accept only Wisp images signed with Wisp's key, everything else as before (D-1.02-1)
 - tests/test_signing_policy.py — tests for signing-policy.py on a Fedora-shaped root
-- build_files/image-info.sh — writes /usr/lib/wisp/image-info.json and os-release's IMAGE_ID and IMAGE_VERSION: which Wisp build this is (D-1.02-4)
+- build_files/image-info.sh — writes /usr/lib/wisp/image-info.json and os-release's IMAGE_ID and IMAGE_VERSION: which Wisp build this is (D-1.02-4); and Wisp's name in os-release, NAME, PRETTY_NAME "Wisp 45", LOGO (D-7.05-3)
+- build_files/login-theme.py — run in the Containerfile's login-theme stage: adds Wisp's login background rule to GNOME Shell's light and dark stylesheets (D-7.05-2)
 - build_files/shipped-paths.txt — names users' settings and data point to (wallpapers, launchers, icon themes, extensions, units, Flatpak ids); never remove a line; build.sh checks each is in the image (GAP1-09, GAP1-14)
 - tests/test_shipped_paths.py — checks shipped-paths.txt against the repo and wisp.preinstall, and that no app was ever deleted from wisp.preinstall (GAP1-07)
 - system_files/usr/share/flatpak/preinstall.d/wisp.preinstall — the Flathub apps Wisp preinstalls, one group per app with the decision that picked it (D-7.01-2 to 12); an entry is never deleted (that would uninstall the app from every PC): an app Wisp stops picking moves to the Retired section at the end (GAP1-07)
@@ -88,11 +89,20 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/wisp/hermes-plugins/wisp-projects/ — Hermes Agent plugin for the projects folder (Phase 6.02, D-6.02-2 to 4): plugin.yaml, __init__.py (the wisp_project tool and Will's note), README.md
 - system_files/usr/libexec/wisp/wisp-projects-folder — makes ~/Projects and pins it in Files once (Phase 6.02, D-6.02-1)
 - tests/test_wisp_projects.py — tests for wisp-projects-folder, the wisp-projects plugin and the free folders
+- tests/test_wisp_boot_login.py — tests for wisp-login-background, login-theme.py, the Plymouth theme, the boot arguments and the login units (D-7.05-1 to 3)
 - system_files/usr/lib/systemd/user/wisp-agent-folder.path, wisp-agent-folder.service — rewrite the two lists in ~/Will when Hermes's jobs or config change (D-6.01-4)
 - tests/test_wisp_agent_folder.py — tests for wisp-agent-folder, its plugin and the autonomy rules for ~/Will
 - system_files/usr/libexec/wisp/wisp-workshop — Will's workshop: applies, lists and undoes his changes to Wisp and switches self-building on or off (Phase 4.06, D-4.06-3); `draft` records the change the user is asked about, so apply commits only that (audit batch B); skips a GNOME setting that is gone or changed after an update instead of stopping, and reports add-ons Will built that may not run on this GNOME (GAP1-13)
 - tests/test_wisp_desktop.py — tests for the wisp-desktop plugin (scaling, actions), with the D-Bus side faked
 - tests/test_wisp_self_building.py — tests for wisp-workshop and the wisp-self-building plugin
+- system_files/usr/libexec/wisp/wisp-login-background — the login screen's picture: `watch` (user) makes a blurred copy of the wallpaper and drops it, `apply` (root) checks and installs it, `render` makes one (D-7.05-2)
+- system_files/usr/lib/systemd/user/wisp-login-background.service, system_files/usr/lib/systemd/system/wisp-login-background.path and .service — run the two sides of wisp-login-background (D-7.05-2)
+- system_files/usr/lib/tmpfiles.d/wisp-login.conf — the login picture's drop folder (1733) and /etc/wisp/login (D-7.05-2)
+- system_files/usr/share/wisp/login/ — login-screen.css (the rule added to GNOME Shell's theme) and wisp-login-logo.png (D-7.05-2)
+- system_files/etc/dconf/db/gdm.d/01-wisp-login — the login screen's logo setting (D-7.05-2)
+- system_files/usr/share/plymouth/themes/wisp/ — the boot screen: wisp.plymouth (two-step) and 48 throbber frames (D-7.05-1)
+- system_files/usr/lib/bootc/kargs.d/10-wisp-boot-screen.toml — `rhgb quiet`, so the boot screen shows (D-7.05-1)
+- system_files/usr/share/wisp/branding/ — Wisp's lockup PNGs for Settings > About (D-7.05-3); system_files/usr/share/icons/hicolor/scalable/apps/wisp-logo-icon*.svg — os-release's LOGO icon
 - system_files/usr/libexec/wisp/wisp-recording — skill recordings' small pictures, what was said (Hermes's local speech-to-text) and the pictures for Will (Phase 4.07, D-4.07-4)
 - tests/test_wisp_recording.py — tests for wisp-recording
 - tests/test_wisp_autonomy.py — tests for the wisp-autonomy rules (`python3 -m unittest discover -s tests`)
@@ -125,6 +135,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - design/logo/ — Prompt mark SVG masters (light, on-dark), PNGs at 1024–16 px, and mark-plus-wordmark lockup PNGs
 - design/logo/variants/ — four logo variants (mono black, mono white, blue, app icon on a dark tile) as SVG and PNG, plus a preview PNG
 - design/logo/animation/ — the 3-second "wink" loop of the mark as GIF, MP4, transparent WebM and animated SVG
+- design/boot/ — the boot screen: src/plymouth-frames.py draws the Plymouth frames, preview.png (D-7.05-1)
 - design/ascii/ — ASCII versions of the mark (blocks, braille, classic), as .txt and fastfetch-ready .fastfetch.txt, plus wisp-ascii-preview.png
 - design/character/README.md — Will, the Wisp fox and AI agent: story, personality, voice, look rules, files, proposals for where Will appears
 - design/character/v2/ — current Will: idle, working and sleeping PNGs, round avatar; animation/ has the three 6-second loops as transparent WebM, animated WebP and preview GIFs

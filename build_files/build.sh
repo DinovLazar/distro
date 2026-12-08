@@ -345,6 +345,109 @@ test -x /usr/libexec/wisp/wisp-extensions-setup
 test -f /usr/share/polkit-1/actions/io.github.dinovlazar.wisp.go-back.policy
 systemctl --global enable wisp-update-ready.timer wisp-after-update.service wisp-extensions.service
 
+# Boot screen, login screen and Wisp's name (Phase 7.05, D-7.05-1 to 3).
+# Boot screen (D-7.05-1): Wisp's Plymouth theme, the Wisp mark on black with
+# its blue dot breathing (throbber frames drawn by
+# design/boot/src/plymouth-frames.py). Plymouth's two-step plugin draws the
+# disk password box from lock.png, entry.png and bullet.png; Wisp's theme
+# borrows those, and the keyboard pictures, from Fedora's spinner theme. The
+# theme reaches the boot through the initramfs, rebuilt at the end of this file.
+plymouth_theme=/usr/share/plymouth/themes/wisp
+test -f "$plymouth_theme/wisp.plymouth"
+test -f "$plymouth_theme/throbber-0001.png"
+test -f /usr/lib64/plymouth/two-step.so
+for img in lock entry bullet capslock keyboard keymap-render; do
+    if [ -f "/usr/share/plymouth/themes/spinner/$img.png" ]; then
+        cp -f "/usr/share/plymouth/themes/spinner/$img.png" "$plymouth_theme/"
+    fi
+done
+for img in lock entry bullet; do
+    test -f "$plymouth_theme/$img.png"
+done
+if command -v plymouth-set-default-theme >/dev/null; then
+    plymouth-set-default-theme wisp
+else
+    mkdir -p /etc/plymouth
+    printf '[Daemon]\nTheme=wisp\n' > /etc/plymouth/plymouthd.conf
+fi
+grep -qx 'Theme=wisp' /etc/plymouth/plymouthd.conf
+cat /usr/lib/bootc/kargs.d/*.toml
+
+# Login screen (D-7.05-2): the wallpaper of whoever logged in last, blurred
+# and darkened, with the Wisp logo at the bottom.
+#  - GNOME Shell's theme with Wisp's #lockDialogGroup rule, made in the
+#    Containerfile's login-theme stage from this same base. It must start
+#    from the theme this image has, or a GNOME Shell update came in between.
+shell_theme=/usr/share/gnome-shell/gnome-shell-theme.gresource
+echo "$(cat /usr/share/wisp/login/theme/original.sha256)  $shell_theme" | sha256sum -c -
+install -m 0644 /usr/share/wisp/login/theme/gnome-shell-theme.gresource "$shell_theme"
+rm -rf /usr/share/wisp/login/theme
+#  - the picture: wisp-login-background makes it from each person's
+#    wallpaper (a user unit) and hands it to a small root service through
+#    /var/lib/wisp/login-drop (tmpfiles.d/wisp-login.conf). Until someone
+#    logs in, the default is the Glass wallpaper (D-7.03-8), made here with the
+#    same code, so a build that can't make pictures stops.
+python3 -I -c 'import gi; gi.require_version("GdkPixbuf", "2.0"); gi.require_version("Gio", "2.0"); from gi.repository import GdkPixbuf, Gio'
+/usr/libexec/wisp/wisp-login-background render /usr/share/backgrounds/wisp/wisp-glass-dark.png /usr/share/wisp/login/background-default.jpg
+/usr/libexec/wisp/wisp-login-background render "" /tmp/login-colour.jpg --colour '#3a6ea5'
+python3 -I - /usr/share/wisp/login/background-default.jpg /tmp/login-colour.jpg <<'PY'
+import sys
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+for path in sys.argv[1:]:
+    fmt, w, h = GdkPixbuf.Pixbuf.get_file_info(path)
+    if not fmt or fmt.get_name() != "jpeg" or (w, h) != (1920, 1080):
+        sys.exit(f"{path}: expected a 1920 x 1080 JPEG, got {fmt and fmt.get_name()} {w} x {h}")
+print("login pictures: 1920 x 1080 JPEGs")
+PY
+rm -f /tmp/login-colour.jpg
+mkdir -p /etc/wisp/login
+install -m 0644 /usr/share/wisp/login/background-default.jpg /etc/wisp/login/background.jpg
+systemctl enable wisp-login-background.path
+systemctl --global enable wisp-login-background.service
+#  - the logo, through the login screen's own settings (dconf's gdm database)
+test -f /usr/share/wisp/login/wisp-login-logo.png
+gdm_profile=""
+for p in /etc/dconf/profile/gdm /usr/share/dconf/profile/gdm; do
+    if [ -f "$p" ]; then gdm_profile="$p"; break; fi
+done
+if [ -z "$gdm_profile" ] || ! grep -qx 'system-db:gdm' "$gdm_profile"; then
+    echo "The login screen's dconf profile no longer reads the gdm database; Wisp's logo would not show (D-7.05-2)" >&2
+    exit 1
+fi
+dconf update
+test -f /etc/dconf/db/gdm
+
+# Wisp's name (D-7.05-3): os-release says "Wisp 45" (written by image-info.sh,
+# which runs after this file). Settings > About shows a distributor logo
+# from files gnome-control-center was built with (Fedora's, in
+# /usr/share/pixmaps); those files get Wisp's lockup. LOGO=wisp-logo-icon
+# (hicolor) is for everything else that reads os-release.
+test -f /usr/share/icons/hicolor/scalable/apps/wisp-logo-icon.svg
+python3 -I - <<'PY'
+import os
+import re
+import shutil
+
+binary = "/usr/bin/gnome-control-center"
+data = open(binary, "rb").read() if os.path.exists(binary) else b""
+paths = sorted({m.decode() for m in re.findall(rb"/usr/share/pixmaps/[A-Za-z0-9._-]*logo[A-Za-z0-9._-]*\.(?:png|svg)", data)})
+for path in paths:
+    dark = any(w in os.path.basename(path) for w in ("white", "dark"))
+    src = "/usr/share/wisp/branding/" + ("wisp-lockup-on-dark.png" if dark else "wisp-lockup.png")
+    if path.endswith(".svg"):
+        print(f"About logo {path} is an SVG; left as it is")
+        continue
+    if os.path.islink(path):
+        os.unlink(path)
+    shutil.copyfile(src, path)
+    os.chmod(path, 0o644)
+    print(f"About logo {path} <- {src}")
+if not paths:
+    print("gnome-control-center names no distributor logo; Settings > About uses LOGO from os-release")
+PY
+
 # Names users' settings and data point to (GAP1-09, GAP1-14): every entry in
 # build_files/shipped-paths.txt must be in the image. Never delete a line
 # there; see its header.
@@ -369,3 +472,21 @@ set -x
 [ "$shipped_missing" = 0 ]
 
 systemctl --global enable wisp-engine.service
+
+# The boot screen lives in the initramfs, which Fedora built with its own
+# theme (D-7.05-1). Rebuild it now, after every package, with Wisp's theme,
+# the way Universal Blue's images do. Exactly one kernel is expected.
+kernels=(/usr/lib/modules/*/vmlinuz)
+if [ "${#kernels[@]}" -ne 1 ] || [ ! -f "${kernels[0]}" ]; then
+    echo "Expected one kernel in /usr/lib/modules, found: ${kernels[*]}" >&2
+    exit 1
+fi
+kver="$(basename "$(dirname "${kernels[0]}")")"
+DRACUT_NO_XATTR=1 dracut --no-hostonly --kver "$kver" --reproducible --add ostree \
+    --tmpdir /tmp -f "/usr/lib/modules/$kver/initramfs.img"
+chmod 0600 "/usr/lib/modules/$kver/initramfs.img"
+# (A file, not a pipe into grep -q: pipefail and SIGPIPE, see above.)
+lsinitrd "/usr/lib/modules/$kver/initramfs.img" > /tmp/initramfs-files
+grep -q 'usr/share/plymouth/themes/wisp/throbber-0001.png' /tmp/initramfs-files
+grep -q 'usr/share/plymouth/themes/wisp/wisp.plymouth' /tmp/initramfs-files
+rm -f /tmp/initramfs-files

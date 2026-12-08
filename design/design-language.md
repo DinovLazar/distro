@@ -155,9 +155,15 @@ Will is the Wisp fox, and Will is the AI agent (D-7.02-7, D-7.02-8). The blue cu
 
 Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. Part 1 uses a full-screen canvas with a step bar; Part 2 is chat-view on the desktop with Will.
 
+## 9b. Boot and login
+
+- **Boot screen** (D-7.05-1): black, the Wisp mark in the middle at 128 px, its blue dot fading between full and 18% every 1.6 s. No text and no PC maker's logo. Frames: `design/boot/src/plymouth-frames.py`, preview `design/boot/preview.png`.
+- **Login screen** (D-7.05-2): the wallpaper of whoever logged in last, blurred and darkened until white text keeps at least 4.6:1, with the `wisp` lockup (on dark) at the bottom. High Contrast keeps GNOME's plain background.
+- **Name** (D-7.05-3): the PC calls itself "Wisp 45", the number being Fedora's release.
+
 ## 10. Not decided yet
 
-Dark theme, terminal and file manager themes, boot splash and installer look, an outlined wordmark, and where Will appears in the UI.
+Dark theme, terminal and file manager themes, the installer's look (installer B, a Wisp-dressed Anaconda, picked; screens to come), an outlined wordmark, and where Will appears in the UI.
 
 ## 11. Where this came from
 

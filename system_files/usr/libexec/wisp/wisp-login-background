@@ -1,0 +1,362 @@
+#!/usr/bin/python3 -I
+"""The login screen shows your wallpaper, blurred (D-7.05-2).
+
+GNOME's login screen runs before anyone logs in, as its own user, so it
+can't read anyone's settings. Wisp's login theme (login-screen.css, added to
+GNOME Shell's theme at build time) shows /etc/wisp/login/background.jpg, and
+this helper keeps that picture in step with the wallpaper of whoever logged
+in last. Three parts:
+
+  watch   Runs in each person's session (wisp-login-background.service, a user
+          unit). At login and whenever the wallpaper, its dark version or
+          the light/dark style changes, it makes a blurred, darkened
+          1920 x 1080 JPEG of the wallpaper in use and drops it in
+          /var/lib/wisp/login-drop/<uid>.jpg. That folder is like /tmp
+          (mode 1733): anyone can add a file, no one can list it.
+  apply   Runs as root (wisp-login-background.service, a system unit, started
+          by wisp-login-background.path when the drop folder changes). It
+          takes the newest valid picture: a regular file named after the uid
+          that owns it, a real person's (uid 1000 to 59999), at most 3 MB, a
+          JPEG that says it is 1920 x 1080. It copies those bytes to
+          /etc/wisp/login/background.jpg and empties the folder. It never
+          decodes the picture; the login screen does, as its own user.
+  render  render SRC OUT [--colour #rrggbb]: makes one blurred picture. The
+          image build uses it for the default (the Glass wallpaper).
+
+The picture is darkened until its brightest part leaves white text at 4.6:1
+or more, so the login screen's white names and clock stay readable on any
+wallpaper. The lock screen draws its own wallpaper over this picture. With
+several people on one PC, the login screen shows the wallpaper of whoever
+logged in or changed their wallpaper last.
+"""
+
+import os
+import re
+import stat
+import sys
+import time
+
+DROP = os.environ.get("WISP_LOGIN_DROP", "/var/lib/wisp/login-drop")
+TARGET = os.environ.get("WISP_LOGIN_TARGET", "/etc/wisp/login/background.jpg")
+DEFAULT = os.environ.get("WISP_LOGIN_DEFAULT", "/usr/share/wisp/login/background-default.jpg")
+WIDTH, HEIGHT = 1920, 1080
+MAX_BYTES = 3 * 1024 * 1024
+FIRST_UID, LAST_UID = 1000, 59999   # people; the greeter's dynamic users start at 60000
+STALE_SECONDS = 60                  # a half-written file older than this is left over
+# White text needs 4.5:1; (1 + 0.05) / (L + 0.05) >= 4.6 gives L <= 0.178
+MAX_LUMINANCE = 0.178
+TINY = (48, 27)                     # the blur: shrink to this, then grow back smoothly
+NAME = re.compile(r"^([0-9]{1,10})\.jpg$")
+
+
+# --- what the login screen accepts ---------------------------------------
+
+def jpeg_size(data: bytes):
+    """(width, height) from a JPEG's frame header, or None. Reads markers only;
+    nothing is decoded."""
+    if len(data) < 4 or data[:3] != b"\xff\xd8\xff":
+        return None
+    i = 2
+    n = len(data)
+    while i + 4 <= n:
+        if data[i] != 0xFF:
+            return None
+        marker = data[i + 1]
+        if marker == 0xFF:          # fill byte
+            i += 1
+            continue
+        if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+            i += 2
+            continue
+        if marker in (0xD9, 0xDA):  # end of image, or the picture data starts
+            return None
+        length = int.from_bytes(data[i + 2:i + 4], "big")
+        if length < 2 or i + 2 + length > n:
+            return None
+        # Start-of-frame markers: C0 to CF, except C4 (tables), C8, CC
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            if length < 7:
+                return None
+            height = int.from_bytes(data[i + 5:i + 7], "big")
+            width = int.from_bytes(data[i + 7:i + 9], "big")
+            return width, height
+        i += 2 + length
+    return None
+
+
+def read_drop(dirfd: int, name: str):
+    """The bytes of one dropped picture, or None with the reason printed."""
+    m = NAME.match(name)
+    if not m:
+        return None
+    uid = int(m.group(1))
+    try:
+        st = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(st.st_mode):
+        print(f"{name}: not a regular file, left out", file=sys.stderr)
+        return None
+    if st.st_uid != uid or not FIRST_UID <= uid <= LAST_UID:
+        print(f"{name}: not owned by user {uid}, left out", file=sys.stderr)
+        return None
+    if st.st_size > MAX_BYTES:
+        print(f"{name}: larger than {MAX_BYTES} bytes, left out", file=sys.stderr)
+        return None
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=dirfd)
+    except OSError as e:
+        print(f"{name}: can't open: {e}", file=sys.stderr)
+        return None
+    try:
+        st2 = os.fstat(fd)
+        if (st2.st_ino, st2.st_dev, st2.st_uid) != (st.st_ino, st.st_dev, st.st_uid) or not stat.S_ISREG(st2.st_mode):
+            return None
+        data = b""
+        while len(data) <= MAX_BYTES:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            data += chunk
+    finally:
+        os.close(fd)
+    if len(data) > MAX_BYTES:
+        return None
+    if jpeg_size(data) != (WIDTH, HEIGHT):
+        print(f"{name}: not a {WIDTH} x {HEIGHT} JPEG, left out", file=sys.stderr)
+        return None
+    return st.st_mtime, uid, data
+
+
+def write_target(data: bytes) -> None:
+    folder = os.path.dirname(TARGET)
+    os.makedirs(folder, mode=0o755, exist_ok=True)
+    tmp = os.path.join(folder, ".background.jpg.new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    try:
+        os.fchmod(fd, 0o644)
+        view = memoryview(data)
+        while view:
+            view = view[os.write(fd, view):]
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.replace(tmp, TARGET)
+
+
+def apply() -> int:
+    try:
+        dirfd = os.open(DROP, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return 0
+    try:
+        names = os.listdir(dirfd)
+        best = None
+        for name in names:
+            got = read_drop(dirfd, name)
+            if got and (best is None or got[0] >= best[0]):
+                best = got
+        if best:
+            write_target(best[2])
+            print(f"Login screen background now from user {best[1]}")
+        # Empty the folder: every picture was read, and anything else is
+        # removed once it is old enough not to be someone's file mid-write.
+        now = time.time()
+        for name in names:
+            try:
+                st = os.stat(name, dir_fd=dirfd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                continue
+            if NAME.match(name) or now - st.st_mtime > STALE_SECONDS:
+                try:
+                    os.unlink(name, dir_fd=dirfd)
+                except FileNotFoundError:
+                    pass
+    finally:
+        os.close(dirfd)
+    return 0
+
+
+# --- making the picture ---------------------------------------------------
+
+def _linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _srgb(c: float) -> float:
+    c = max(0.0, min(1.0, c))
+    return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def darken(pixels: list, max_luminance: float = MAX_LUMINANCE) -> list:
+    """pixels: [(r, g, b)] in 0..255. Scales the light down (in linear light)
+    so that no pixel is brighter than max_luminance."""
+    lin = [tuple(_linear(v / 255) for v in p) for p in pixels]
+    brightest = max((0.2126 * r + 0.7152 * g + 0.0722 * b for r, g, b in lin), default=0.0)
+    k = 1.0 if brightest <= max_luminance else max_luminance / brightest
+    return [tuple(round(_srgb(v * k) * 255) for v in p) for p in lin]
+
+
+def cover_crop(w: int, h: int):
+    """The centred part of a w x h picture with the screen's 16:9 shape."""
+    if w * HEIGHT > h * WIDTH:              # wider than 16:9
+        cw = max(1, round(h * WIDTH / HEIGHT))
+        return (w - cw) // 2, 0, cw, h
+    ch = max(1, round(w * HEIGHT / WIDTH))
+    return 0, (h - ch) // 2, w, ch
+
+
+def render(source, out: str, colour: str = "") -> None:
+    """Writes the blurred, darkened picture of `source` (a picture file) or of
+    `colour` (#rrggbb, for a plain-colour background) to `out`."""
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf, GLib
+
+    tw, th = TINY
+    if source:
+        pix = GdkPixbuf.Pixbuf.new_from_file(source)
+        pix = pix.apply_embedded_orientation() or pix
+        x, y, cw, ch = cover_crop(pix.get_width(), pix.get_height())
+        # A box filter first (fast on a 4K picture), then a fine one
+        small = pix.new_subpixbuf(x, y, cw, ch).scale_simple(tw * 10, th * 10, GdkPixbuf.InterpType.TILES)
+        tiny = small.scale_simple(tw, th, GdkPixbuf.InterpType.HYPER)
+        if tiny.get_has_alpha():
+            flat = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, tw, th)
+            flat.fill(0x000000FF)
+            tiny.composite(flat, 0, 0, tw, th, 0, 0, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
+            tiny = flat
+        rowstride, n = tiny.get_rowstride(), tiny.get_n_channels()
+        raw = tiny.get_pixels()
+        pixels = [tuple(raw[yy * rowstride + xx * n + c] for c in range(3)) for yy in range(th) for xx in range(tw)]
+    else:
+        m = re.fullmatch(r"#?([0-9a-fA-F]{6})", colour or "")
+        rgb = bytes.fromhex(m.group(1)) if m else b"\x15\x17\x1e"
+        pixels = [tuple(rgb)] * (tw * th)
+    pixels = darken(pixels)
+    data = GLib.Bytes.new(bytes(v for p in pixels for v in p))
+    tiny = GdkPixbuf.Pixbuf.new_from_bytes(data, GdkPixbuf.Colorspace.RGB, False, 8, tw, th, tw * 3)
+    # Two smooth steps up hide the small picture's grid
+    mid = tiny.scale_simple(tw * 8, th * 8, GdkPixbuf.InterpType.BILINEAR)
+    big = mid.scale_simple(WIDTH, HEIGHT, GdkPixbuf.InterpType.BILINEAR)
+    big.savev(out, "jpeg", ["quality"], ["88"])
+
+
+# --- following the wallpaper ----------------------------------------------
+
+def slideshow_first_picture(xml_path: str):
+    """GNOME's changing backgrounds are XML lists; use their first picture."""
+    import xml.etree.ElementTree as ET
+    try:
+        root = ET.parse(xml_path).getroot()
+    except (ET.ParseError, OSError):
+        return None
+    for f in root.iter("file"):
+        text = (f.text or "").strip()
+        if text:
+            return text
+        for size in f.iter("size"):
+            if (size.text or "").strip():
+                return size.text.strip()
+    return None
+
+
+def wallpaper(values: dict):
+    """(picture path or None, colour) for the background settings in use.
+    values: color-scheme, picture-uri, picture-uri-dark, picture-options,
+    primary-color."""
+    from urllib.parse import unquote, urlparse
+    colour = values.get("primary-color", "")
+    if values.get("picture-options") == "none":
+        return None, colour
+    key = "picture-uri-dark" if values.get("color-scheme") == "prefer-dark" else "picture-uri"
+    uri = values.get(key) or values.get("picture-uri") or ""
+    if uri.startswith("file://"):
+        path = unquote(urlparse(uri).path)
+    elif uri.startswith("/"):
+        path = uri
+    else:
+        return None, colour
+    if path.endswith(".xml"):
+        path = slideshow_first_picture(path)
+    if path and os.path.isfile(path):
+        return path, colour
+    return None, colour
+
+
+def drop(source, colour) -> None:
+    """Make the picture and leave it in the drop folder for `apply`."""
+    uid = os.getuid()
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "wisp")
+    os.makedirs(cache, exist_ok=True)
+    made = os.path.join(cache, "login-background.jpg")
+    try:
+        render(source, made, colour)
+    except Exception as e:  # a picture GdkPixbuf can't read: use the colour
+        print(f"Couldn't use {source}: {e}", file=sys.stderr)
+        render(None, made, colour)
+    with open(made, "rb") as f:
+        data = f.read()
+    part = os.path.join(DROP, f".{uid}.part")
+    for attempt in range(3):
+        try:
+            fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+            try:
+                os.fchmod(fd, 0o644)
+                os.write(fd, data)
+            finally:
+                os.close(fd)
+            os.replace(part, os.path.join(DROP, f"{uid}.jpg"))
+            return
+        except OSError as e:
+            # Someone else's file in our name's way: the root side removes it
+            print(f"Couldn't hand over the picture ({e}); trying again", file=sys.stderr)
+            time.sleep(5)
+
+
+def watch() -> int:
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+
+    bg = Gio.Settings.new("org.gnome.desktop.background")
+    iface = Gio.Settings.new("org.gnome.desktop.interface")
+    pending = {"id": 0}
+
+    def update():
+        pending["id"] = 0
+        values = {k: bg.get_string(k) for k in ("picture-uri", "picture-uri-dark", "picture-options", "primary-color")}
+        values["color-scheme"] = iface.get_string("color-scheme")
+        source, colour = wallpaper(values)
+        drop(source, colour)
+        return GLib.SOURCE_REMOVE
+
+    def later(delay=3):
+        if pending["id"]:
+            GLib.source_remove(pending["id"])
+        pending["id"] = GLib.timeout_add_seconds(delay, update)
+
+    for key in ("picture-uri", "picture-uri-dark", "picture-options", "primary-color"):
+        bg.connect(f"changed::{key}", lambda *a: later())
+    iface.connect("changed::color-scheme", lambda *a: later())
+    later(8)    # at login: after the desktop has settled
+    GLib.MainLoop().run()
+    return 0
+
+
+def main(argv) -> int:
+    if len(argv) >= 2 and argv[1] == "apply":
+        return apply()
+    if len(argv) >= 2 and argv[1] == "watch":
+        return watch()
+    if len(argv) in (4, 6) and argv[1] == "render" and (len(argv) == 4 or argv[4] == "--colour"):
+        render(argv[2] or None, argv[3], argv[5] if len(argv) == 6 else "")
+        return 0
+    print(__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

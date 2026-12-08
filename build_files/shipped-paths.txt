@@ -102,3 +102,14 @@ flatpak org.gnome.Mines
 flatpak io.gitlab.adhami3310.Impression
 flatpak org.gnome.FileRoller
 flatpak org.gnome.Firmware
+
+# Boot screen, login screen and name (Phase 7.05, D-7.05-1 to 3): the Plymouth
+# theme plymouthd.conf names, the login picture GNOME Shell's theme points to,
+# the logo the login screen's settings name, the icon os-release's LOGO names,
+# and the units a person or admin may turn off.
+path /usr/share/plymouth/themes/wisp/wisp.plymouth
+path /usr/share/wisp/login/wisp-login-logo.png
+path /usr/share/icons/hicolor/scalable/apps/wisp-logo-icon.svg
+user-unit wisp-login-background.service
+system-unit wisp-login-background.path
+system-unit wisp-login-background.service

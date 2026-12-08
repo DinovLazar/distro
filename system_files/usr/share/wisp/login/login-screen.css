@@ -1,0 +1,11 @@
+
+/* Wisp (D-7.05-2): the login screen shows the wallpaper of whoever logged in
+   last, blurred and darkened, made by /usr/libexec/wisp/wisp-login-background.
+   Added to GNOME Shell's light and dark themes at build time
+   (build_files/login-theme.py). The lock screen draws its own wallpaper over
+   this; the high contrast theme keeps GNOME's plain background. */
+#lockDialogGroup {
+  background-color: #15171e;
+  background-image: url("file:///etc/wisp/login/background.jpg");
+  background-size: cover;
+}
