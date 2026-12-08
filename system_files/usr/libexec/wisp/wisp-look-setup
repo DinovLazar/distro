@@ -1,0 +1,165 @@
+#!/usr/bin/python3
+"""Wisp's look in the terminal and GNOME's apps, for each user (D-7.04-8,
+D-7.04-9). Runs at every login (wisp-look.service) and is safe to run again.
+
+Terminal (Ptyxis):
+  - copies Wisp's palettes (/usr/share/wisp/ptyxis/*.palette) into
+    ~/.local/share/org.gnome.Ptyxis/palettes/, the only place Ptyxis reads
+    its own palettes from. They are Wisp's files and are kept up to date.
+  - adds two profiles, once: "Wisp" (Wisp Paper in Light, Wisp Night in
+    Dark), the default, and "Wisp Night glass" (always dark, 85% see-through),
+    both in JetBrains Mono. Profiles the user made stay, and a user who
+    removes Wisp's profiles doesn't get them back.
+
+GNOME's apps (Files, Settings, Text Editor, …):
+  - keeps ~/.config/gtk-4.0/wisp.css a copy of /usr/share/wisp/gtk-4.0/wisp.css
+    while it is Wisp's (it starts with Wisp's header line).
+  - once, adds `@import url("wisp.css");` to ~/.config/gtk-4.0/gtk.css (made
+    if missing). Removing that line goes back to GNOME's own look for good.
+  - once, lets apps from Flathub read ~/.config/gtk-4.0 (read-only), so
+    GNOME's apps from Flathub look the same: `flatpak override --user
+    --filesystem=xdg-config/gtk-4.0:ro`.
+
+What was done once is remembered in ~/.config/wisp/look.json.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SHARE = Path(os.environ.get("WISP_SHARE", "/usr/share/wisp"))
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+STATE = CONFIG / "wisp" / "look.json"
+
+PROFILE_WISP = "5769737000000000000000000000000a"
+PROFILE_GLASS = "5769737000000000000000000000000b"
+PROFILES = {
+    PROFILE_WISP: {"label": "'Wisp'", "palette": "'wisp'"},
+    PROFILE_GLASS: {"label": "'Wisp Night glass'", "palette": "'wisp-night'", "opacity": "0.85"},
+}
+TERMINAL_FONT = "JetBrains Mono 11"
+GTK_HEADER = "/* Written by design/tokens/build_tokens.py"
+IMPORT = '@import url("wisp.css");'
+
+
+def log(msg: str) -> None:
+    print(f"wisp-look-setup: {msg}", file=sys.stderr)
+
+
+def load_state() -> dict:
+    try:
+        return json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(state: dict) -> None:
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(STATE)
+
+
+def copy_if_changed(src: Path, dst: Path) -> None:
+    if dst.exists() and dst.read_bytes() == src.read_bytes():
+        return
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dst.with_name(dst.name + ".wisp-tmp")
+    shutil.copyfile(src, tmp)
+    tmp.replace(dst)
+
+
+# --- Terminal ---------------------------------------------------------------
+
+def gsettings(*args: str) -> str | None:
+    try:
+        out = subprocess.run(["gsettings", *args], capture_output=True, text=True, timeout=10, check=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        log(f"gsettings {' '.join(args)}: {e}")
+        return None
+    return out.stdout.strip()
+
+
+def parse_strv(text: str | None) -> list:
+    """gsettings' printout of a string list: "@as []" or "['a', 'b']"."""
+    if not text:
+        return []
+    text = text.removeprefix("@as").strip()
+    try:
+        value = ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return []
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def terminal(state: dict) -> None:
+    palettes = DATA / "org.gnome.Ptyxis" / "palettes"
+    for src in sorted((SHARE / "ptyxis").glob("*.palette")):
+        copy_if_changed(src, palettes / src.name)
+
+    if state.get("terminal-profiles"):
+        return
+    if gsettings("list-keys", "org.gnome.Ptyxis") is None:
+        return  # no Ptyxis here: try again next login
+    have = parse_strv(gsettings("get", "org.gnome.Ptyxis", "profile-uuids"))
+    for uuid, keys in PROFILES.items():
+        path = f"org.gnome.Ptyxis.Profile:/org/gnome/Ptyxis/Profiles/{uuid}/"
+        for key, value in keys.items():
+            gsettings("set", path, key, value)
+    wanted = have + [u for u in PROFILES if u not in have]
+    gsettings("set", "org.gnome.Ptyxis", "profile-uuids", str(wanted))
+    gsettings("set", "org.gnome.Ptyxis", "default-profile-uuid", PROFILE_WISP)
+    gsettings("set", "org.gnome.Ptyxis", "use-system-font", "false")
+    gsettings("set", "org.gnome.Ptyxis", "font-name", TERMINAL_FONT)
+    state["terminal-profiles"] = True
+
+
+# --- GNOME's apps -----------------------------------------------------------
+
+def gnome_apps(state: dict) -> None:
+    src = SHARE / "gtk-4.0" / "wisp.css"
+    if not src.exists():
+        return
+    folder = CONFIG / "gtk-4.0"
+    ours = folder / "wisp.css"
+    if not ours.exists() or ours.read_text(encoding="utf-8", errors="replace").startswith(GTK_HEADER):
+        copy_if_changed(src, ours)
+
+    if not state.get("gtk-import"):
+        gtk = folder / "gtk.css"
+        text = gtk.read_text(encoding="utf-8") if gtk.exists() else ""
+        if IMPORT not in text:
+            note = "/* Wisp's colours and shapes (D-7.04-9). Remove this line for GNOME's own look. */\n"
+            gtk.write_text(note + IMPORT + "\n" + text, encoding="utf-8")
+        state["gtk-import"] = True
+
+    if not state.get("flatpak-gtk") and shutil.which("flatpak"):
+        try:
+            subprocess.run(["flatpak", "override", "--user", "--filesystem=xdg-config/gtk-4.0:ro"],
+                           capture_output=True, timeout=30, check=True)
+            state["flatpak-gtk"] = True
+        except (OSError, subprocess.SubprocessError) as e:
+            log(f"flatpak override: {e}")
+
+
+def main() -> int:
+    state = load_state()
+    for step in (terminal, gnome_apps):
+        try:
+            step(state)
+        except OSError as e:
+            log(f"{step.__name__}: {e}")
+    save_state(state)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

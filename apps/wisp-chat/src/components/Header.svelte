@@ -62,7 +62,7 @@
     transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
   }
   /* The edge shows only once the chat scrolls under it, like GNOME's own apps. */
-  header.scrolled { border-bottom-color: var(--wisp-border); box-shadow: 0 6px 16px -12px rgba(17, 18, 20, 0.25); }
+  header.scrolled { border-bottom-color: var(--wisp-border); box-shadow: 0 6px 16px -12px rgba(var(--wisp-shadow-rgb), 0.25); }
   h1 {
     grid-column: 2;
     font-size: 15px;
@@ -93,11 +93,11 @@
     color: var(--wisp-text-secondary);
     transition: background 0.15s, color 0.15s;
   }
-  .harness:hover { background: #E9E8E3; color: var(--wisp-text); }
+  .harness:hover { background: var(--wisp-fill-hover); color: var(--wisp-text); }
   .harness :global(svg) { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .harness.on { background: var(--wisp-primary-button); color: #fff; }
+  .harness.on { background: var(--wisp-primary-button); color: var(--wisp-on-primary); }
   .harness.on :global(svg) { transform: scaleX(-1); }
-  .harness.on:hover { background: #2A2C31; }
+  .harness.on:hover { background: var(--wisp-primary-button-hover); }
   .close {
     justify-self: end;
     width: 24px;
@@ -108,5 +108,5 @@
     place-items: center;
     color: var(--wisp-text-secondary);
   }
-  .close:hover { background: #E9E8E3; color: var(--wisp-text); }
+  .close:hover { background: var(--wisp-fill-hover); color: var(--wisp-text); }
 </style>

@@ -1,6 +1,11 @@
-/* Wisp design tokens v0.2 (2026-12-07; contrast pass, D-7.02-9). Light theme only. Generated from tokens.json; keep the two in step
-   (tests/test_wisp_contrast.py checks both). */
-:root {
+/* Wisp design tokens v0.3 (2026-12-08; themes, D-7.04-7). Written by
+   design/tokens/build_tokens.py from tokens.json: edit that file, then run the
+   script. Wisp Paper is :root; the app sets data-wisp-theme on <html> for the
+   others (tests/test_wisp_contrast.py and test_wisp_themes.py check both).
+   data-wisp-theme-preview on any element shows that theme inside it (the
+   theme picker's tiles). */
+:root,
+[data-wisp-theme-preview="paper"] {
   --wisp-ink: #15171E;
   --wisp-text: #111214;
   --wisp-text-secondary: #5C5E66;
@@ -9,22 +14,36 @@
   --wisp-surface-sunken: #F2F1ED;
   --wisp-canvas: #FAFAF8;
   --wisp-border: #E4E3DE;
+  --wisp-border-strong: #D3D2CC;
+  --wisp-surface-hover: #FBFBFA;
+  --wisp-fill-hover: #E9E8E3;
+  --wisp-fill-active: #DEDDD7;
+  --wisp-switch-off: #D9D9D6;
   --wisp-accent: #4F6BFF;
   --wisp-accent-strong: #3D55E6;
   --wisp-accent-strong-hover: #3347C7;
   --wisp-accent-strong-pressed: #2B3CB0;
+  --wisp-accent-text: #3D55E6;
+  --wisp-focus-ring: #3D55E6;
   --wisp-accent-on-dark: #7D90FF;
   --wisp-on-accent: #FFFFFF;
   --wisp-primary-button: #111214;
+  --wisp-on-primary: #FFFFFF;
+  --wisp-primary-button-hover: #2A2C31;
   --wisp-success-text: #1B7A48;
   --wisp-warning-text: #946000;
   --wisp-danger-text: #A8361F;
+  --wisp-danger-fill: #C2412D;
   --wisp-control-edge: #8B8D94;
   --wisp-dot-white: #FFFFFF;
   --wisp-dot-green: #3CCB7F;
   --wisp-dot-yellow: #F5B83D;
   --wisp-dot-gray: #B9BAC0;
   --wisp-dot-red: #E5484D;
+  --wisp-tint-rgb: 17, 18, 20;
+  --wisp-shadow-rgb: 17, 18, 20;
+  --wisp-accent-rgb: 79, 107, 255;
+  color-scheme: light;
 
   --wisp-font-ui: "Inter", system-ui, sans-serif;
   --wisp-font-mono: "JetBrains Mono", ui-monospace, monospace;
@@ -35,6 +54,139 @@
   --wisp-radius-control: 10px;
   --wisp-radius-pill: 999px;
 
-  --wisp-shadow-raised: 0 1px 2px rgba(17,18,20,.06), 0 12px 32px rgba(17,18,20,.10);
-  --wisp-shadow-window: 0 24px 60px rgba(17,18,20,.22);
+  --wisp-shadow-raised: 0 1px 2px rgba(17,18,20,0.06), 0 12px 32px rgba(17,18,20,0.10);
+  --wisp-shadow-window: 0 24px 60px rgba(17,18,20,0.22);
+}
+
+/* Wisp Night (dark) */
+:root[data-wisp-theme="night"],
+[data-wisp-theme-preview="night"] {
+  --wisp-ink: #F1F2F6;
+  --wisp-text: #ECEEF3;
+  --wisp-text-secondary: #A3A7B3;
+  --wisp-text-tertiary: #959AA6;
+  --wisp-surface: #171A21;
+  --wisp-surface-sunken: #222631;
+  --wisp-canvas: #0F1115;
+  --wisp-border: #2A2E38;
+  --wisp-border-strong: #3A3F4B;
+  --wisp-surface-hover: #1D2028;
+  --wisp-fill-hover: #2A2E38;
+  --wisp-fill-active: #333845;
+  --wisp-switch-off: #3A3F4B;
+  --wisp-accent: #7D90FF;
+  --wisp-accent-strong: #3D55E6;
+  --wisp-accent-strong-hover: #3347C7;
+  --wisp-accent-strong-pressed: #2B3CB0;
+  --wisp-accent-text: #9AA8FF;
+  --wisp-focus-ring: #7D90FF;
+  --wisp-accent-on-dark: #7D90FF;
+  --wisp-on-accent: #FFFFFF;
+  --wisp-primary-button: #ECEEF3;
+  --wisp-on-primary: #111214;
+  --wisp-primary-button-hover: #D5D8E0;
+  --wisp-success-text: #4FD08C;
+  --wisp-warning-text: #F5B83D;
+  --wisp-danger-text: #FF8A7A;
+  --wisp-danger-fill: #C2412D;
+  --wisp-control-edge: #6E7380;
+  --wisp-dot-white: #FFFFFF;
+  --wisp-dot-green: #3CCB7F;
+  --wisp-dot-yellow: #F5B83D;
+  --wisp-dot-gray: #B9BAC0;
+  --wisp-dot-red: #E5484D;
+  --wisp-tint-rgb: 255, 255, 255;
+  --wisp-shadow-rgb: 0, 0, 0;
+  --wisp-accent-rgb: 125, 144, 255;
+  --wisp-shadow-raised: 0 1px 2px rgba(0,0,0,0.40), 0 12px 32px rgba(0,0,0,0.45);
+  --wisp-shadow-window: 0 24px 60px rgba(0,0,0,0.60);
+  color-scheme: dark;
+}
+
+/* Forest (light) */
+:root[data-wisp-theme="forest"],
+[data-wisp-theme-preview="forest"] {
+  --wisp-ink: #14201A;
+  --wisp-text: #14201A;
+  --wisp-text-secondary: #4F5E55;
+  --wisp-text-tertiary: #56665C;
+  --wisp-surface: #FFFFFF;
+  --wisp-surface-sunken: #E8ECE2;
+  --wisp-canvas: #F3F5EF;
+  --wisp-border: #DCE3D6;
+  --wisp-border-strong: #C9D3C0;
+  --wisp-surface-hover: #FAFBF8;
+  --wisp-fill-hover: #E0E6D9;
+  --wisp-fill-active: #D5DDCC;
+  --wisp-switch-off: #CDD5C6;
+  --wisp-accent: #2F7D4F;
+  --wisp-accent-strong: #2A7047;
+  --wisp-accent-strong-hover: #235E3C;
+  --wisp-accent-strong-pressed: #1D4F32;
+  --wisp-accent-text: #2A7047;
+  --wisp-focus-ring: #2A7047;
+  --wisp-accent-on-dark: #7FD3A0;
+  --wisp-on-accent: #FFFFFF;
+  --wisp-primary-button: #1F3B2C;
+  --wisp-on-primary: #FFFFFF;
+  --wisp-primary-button-hover: #2A4D3A;
+  --wisp-success-text: #18703F;
+  --wisp-warning-text: #8A5A00;
+  --wisp-danger-text: #A8361F;
+  --wisp-danger-fill: #C2412D;
+  --wisp-control-edge: #75827A;
+  --wisp-dot-white: #FFFFFF;
+  --wisp-dot-green: #3CCB7F;
+  --wisp-dot-yellow: #F5B83D;
+  --wisp-dot-gray: #B9BAC0;
+  --wisp-dot-red: #E5484D;
+  --wisp-tint-rgb: 20, 32, 26;
+  --wisp-shadow-rgb: 20, 32, 26;
+  --wisp-accent-rgb: 47, 125, 79;
+  color-scheme: light;
+}
+
+/* Dusk (dark) */
+:root[data-wisp-theme="dusk"],
+[data-wisp-theme-preview="dusk"] {
+  --wisp-ink: #F2EDF7;
+  --wisp-text: #F2EDF7;
+  --wisp-text-secondary: #B5AAC2;
+  --wisp-text-tertiary: #A79BB5;
+  --wisp-surface: #211B2B;
+  --wisp-surface-sunken: #2D2539;
+  --wisp-canvas: #17131E;
+  --wisp-border: #352C42;
+  --wisp-border-strong: #463A56;
+  --wisp-surface-hover: #271F32;
+  --wisp-fill-hover: #352C42;
+  --wisp-fill-active: #40354F;
+  --wisp-switch-off: #463A56;
+  --wisp-accent: #F0A070;
+  --wisp-accent-strong: #F0A070;
+  --wisp-accent-strong-hover: #F3B48C;
+  --wisp-accent-strong-pressed: #E08A55;
+  --wisp-accent-text: #F3B48C;
+  --wisp-focus-ring: #F0A070;
+  --wisp-accent-on-dark: #F0A070;
+  --wisp-on-accent: #1A1420;
+  --wisp-primary-button: #F2EDF7;
+  --wisp-on-primary: #1A1420;
+  --wisp-primary-button-hover: #DDD5E6;
+  --wisp-success-text: #5FD39A;
+  --wisp-warning-text: #F5C26B;
+  --wisp-danger-text: #FF9080;
+  --wisp-danger-fill: #C2412D;
+  --wisp-control-edge: #7D6F8E;
+  --wisp-dot-white: #FFFFFF;
+  --wisp-dot-green: #3CCB7F;
+  --wisp-dot-yellow: #F5B83D;
+  --wisp-dot-gray: #B9BAC0;
+  --wisp-dot-red: #E5484D;
+  --wisp-tint-rgb: 255, 255, 255;
+  --wisp-shadow-rgb: 0, 0, 0;
+  --wisp-accent-rgb: 240, 160, 112;
+  --wisp-shadow-raised: 0 1px 2px rgba(0,0,0,0.40), 0 12px 32px rgba(0,0,0,0.45);
+  --wisp-shadow-window: 0 24px 60px rgba(0,0,0,0.60);
+  color-scheme: dark;
 }

@@ -339,7 +339,7 @@
     padding: 0 8px;
     border: 0;
     border-radius: 8px;
-    outline: 2px solid var(--wisp-accent-strong);
+    outline: 2px solid var(--wisp-focus-ring);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 14px;
@@ -368,7 +368,7 @@
     padding: 6px;
     border-radius: 14px;
     background: var(--wisp-surface);
-    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.05);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.05);
   }
   .menu button[role="menuitem"] {
     display: flex;
@@ -383,7 +383,7 @@
   .menu button[role="menuitem"] :global(svg) { color: var(--wisp-text-secondary); }
   .menu button[role="menuitem"]:hover, .menu button[role="menuitem"]:focus-visible { background: var(--wisp-surface-sunken); }
   /* A clear 2 px ring inside the item (A11Y-06). */
-  .menu button[role="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .menu button[role="menuitem"]:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-focus-ring); }
   .danger, .danger :global(svg) { color: var(--wisp-danger-text) !important; }
   .rule { height: 1px; background: var(--wisp-border); margin: 4px 6px; }
   .ask { font-size: 13px; padding: 6px 10px 8px; line-height: 1.45; }
@@ -402,12 +402,12 @@
     padding: 0 12px;
     border-radius: var(--wisp-radius-control);
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.04);
     font-size: 13.5px;
     font-weight: 600;
   }
   .new-chat :global(svg) { color: var(--wisp-text-secondary); }
-  .new-chat:hover { background: #FBFBFA; }
+  .new-chat:hover { background: var(--wisp-surface-hover); }
   .folder {
     display: flex;
     align-items: center;
@@ -444,7 +444,7 @@
     color: var(--wisp-text);
   }
   textarea::placeholder { color: var(--t3); }
-  textarea:focus { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
+  textarea:focus { outline: 2px solid var(--wisp-focus-ring); background: var(--wisp-surface); }
   .section {
     display: flex;
     align-items: baseline;

@@ -216,7 +216,7 @@
   .master .top { display: flex; align-items: center; gap: 10px; }
   .master .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .master .hp-name { font-size: 14px; }
-  .master.on { box-shadow: 0 0 0 1.5px var(--wisp-accent), 0 4px 14px rgba(79, 107, 255, 0.1); }
+  .master.on { box-shadow: 0 0 0 1.5px var(--wisp-accent), 0 4px 14px rgba(var(--wisp-accent-rgb), 0.1); }
   .explain { font-size: 12.5px; line-height: 1.5; color: var(--wisp-text-secondary); }
   .pad { padding: 0 8px; }
   .empty { padding: 4px 8px 2px; }

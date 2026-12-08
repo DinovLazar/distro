@@ -200,7 +200,7 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .pill:hover:not([aria-disabled="true"]) { background: #E9E8E3; }
+  .pill:hover:not([aria-disabled="true"]) { background: var(--wisp-fill-hover); }
   /* Allow stays blue (D-2.05-1), the darker blue so white text is readable
      (D-7.02-9, VIS-03). */
   .pill.allow { background: var(--wisp-accent-strong); color: var(--wisp-on-accent); }

@@ -170,7 +170,7 @@
     justify-content: center;
     gap: 6px;
   }
-  .filter button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(17, 18, 20, 0.08); }
+  .filter button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(var(--wisp-shadow-rgb), 0.08); }
   .badge {
     min-width: 16px;
     height: 16px;
@@ -206,9 +206,9 @@
     font-weight: 600;
     color: var(--wisp-text-secondary);
   }
-  .step-main:hover .glyph { background: #E9E8E3; }
+  .step-main:hover .glyph { background: var(--wisp-fill-hover); }
   .failed .glyph { background: rgba(194, 65, 45, 0.1); color: var(--wisp-danger-text); }
-  .running .glyph { background: rgba(79, 107, 255, 0.1); color: var(--accent-text); }
+  .running .glyph { background: rgba(var(--wisp-accent-rgb), 0.1); color: var(--accent-text); }
   .what { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .label { font-size: 13px; font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .what .hp-tag { margin: 0; }

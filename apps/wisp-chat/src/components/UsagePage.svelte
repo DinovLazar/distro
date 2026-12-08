@@ -231,7 +231,7 @@
     font-weight: 600;
     color: var(--wisp-text-secondary);
   }
-  .range button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(17, 18, 20, 0.08); }
+  .range button.on { background: var(--wisp-surface); color: var(--wisp-text); box-shadow: 0 1px 3px rgba(var(--wisp-shadow-rgb), 0.08); }
   .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 4px 0; transition: opacity 0.15s; }
   .stat { display: flex; flex-direction: column; padding: 4px; }
   .big { font-size: 20px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }

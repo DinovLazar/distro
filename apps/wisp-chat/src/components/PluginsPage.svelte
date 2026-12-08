@@ -344,7 +344,7 @@
 <style>
   .hit .hp-row-text { gap: 3px; }
   .tags { display: flex; align-items: center; }
-  .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #1E7A4C; padding-top: 3px; white-space: nowrap; }
+  .added { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wisp-success-text); padding-top: 3px; white-space: nowrap; }
   .start { justify-content: flex-start; }
   .hp-more .start { margin-top: -2px; }
   .hp-row-text .hp-note { margin-top: 6px; }

@@ -57,6 +57,6 @@
     text-align: left;
   }
   .cat:hover { background: var(--hover); }
-  .ic { width: 32px; height: 32px; border-radius: 10px; background: #fff; display: grid; place-items: center; color: var(--wisp-accent); flex: none; }
+  .ic { width: 32px; height: 32px; border-radius: 10px; background: var(--wisp-surface); display: grid; place-items: center; color: var(--wisp-accent); flex: none; }
   .foot { margin: 0 12px 12px; font-size: 12px; color: var(--t3); }
 </style>

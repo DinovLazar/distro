@@ -1,0 +1,24 @@
+# Wisp Night on its own, always dark (D-7.04-8): the palette of the
+# "Wisp Night glass" profile, which is also a little see-through.
+
+[Palette]
+Name=Wisp Night
+Background=#111318
+Foreground=#E6E8EE
+Cursor=#7D90FF
+Color0=#2A2E38
+Color1=#FF7A6B
+Color2=#4FD08C
+Color3=#F5B83D
+Color4=#7D90FF
+Color5=#C78BF2
+Color6=#4CC9D3
+Color7=#C9CCD4
+Color8=#8E929C
+Color9=#FF9A8E
+Color10=#7BE0AA
+Color11=#FFD27A
+Color12=#A5B2FF
+Color13=#DDB2FA
+Color14=#7FDDE4
+Color15=#F1F2F6

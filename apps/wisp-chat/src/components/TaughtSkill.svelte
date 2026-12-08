@@ -111,7 +111,7 @@
     font-size: 13px;
     font-weight: 600;
   }
-  .pill:hover:not(:disabled) { background: #E9E8E3; }
+  .pill:hover:not(:disabled) { background: var(--wisp-fill-hover); }
   .pill:disabled { opacity: 0.55; cursor: default; }
   .outcome { font-size: 13px; color: var(--wisp-text-secondary); display: flex; gap: 6px; align-items: center; }
   .error { margin-top: 10px; font-size: 13px; color: var(--danger); }

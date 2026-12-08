@@ -275,7 +275,7 @@
      ring is the box's focus mark, so it is solid and 2 px (A11Y-06). */
   .field:focus-within {
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 2px var(--wisp-accent-strong), 0 8px 24px rgba(17, 18, 20, 0.08);
+    box-shadow: 0 0 0 2px var(--wisp-focus-ring), 0 8px 24px rgba(var(--wisp-shadow-rgb), 0.08);
   }
   @media (prefers-reduced-motion: reduce) { .field { transition: none; } }
   textarea {
@@ -302,7 +302,7 @@
     place-items: center;
     color: var(--wisp-text-secondary);
   }
-  .ib:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(17, 18, 20, 0.06); color: var(--wisp-text); }
+  .ib:hover:not(:disabled, [aria-disabled="true"]) { background: rgba(var(--wisp-tint-rgb), 0.06); color: var(--wisp-text); }
   .ib:disabled, .ib[aria-disabled="true"] { opacity: 0.4; cursor: default; }
   .send {
     width: 36px;
@@ -310,12 +310,12 @@
     flex: none;
     border-radius: 50%;
     background: var(--wisp-text);
-    color: #fff;
+    color: var(--wisp-on-primary);
     display: grid;
     place-items: center;
     transition: opacity 0.15s;
   }
-  .send:hover:not(:disabled, [aria-disabled="true"]) { background: #2A2C31; }
+  .send:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wisp-primary-button-hover); }
   .send:disabled, .send[aria-disabled="true"] { opacity: 0.22; cursor: default; }
   .glyph { display: grid; place-items: center; }
   .add { position: relative; }
@@ -330,7 +330,7 @@
     padding: 6px;
     border-radius: 14px;
     background: var(--wisp-surface);
-    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(17, 18, 20, 0.04);
+    box-shadow: var(--wisp-shadow-raised), 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.04);
     display: flex;
     flex-direction: column;
   }
@@ -346,7 +346,7 @@
     text-align: left;
   }
   .menu button:hover, .menu button:focus-visible { background: var(--wisp-surface-sunken); }
-  .menu button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-accent-strong); }
+  .menu button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wisp-focus-ring); }
   .voice {
     flex: 1;
     height: 36px;

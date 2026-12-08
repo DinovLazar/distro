@@ -1,0 +1,49 @@
+# Wisp's terminal colours for Ptyxis (D-7.04-8), from the Wisp design tokens.
+# wisp-look-setup copies this file into ~/.local/share/org.gnome.Ptyxis/palettes/
+# and gives the "Wisp" profile this palette. The cursor is Wisp blue, like the
+# logo's dot. Ptyxis takes [Light] or [Dark] with Settings > Appearance.
+
+[Palette]
+Name=Wisp
+
+[Light]
+Background=#FAFAF8
+Foreground=#111214
+Cursor=#4F6BFF
+Color0=#15171E
+Color1=#C2412D
+Color2=#1B7A48
+Color3=#946000
+Color4=#3D55E6
+Color5=#8E44C9
+Color6=#0E7C86
+Color7=#B9BAC0
+Color8=#5C5E66
+Color9=#E5484D
+Color10=#2E9E62
+Color11=#B57B00
+Color12=#4F6BFF
+Color13=#A65EE0
+Color14=#1595A0
+Color15=#E4E3DE
+
+[Dark]
+Background=#111318
+Foreground=#E6E8EE
+Cursor=#7D90FF
+Color0=#2A2E38
+Color1=#FF7A6B
+Color2=#4FD08C
+Color3=#F5B83D
+Color4=#7D90FF
+Color5=#C78BF2
+Color6=#4CC9D3
+Color7=#C9CCD4
+Color8=#8E929C
+Color9=#FF9A8E
+Color10=#7BE0AA
+Color11=#FFD27A
+Color12=#A5B2FF
+Color13=#DDB2FA
+Color14=#7FDDE4
+Color15=#F1F2F6

@@ -254,7 +254,7 @@
     place-items: center;
     color: var(--wisp-text-secondary);
   }
-  .close:hover { background: #E9E8E3; color: var(--wisp-text); }
+  .close:hover { background: var(--wisp-fill-hover); color: var(--wisp-text); }
   .panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 
   /* The list */
@@ -277,7 +277,7 @@
     text-align: left;
   }
   .part:hover { background: var(--wisp-surface-sunken); }
-  .part:hover .icon { background: #E9E8E3; color: var(--wisp-text); }
+  .part:hover .icon { background: var(--wisp-fill-hover); color: var(--wisp-text); }
   .icon {
     width: 30px;
     height: 30px;
@@ -312,7 +312,7 @@
     height: 44px;
     border-radius: 14px;
     background: var(--wisp-surface);
-    box-shadow: 0 0 0 1px var(--wisp-border), 0 4px 12px rgba(17, 18, 20, 0.06);
+    box-shadow: 0 0 0 1px var(--wisp-border), 0 4px 12px rgba(var(--wisp-shadow-rgb), 0.06);
     display: grid;
     place-items: center;
     color: var(--wisp-text);

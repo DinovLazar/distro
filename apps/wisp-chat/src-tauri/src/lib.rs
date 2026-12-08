@@ -16,8 +16,11 @@
 //! learning loop through the same backend. `safety.rs` says whether Will's
 //! safety rules are on and turns them back on (D-4.03-7). `taught.rs` keeps
 //! the Undo for the skill Will saves when taught a recording (D-4.07-5).
+//! `appearance.rs` picks the theme, shared with Wisp Store and the shell
+//! (D-7.04-7).
 
 mod activity;
+mod appearance;
 mod backend;
 mod crons;
 mod engine;
@@ -150,8 +153,14 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(stay_in_app())
+        .setup(|app| {
+            appearance::watch(app.handle().clone());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             describe_paths,
+            appearance::appearance_get,
+            appearance::appearance_set,
             launch,
             new_chat_id,
             engine::engine_status,

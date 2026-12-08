@@ -187,7 +187,7 @@
 <div class="window" class:maximized>
   <aside>
     <div class="brand" data-tauri-drag-region>
-      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 18 30 32 14 46" fill="none" stroke="#15171E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" /><circle cx="45" cy="42" r="6.5" fill="#4F6BFF" /></svg>
+      <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><path d="M14 18 30 32 14 46" fill="none" style="stroke: var(--wisp-ink)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" /><circle cx="45" cy="42" r="6.5" fill="#4F6BFF" /></svg>
       <span data-tauri-drag-region>Wisp Store</span>
     </div>
     <label class="search">
@@ -311,7 +311,7 @@
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 0 0 1px rgba(17, 18, 20, 0.08);
+    box-shadow: inset 0 0 0 1px rgba(var(--wisp-shadow-rgb), 0.08);
     pointer-events: none;
     z-index: 8;
   }
@@ -344,12 +344,12 @@
     transition: box-shadow 0.14s ease-out, background-color 0.14s ease-out;
   }
   /* The field's own ring, 5.8:1 on white: the input inside has none (A11Y-06). */
-  .search:focus-within { background: #fff; box-shadow: 0 0 0 2px var(--wisp-accent-strong); }
-  @media (prefers-contrast: more) { .search:focus-within { box-shadow: 0 0 0 3px var(--wisp-accent-strong); } }
+  .search:focus-within { background: var(--wisp-surface); box-shadow: 0 0 0 2px var(--wisp-focus-ring); }
+  @media (prefers-contrast: more) { .search:focus-within { box-shadow: 0 0 0 3px var(--wisp-focus-ring); } }
   .search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; font-size: 14px; color: var(--wisp-text); }
   .search input::placeholder { color: var(--t3); }
   .search input:focus-visible { outline: none; }
-  .clear { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #E2E1DC; color: var(--wisp-text-secondary); }
+  .clear { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--wisp-fill-active); color: var(--wisp-text-secondary); }
   nav { display: flex; flex-direction: column; gap: 2px; }
   .item {
     display: flex;
@@ -364,10 +364,10 @@
     text-align: left;
   }
   .item:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
-  .item.on { background: #fff; color: var(--wisp-text); font-weight: 600; box-shadow: 0 1px 2px rgba(17, 18, 20, 0.06), 0 2px 8px rgba(17, 18, 20, 0.05); }
+  .item.on { background: var(--wisp-surface); color: var(--wisp-text); font-weight: 600; box-shadow: 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.06), 0 2px 8px rgba(var(--wisp-shadow-rgb), 0.05); }
   .item.on :global(svg) { color: var(--wisp-accent); }
   .item span:first-of-type { flex: 1; }
-  .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--wisp-accent-strong); color: #fff; font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
+  .badge { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--wisp-accent-strong); color: var(--wisp-on-accent); font-size: 11.5px; font-weight: 700; display: grid; place-items: center; }
   .gap { height: 1px; background: var(--wisp-border); margin: 8px 10px; }
   .where { margin-top: auto; padding: 0 10px; font-size: 12px; color: var(--t3); }
 
@@ -385,7 +385,7 @@
     transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out;
     z-index: 2;
   }
-  header.scrolled { border-bottom-color: var(--wisp-border); box-shadow: 0 6px 16px -12px rgba(17, 18, 20, 0.25); }
+  header.scrolled { border-bottom-color: var(--wisp-border); box-shadow: 0 6px 16px -12px rgba(var(--wisp-shadow-rgb), 0.25); }
   .title { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wc { display: flex; gap: 2px; }
   .wc .ib { width: 28px; height: 28px; border-radius: 50%; }
@@ -404,7 +404,7 @@
     width: max-content;
     max-width: calc(100% - 40px);
     background: var(--wisp-primary-button);
-    color: #fff;
+    color: var(--wisp-on-primary);
     font-size: 14px;
     padding: 10px 18px;
     border-radius: 999px;
@@ -413,7 +413,7 @@
   }
   /* An error stays until closed, and may be longer than one line. */
   .toast.error { padding-right: 8px; border-radius: 20px; }
-  .toast .x { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.16); color: #fff; }
-  .toast .x:hover { background: rgba(255, 255, 255, 0.28); }
-  .toast .x:focus-visible { outline-color: #fff; }
+  .toast .x { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--wisp-on-primary) 16%, transparent); color: var(--wisp-on-primary); }
+  .toast .x:hover { background: color-mix(in srgb, var(--wisp-on-primary) 28%, transparent); }
+  .toast .x:focus-visible { outline-color: var(--wisp-on-primary); }
 </style>

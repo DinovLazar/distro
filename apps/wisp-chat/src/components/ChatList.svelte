@@ -400,7 +400,7 @@
     box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
     color: var(--t3);
   }
-  .search:focus-within { box-shadow: 0 0 0 2px var(--wisp-accent-strong); }
+  .search:focus-within { box-shadow: 0 0 0 2px var(--wisp-focus-ring); }
   .search input {
     flex: 1;
     min-width: 0;
@@ -430,7 +430,7 @@
     border-radius: var(--wisp-radius-control);
   }
   .row:hover, .row.menu-open { background: var(--wisp-surface-sunken); }
-  .row.active { background: #E9E8E3; }
+  .row.active { background: var(--wisp-fill-hover); }
   /* The tertiary gray is just under 4.5:1 on the active row's darker fill. */
   .row.active .when { color: var(--wisp-text-secondary); }
   .open {
@@ -464,7 +464,7 @@
     padding: 0 7px;
   }
   .tag :global(svg) { flex: none; }
-  .row:hover .tag, .row.active .tag, .row.menu-open .tag { background: #DEDDD7; }
+  .row:hover .tag, .row.active .tag, .row.menu-open .tag { background: var(--wisp-fill-active); }
   .more {
     position: absolute;
     right: 6px;
@@ -479,7 +479,7 @@
     opacity: 0;
   }
   .row:hover .more, .row.menu-open .more, .more:focus-visible { opacity: 1; }
-  .more:hover, .row.menu-open .more { background: #DEDDD7; color: var(--wisp-text); }
+  .more:hover, .row.menu-open .more { background: var(--wisp-fill-active); color: var(--wisp-text); }
   .rename {
     margin: 7px 6px 7px 0;
     height: 32px;
@@ -487,7 +487,7 @@
     padding: 0 10px;
     border: 0;
     border-radius: 9px;
-    outline: 2px solid var(--wisp-accent-strong);
+    outline: 2px solid var(--wisp-focus-ring);
     background: var(--wisp-surface);
     font: inherit;
     font-size: 13.5px;

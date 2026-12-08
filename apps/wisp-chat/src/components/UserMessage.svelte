@@ -16,7 +16,7 @@
   .me { align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
   .bubble {
     background: var(--wisp-text);
-    color: #fff;
+    color: var(--wisp-on-primary);
     padding: 11px 16px;
     border-radius: 18px 18px 6px 18px;
     line-height: 1.5;

@@ -13,12 +13,12 @@
   padding: 0 12px;
   border-radius: var(--wisp-radius-control);
   background: var(--wisp-surface);
-  box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(17, 18, 20, 0.04);
+  box-shadow: 0 0 0 1px var(--wisp-border), 0 1px 2px rgba(var(--wisp-shadow-rgb), 0.04);
   font-size: 13.5px;
   font-weight: 600;
 }
 .hp-primary svg { color: var(--wisp-text-secondary); }
-.hp-primary:hover { background: #FBFBFA; }
+.hp-primary:hover { background: var(--wisp-surface-hover); }
 
 .hp-link {
   align-self: flex-start;
@@ -31,7 +31,7 @@
   font-weight: 500;
   color: var(--accent-text);
 }
-.hp-link:hover { background: rgba(79, 107, 255, 0.08); }
+.hp-link:hover { background: rgba(var(--wisp-accent-rgb), 0.08); }
 
 .hp-search {
   display: flex;
@@ -46,7 +46,7 @@
   box-shadow: inset 0 0 0 1px var(--wisp-control-edge);
   color: var(--t3);
 }
-.hp-search:focus-within { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
+.hp-search:focus-within { outline: 2px solid var(--wisp-focus-ring); background: var(--wisp-surface); }
 .hp-search input {
   flex: 1;
   min-width: 0;
@@ -74,7 +74,7 @@
 }
 .hp-textarea { resize: vertical; min-height: 64px; max-height: 200px; }
 .hp-input::placeholder, .hp-textarea::placeholder { color: var(--t3); }
-.hp-input:focus, .hp-textarea:focus { outline: 2px solid var(--wisp-accent-strong); background: var(--wisp-surface); }
+.hp-input:focus, .hp-textarea:focus { outline: 2px solid var(--wisp-focus-ring); background: var(--wisp-surface); }
 /* A field with a problem (aria-invalid, A11Y-15): a red edge as well as
    the message under it. */
 .hp-input[aria-invalid="true"], .hp-textarea[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--wisp-danger-text); }
@@ -90,7 +90,7 @@
   color: var(--wisp-text-secondary);
 }
 .hp-chip:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
-.hp-chip.on { border-color: var(--wisp-accent); color: var(--accent-text); background: rgba(79, 107, 255, 0.06); }
+.hp-chip.on { border-color: var(--wisp-accent); color: var(--accent-text); background: rgba(var(--wisp-accent-rgb), 0.06); }
 
 .hp-actions { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 .hp-btn {
@@ -102,7 +102,7 @@
   background: var(--wisp-surface-sunken);
   white-space: nowrap;
 }
-.hp-btn:hover { background: #E9E8E3; }
+.hp-btn:hover { background: var(--wisp-fill-hover); }
 /* White on the darker accent, 5.8:1 (D-7.02-9; VIS-03). */
 .hp-btn.blue { background: var(--wisp-accent-strong); color: var(--wisp-on-accent); }
 .hp-btn.blue:hover { background: var(--wisp-accent-strong-hover); }
@@ -211,8 +211,8 @@ button.hp-row { font: inherit; color: inherit; }
   line-height: 18px;
   margin-right: 4px;
 }
-.hp-tag.green { color: #1E7A4C; background: rgba(60, 203, 127, 0.14); }
-.hp-tag.yellow { color: #8A5A00; background: rgba(245, 184, 61, 0.18); }
+.hp-tag.green { color: var(--wisp-success-text); background: rgba(60, 203, 127, 0.14); }
+.hp-tag.yellow { color: var(--wisp-warning-text); background: rgba(245, 184, 61, 0.18); }
 /* Red text uses the darker danger shade; #C2412D stays for fills (A11Y-V01). */
 .hp-tag.red { color: var(--wisp-danger-text); background: rgba(194, 65, 45, 0.1); }
 
@@ -224,9 +224,9 @@ button.hp-row { font: inherit; color: inherit; }
   background: var(--wisp-surface-sunken);
   color: var(--wisp-text-secondary);
 }
-.hp-note.warn { background: rgba(245, 184, 61, 0.14); color: #6E4A00; }
+.hp-note.warn { background: rgba(245, 184, 61, 0.14); color: var(--wisp-warning-text); }
 .hp-note.bad { background: rgba(194, 65, 45, 0.08); color: var(--wisp-danger-text); }
-.hp-note.good { background: rgba(60, 203, 127, 0.12); color: #1E6B44; }
+.hp-note.good { background: rgba(60, 203, 127, 0.12); color: var(--wisp-success-text); }
 .hp-empty { font-size: 13px; line-height: 1.5; color: var(--t3); padding: 14px 8px; text-align: center; }
 
 /* A live region that is always on the page, so Orca hears what appears
@@ -241,14 +241,14 @@ button.hp-row { font: inherit; color: inherit; }
   padding: 12px;
   border-radius: 14px;
   background: var(--wisp-surface);
-  box-shadow: 0 0 0 1px var(--wisp-border), 0 4px 14px rgba(17, 18, 20, 0.05);
+  box-shadow: 0 0 0 1px var(--wisp-border), 0 4px 14px rgba(var(--wisp-shadow-rgb), 0.05);
 }
 
 .hp-spin {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  border: 2px solid rgba(17, 18, 20, 0.12);
+  border: 2px solid rgba(var(--wisp-tint-rgb), 0.12);
   border-top-color: var(--wisp-accent);
   animation: hp-spin 0.8s linear infinite;
   flex: none;
@@ -270,4 +270,4 @@ button.hp-row { font: inherit; color: inherit; }
   place-items: center;
   color: var(--t3);
 }
-.hp-icon-btn:hover { background: #E9E8E3; color: var(--wisp-text); }
+.hp-icon-btn:hover { background: var(--wisp-fill-hover); color: var(--wisp-text); }

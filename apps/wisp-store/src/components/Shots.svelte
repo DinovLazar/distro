@@ -55,7 +55,7 @@
   .shots { display: flex; gap: 12px; overflow-x: auto; padding: 0 12px 10px; margin-bottom: 22px; scroll-snap-type: x proximity; }
   .shot { flex: none; height: 260px; border-radius: 14px; overflow: hidden; background: var(--wisp-surface-sunken); scroll-snap-align: start; padding: 0; }
   .shot img { height: 100%; display: block; }
-  .viewer { position: fixed; inset: 0; background: rgba(17, 18, 20, 0.72); display: grid; place-items: center; z-index: 20; padding: 40px; cursor: zoom-out; }
+  .viewer { position: fixed; inset: 0; background: rgba(var(--wisp-tint-rgb), 0.72); display: grid; place-items: center; z-index: 20; padding: 40px; cursor: zoom-out; }
   .viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; box-shadow: var(--wisp-shadow-window); }
   .close {
     position: absolute;

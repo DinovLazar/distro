@@ -57,6 +57,6 @@
   h2 { font-size: 18px; font-weight: 600; }
   .note { font-size: 13px; color: var(--wisp-text-secondary); }
   .all { font-size: 13px; font-weight: 600; color: var(--accent-text); padding: 4px 8px; border-radius: 8px; }
-  .all:hover { background: #EEF1FF; }
+  .all:hover { background: color-mix(in srgb, var(--wisp-accent) 10%, var(--wisp-surface)); }
   .none { margin: 0 12px; font-size: 14px; }
 </style>

@@ -1,6 +1,6 @@
 # Wisp design language
 
-Version 0.1, 4 December 2026; contrast rules and dot shapes added 7 December 2026 (D-7.02-9, D-2.03-2). The user chose this direction in two rounds of visual options. Anything marked **(open)** has not been decided yet and is also listed in `open-questions.md`.
+Version 0.1, 4 December 2026; contrast rules and dot shapes added 7 December 2026 (D-7.02-9, D-2.03-2); themes, terminal and Files added 8 December 2026 (D-7.04-7 to 9). The user chose this direction in two rounds of visual options. Anything marked **(open)** has not been decided yet and is also listed in `open-questions.md`.
 
 ## 1. In one sentence
 
@@ -87,7 +87,23 @@ UI font: **Inter**. Code and terminal font: **JetBrains Mono**. Both use the SIL
   - **needs you** = yellow. It blinks for about 5 s, then stays steady with a soft halo so it still stands out. The halo is decoration only (under 3:1): the state itself is the yellow fill and the dot's name in words. It does not blink at all with Reduced Motion on or GNOME's animations off.
   - **failed** = red, until seen.
   - The chat widget and the Wisp app's chat list keep plain dots (D-2.04-2) in the same colours, red included, with a thin darker ring so they show on white, and say the state in words to screen readers.
-- **(open)** Dark theme. Only the light, soft look has been chosen so far.
+- Dark theme: Wisp Night, see 5a.
+
+## 5a. Themes (D-7.04-7)
+
+Wisp's own parts (the Wisp app, Wisp Store, the Super bar, the chat widget and Will's questions) come in four themes. Every colour key exists in each, and each passes the same contrast rules as Paper. The values are in `tokens/tokens.json`; never hand-edit the generated files (`tokens/build_tokens.py` writes them).
+
+| Theme | Look | Canvas | Surface | Text | Accent |
+|---|---|---|---|---|---|
+| Wisp Paper | light, the look above | `#FAFAF8` | `#FFFFFF` | `#111214` | `#4F6BFF` |
+| Wisp Night | dark, cool gray | `#0F1115` | `#171A21` | `#ECEEF3` | `#7D90FF` |
+| Forest | light green | `#F3F5EF` | `#FFFFFF` | `#111214` | `#2F7D4F` |
+| Dusk | dark plum, amber accent | `#17131E` | `#211B2B` | `#F2EDF7` | `#F0A070` |
+
+- Picked in the Wisp app, Settings > Appearance. **Same as GNOME** is the default: Paper in GNOME's Light, Night in Dark.
+- The taskbar dots keep their colours and shapes in every theme: they mean the same thing everywhere.
+- With High Contrast on, the shell's parts use their high-contrast look and no theme.
+- Dark themes use deeper shadows (the same depth reads weaker on dark) and keep the user's bubble as the strongest fill.
 
 ## 6. Shape and depth: "soft + depth"
 
@@ -162,9 +178,14 @@ Mockups v1 (D-7.06-1) are in `onboarding/`, with a README listing each screen. P
 - **Name** (D-7.05-3): the PC calls itself "Wisp 45", the number being Fedora's release.
 - **Installer** (D-7.05-4): Fedora's installer screens with the Wisp mark (128 px, the on-dark one in dark mode) beside "Wisp 45 installation", buttons and links in `accent-strong` (`accent-on-dark` in dark mode), Inter, the Wisp boot screen while it starts, and "Install Wisp 45" in the boot menu. Files: `installer/files/usr/share/cockpit/branding/fedora-wisp/`.
 
+## 9c. Terminal and Files
+
+- **Terminal** (D-7.04-8): Ptyxis with the Wisp palette (Paper's colours in Light, Night's in Dark, the cursor in Wisp blue) and JetBrains Mono 11. A second profile, **Wisp Night glass**, is Night at 85% opacity. The prompt is the folder in gray, the git branch, then a bold `›` that turns red after a failed command: the Prompt mark in text.
+- **Files and GNOME's apps** (D-7.04-9): Paper's colours in Light and Night's in Dark, the accent Wisp blue. Soft shapes: rows 10 px, entries 10 px, popovers 16 px. In Files the window is the sidebar's colour and the file view sits on it as a raised card with 18 px corners, the path bar is a pill, grid tiles 14 px. File: `system_files/usr/share/wisp/gtk-4.0/wisp.css` (generated).
+
 ## 10. Not decided yet
 
-Dark theme, terminal and file manager themes, the installer's look (installer B, a Wisp-dressed Anaconda, picked; screens to come), an outlined wordmark, and where Will appears in the UI.
+An outlined wordmark, where Will appears in the UI, and the dock (Q30).
 
 ## 11. Where this came from
 

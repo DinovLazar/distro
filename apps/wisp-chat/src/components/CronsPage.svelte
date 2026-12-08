@@ -321,7 +321,7 @@
   .job.open { background: var(--wisp-surface-sunken); border-radius: var(--wisp-radius-control); }
   .job.open .hp-row { background: none; }
   .details :global(.hp-btn) { background: var(--wisp-surface); box-shadow: 0 0 0 1px var(--wisp-border); }
-  .details :global(.hp-btn:hover) { background: #FBFBFA; }
+  .details :global(.hp-btn:hover) { background: var(--wisp-surface-hover); }
   .details :global(.hp-btn.red) { background: var(--danger); box-shadow: none; }
   .state {
     flex: none;
@@ -360,6 +360,6 @@
     border-radius: 8px;
     text-align: left;
   }
-  .run:hover { background: #E9E8E3; }
+  .run:hover { background: var(--wisp-fill-hover); }
   .run-name { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
