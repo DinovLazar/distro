@@ -104,6 +104,9 @@ REQUIRED_TOOLS = {"terminal", "read_file", "write_file", "patch", "execute_code"
 EXTRA_NAMES = {
     "gateway.platforms.api_server_runs": ["_handle_run_approval"],
     "speech.transcription.transcriber": ["_load_stt_config", "_get_provider", "transcribe_audio"],
+    # wisp-chat-undo (Try again / Edit, D-3.01-8)
+    "persistence_assembly": ["open_persistence", "profile_scope"],
+    "persistence.conversation.messages": ["MessageRepository", "TranscriptRow"],
 }
 
 # (h) What wisp-engine-setup writes into config.yaml.
@@ -415,6 +418,26 @@ def check_imports(plugins: list[Path]) -> None:
         ok("speech.transcription.transcriber.transcribe_audio", "takes source=")
     else:
         fail("speech.transcription.transcriber.transcribe_audio", "no source= parameter (voice.rs, wisp-recording)")
+    check_undo()
+
+
+def check_undo() -> None:
+    """wisp-chat-undo reads a chat's rows and marks the last turn's inactive."""
+    try:
+        from persistence.conversation import messages as m
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-chat-undo", f"cannot import persistence.conversation.messages ({exc})")
+        return
+    gone = [n for n in ("read_transcript", "deactivate_message") if not hasattr(m.MessageRepository, n)]
+    fields = set(getattr(m.TranscriptRow, "__dataclass_fields__", {}) or getattr(m.TranscriptRow, "__slots__", ()))
+    gone += [f"TranscriptRow.{n}" for n in ("id", "role", "content", "visibility") if n not in fields]
+    active = getattr(getattr(m, "RowVisibility", None), "ACTIVE", None)
+    if getattr(active, "value", None) != "active":
+        gone.append("RowVisibility.ACTIVE == 'active'")
+    if gone:
+        fail("wisp-chat-undo", "Hermes's chat store changed: " + ", ".join(gone))
+    else:
+        ok("wisp-chat-undo", "read_transcript, deactivate_message, TranscriptRow")
 
 
 # (e) ------------------------------------------------------------------------

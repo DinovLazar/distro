@@ -51,6 +51,7 @@
     sendMessage,
     runStatus,
     stopRun,
+    undoLastTurn,
     type Attachment,
     type ChatSummary,
     type EngineError,
@@ -758,6 +759,41 @@
     return id;
   }
 
+  // Try again and Edit (D-3.01-8): your last message and Will's answer
+  // leave the chat, in Hermes too, so Will no longer sees them. Then the
+  // message goes again (Try again) or back into the box with its files
+  // (Edit). Offered only once Will has finished in this chat.
+  let undoing = false;
+  async function undoLast(again: boolean) {
+    const id = chatId;
+    const at = turns.findLastIndex((t) => t.role === "user");
+    if (!id || at < 0 || current || opening || undoing || scheduled) return;
+    const mine = turns[at] as UserTurn;
+    undoing = true;
+    try {
+      await undoLastTurn(id);
+    } catch (e) {
+      problem(asEngineError(e).message);
+      return;
+    } finally {
+      undoing = false;
+    }
+    turns = turns.slice(0, at);
+    items = [...mine.items];
+    previews = { ...mine.previews };
+    if (again) {
+      deliver(mine.text).catch(() => {});
+    } else {
+      await tick();
+      composer?.setText(mine.text);
+      composer?.focus();
+    }
+  }
+  // Which messages offer them: your last one and Will's answer to it.
+  const canUndo = $derived(!!chatId && !current && !opening && !scheduled && !introStep);
+  const lastUserId = $derived(turns.findLast((t) => t.role === "user")?.id ?? -1);
+  const lastWillId = $derived(turns[turns.length - 1]?.role === "will" ? turns[turns.length - 1].id : -1);
+
   async function stop() {
     if (current?.runId) {
       try {
@@ -997,9 +1033,19 @@
       {:else}
         {#each turns as turn (turn.id)}
           {#if turn.role === "user"}
-            <UserMessage {turn} fresh={turn.id >= liveFrom} />
+            <UserMessage
+              {turn}
+              fresh={turn.id >= liveFrom}
+              onEdit={canUndo && turn.id === lastUserId ? () => undoLast(false) : undefined}
+            />
           {:else}
-            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} />
+            <WillMessage
+              {turn}
+              onAnswer={answer}
+              fresh={turn.id >= liveFrom}
+              onNote={note}
+              onRetry={canUndo && turn.id === lastWillId && lastUserId >= 0 ? () => undoLast(true) : undefined}
+            />
           {/if}
         {/each}
         {#if introStep && !current}

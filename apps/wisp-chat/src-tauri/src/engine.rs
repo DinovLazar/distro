@@ -785,6 +785,46 @@ pub async fn delete_chat(session_id: String) -> Result<(), EngineError> {
     Ok(())
 }
 
+fn undo_bin() -> PathBuf {
+    std::env::var_os("WISP_CHAT_UNDO_BIN")
+        .filter(|_| cfg!(debug_assertions))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/usr/libexec/wisp/wisp-chat-undo"))
+}
+
+/// Try again and Edit (D-3.01-8): take your last message and Will's answer to
+/// it out of the chat, so Will no longer sees them, and give back the text of
+/// the message. The window sends it again (Try again) or puts it back in the
+/// message box (Edit). Hermes's API server has no undo, so
+/// `/usr/libexec/wisp/wisp-chat-undo` does it on Hermes's own database. The
+/// window offers it only when Will isn't working in that chat.
+#[tauri::command]
+pub async fn undo_last_turn(session_id: String) -> Result<String, EngineError> {
+    check_id(&session_id)?;
+    let mut cmd = tokio::process::Command::new(undo_bin());
+    cmd.arg(&session_id)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(30), cmd.output())
+        .await
+        .map_err(|_| EngineError::failed("Undo took too long."))?
+        .map_err(|e| EngineError::Failed(format!("Couldn't undo ({e}).")))?;
+    undo_answer(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// What wisp-chat-undo printed: the undone text, or its words for why not.
+fn undo_answer(stdout: &str) -> Result<String, EngineError> {
+    let line = stdout.lines().rev().find(|l| l.trim_start().starts_with('{')).unwrap_or("");
+    let v: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(v.get("text").and_then(Value::as_str).unwrap_or("").to_string());
+    }
+    let why = v.get("error").and_then(Value::as_str).unwrap_or("Couldn't undo.");
+    Err(EngineError::Failed(why.to_string()))
+}
+
 /// The chats with these ids, for a project's page: they may be older than
 /// any page of the chat list. Chats Hermes no longer has are left out.
 #[tauri::command]
@@ -812,6 +852,17 @@ pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineErr
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn undo_answers() {
+        assert_eq!(undo_answer("{\"ok\": true, \"text\": \"hello\", \"undone\": 1}\n").unwrap(), "hello");
+        // Hermes's own Python may print a warning first.
+        assert_eq!(undo_answer("warning: x\n{\"ok\": true, \"text\": \"hi\"}").unwrap(), "hi");
+        let err = undo_answer("{\"ok\": false, \"error\": \"There is nothing to undo in this chat.\"}").unwrap_err();
+        assert!(format!("{err:?}").contains("nothing to undo"));
+        assert!(undo_answer("").is_err());
+        assert!(undo_answer("Traceback ...").is_err());
+    }
 
     #[test]
     fn plain_ids_only() {

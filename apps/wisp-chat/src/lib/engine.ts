@@ -101,5 +101,7 @@ export const renameChat = (sessionId: string, title: string) => invoke<void>("re
 export const pinChat = (sessionId: string, pinned: boolean) => invoke<void>("pin_chat", { sessionId, pinned });
 /** Deletes the chat for good, and takes it out of its project. */
 export const deleteChat = (sessionId: string) => invoke<void>("delete_chat", { sessionId });
+/** Try again / Edit (D-3.01-8): take the last message and Will's answer out of the chat; gives back the message text. */
+export const undoLastTurn = (sessionId: string) => invoke<string>("undo_last_turn", { sessionId });
 /** These chats, newest first, however old (a project's page). */
 export const chatsById = (ids: string[]) => invoke<ChatSummary[]>("chats_by_id", { ids });

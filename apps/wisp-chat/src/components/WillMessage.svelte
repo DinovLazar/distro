@@ -15,6 +15,7 @@
     onAnswer,
     fresh = false,
     onNote,
+    onRetry,
   }: {
     turn: WillTurn;
     onAnswer: (a: Approval, choice: "once" | "always" | "deny") => void;
@@ -22,6 +23,8 @@
     fresh?: boolean;
     /** a short note for the user, such as a link that can't open */
     onNote?: (message: string) => void;
+    /** Try again (D-3.01-8): only on Will's last answer, once he has finished */
+    onRetry?: () => void;
   } = $props();
 
 
@@ -40,6 +43,7 @@
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => (copied = false), 2000);
   }
+  const ended = $derived(turn.status === "done" || turn.status === "stopped");
   const hasText = $derived(turn.parts.some((p) => p.kind === "text" && p.text.trim()));
 
   // Links open in the browser, never inside the chat window (D-3.01-7).
@@ -123,12 +127,21 @@
     {:else if turn.status === "error"}
       <p class="aside error">{turn.error}</p>
     {/if}
-    {#if hasText && (turn.status === "done" || turn.status === "stopped")}
+    {#if (hasText && ended) || (onRetry && (ended || turn.status === "error"))}
       <div class="actions">
-        <button class="act" class:done={copied} onclick={copyAnswer} aria-label="Copy Will’s answer">
-          <Icon name={copied ? "check" : "copy"} size={13} />
-          <span>{copied ? "Copied" : "Copy"}</span>
-        </button>
+        {#if hasText && ended}
+          <button class="act" class:done={copied} onclick={copyAnswer} aria-label="Copy Will’s answer">
+            <Icon name={copied ? "check" : "copy"} size={13} />
+            <span>{copied ? "Copied" : "Copy"}</span>
+          </button>
+        {/if}
+        {#if onRetry}
+          <!-- Your message goes again and this answer leaves the chat. -->
+          <button class="act" class:shown={turn.status === "error"} onclick={onRetry} aria-label="Try again: Will answers your last message again">
+            <Icon name="retry" size={13} />
+            <span>Try again</span>
+          </button>
+        {/if}
       </div>
     {/if}
   </div>
@@ -234,7 +247,7 @@
   @media (prefers-reduced-motion: reduce) {
     .streaming .md > :global(*)::after, .streaming .md :global(li)::after { animation: none !important; }
   }
-  /* Under a finished answer: Copy. Faint until you point at the answer. */
+  /* Under a finished answer: Copy, and Try again on the last one. Faint until you point at the answer. */
   .actions { margin-top: 2px; margin-left: -8px; margin-bottom: -6px; display: flex; gap: 2px; height: 28px; }
   .act {
     height: 28px;
@@ -248,7 +261,7 @@
     color: var(--t3);
     opacity: 0;
   }
-  .will:hover .act, .act:focus-visible, .act.done { opacity: 1; }
+  .will:hover .act, .act:focus-visible, .act.done, .act.shown { opacity: 1; }
   .act:hover { background: var(--wisp-surface-sunken); color: var(--wisp-text); }
   .act.done { color: var(--wisp-text-secondary); }
   .aside { margin-top: 6px; font-size: 13px; color: var(--wisp-text-secondary); }
