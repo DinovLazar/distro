@@ -491,3 +491,15 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Prompt | `/etc/profile.d/wisp-prompt.sh`, bash only, branch from git's `/usr/share/git-core/contrib/completion/git-prompt.sh` | D-7.04-8 |
 | GNOME apps | libadwaita CSS variables in `~/.config/gtk-4.0/wisp.css`, imported by `gtk.css`; dark values in `@media (prefers-color-scheme: dark)` (GTK 4.16+); `flatpak override --user --filesystem=xdg-config/gtk-4.0:ro` | D-7.04-9 |
 | Tested against | `python3 -m unittest discover -s tests`: 419 OK (16 skipped); svelte-check 0 errors and vite build in both apps; vitest 34 OK; `cargo test appearance` in both apps on Linux; the prompt in bash; app screenshots of all four themes with a mocked Tauri. Ptyxis, Files and the shell overlays not run yet (VM) | — |
+
+## 2026-12-09 · More of Hermes (window reading in Wisp chats, cron to phone, backup model, helpers, pictures, Try again)
+
+| What | Value | Decision |
+|---|---|---|
+| Window reading in Wisp chats | `hermes tools enable --platform api_server computer_use` once (`wisp-engine-setup` default step 4, `WISP_DEFAULTS_LATEST=4`) | D-2.06-5 |
+| Cron to phone | job `deliver: "local,<app>"`; home channel `<APP>_HOME_CHANNEL` in `~/.hermes/.env` via `hermes config set` | D-4.03-8 |
+| Backup model | `fallback_providers: [{provider, model}]` in config.yaml, through `hermes serve` `PUT /api/config` | D-4.04-9 |
+| Helpers | `delegation.provider`, `.model`, `.reasoning_effort`, `.max_concurrent_children` (1–10), `.max_iterations` (10–1000) | D-4.04-9 |
+| Pictures | Hermes's `image_gen` toolset; `hermes serve` `/api/tools/toolsets/image_gen/{config,models,env,provider,model}`; off = `image_gen` in `agent.disabled_toolsets`; makers "OpenAI (Codex auth)", "OpenAI" (OPENAI_API_KEY), "OpenRouter (image)" (OPENROUTER_API_KEY), "FAL.ai" (FAL_KEY) | D-4.04-9 |
+| Try again / Edit | `/usr/libexec/wisp/wisp-chat-undo` with Hermes's Python: `persistence_assembly.open_persistence(profile_scope())`, `messages.read_transcript`, `messages.deactivate_message` | D-3.01-8 |
+| Tested against | Hermes v0.23.6 live in the cloud with a stand-in model (API server on 8642, `hermes serve`); `cargo test --lib` 91 OK; svelte-check 0 errors; vitest 44 OK; Python tests for engine-setup and chat-undo | — |
