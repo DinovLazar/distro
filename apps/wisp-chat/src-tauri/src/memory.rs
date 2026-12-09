@@ -1,5 +1,11 @@
-//! Memory (Phase 4.05): what Will remembers between chats. Off by default
-//! (D-0.00-6); `wisp-engine-setup` writes it off into a new Hermes config.
+//! Memory (Phase 4.05): what Will remembers between chats. On by default
+//! since Phase 6.03 (D-6.03-4; it was off, D-0.00-6): `wisp-engine-setup`
+//! turns it on once in every account (its default step 3).
+//!
+//! The same switch covers Will's recent memory, `~/Will/Current.md` (Phase
+//! 6.03, D-6.03-1): what you and Will did lately, one line per chat, kept by
+//! the `wisp-recent` Hermes plugin. The page shows its newest lines
+//! (`recent_work`), opens the file, and "Forget everything" empties it too.
 //!
 //! Will's memory is Hermes Agent's built-in memory, kept on this PC only
 //! (D-4.05-3): two short notebooks in `$HERMES_HOME/memories/`, `USER.md`
@@ -386,10 +392,122 @@ pub async fn forget_memory(book: String, old: String) -> Result<Notebook, Engine
     forget_in(&memories_dir(), book, limit_of(&s, book), &old)
 }
 
-/// Forget everything in both notebooks. Old chats are not touched.
+/// Forget everything in both notebooks and the list of what you did lately.
+/// Old chats, and older weeks in ~/Will/History, are not touched.
 #[tauri::command]
 pub fn forget_all_memory() -> Result<(), EngineError> {
-    forget_all_in(&memories_dir())
+    forget_all_in(&memories_dir())?;
+    forget_recent(&current_md())
+}
+
+// --- Recent memory (Phase 6.03) ----------------------------------------------------
+
+fn current_md() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Will").join("Current.md")
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct RecentLine {
+    /// The day's heading, "Wednesday 9 December 2026".
+    day: String,
+    /// The line without its leading "- " and its chat mark.
+    text: String,
+}
+
+fn without_comments(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        rest = match rest[start..].find("-->") {
+            Some(end) => &rest[start + end + 3..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    out.trim().to_string()
+}
+
+/// The newest lines of a Current.md, at most `max`.
+fn recent_lines(text: &str, max: usize) -> Vec<RecentLine> {
+    let mut out = Vec::new();
+    let mut day: Option<String> = None;
+    let mut in_comment = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if in_comment {
+            in_comment = !t.contains("-->");
+            continue;
+        }
+        if t.starts_with("<!--") && !t.contains("-->") {
+            in_comment = true;
+            continue;
+        }
+        if let Some(h) = t.strip_prefix("## ") {
+            day = Some(h.trim().to_string());
+        } else if let (Some(d), Some(item)) = (&day, t.strip_prefix("- ")) {
+            let text = without_comments(item);
+            if !text.is_empty() {
+                out.push(RecentLine { day: d.clone(), text });
+                if out.len() >= max {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Empty the days of a Current.md and keep its header, under the lock the
+/// wisp-recent plugin takes (`.Current.md.lock`, flock).
+fn forget_recent(path: &Path) -> Result<(), EngineError> {
+    if path.is_symlink() || !path.is_file() {
+        return Ok(());
+    }
+    let lock_path = path.with_file_name(".Current.md.lock");
+    let f = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&lock_path)
+        .map_err(|e| EngineError::Failed(format!("Couldn't open Will's recent memory: {e}")))?;
+    // SAFETY: a plain flock on a file descriptor we own, released on close.
+    if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } != 0 {
+        return Err(EngineError::Failed("Couldn't lock Will's recent memory.".into()));
+    }
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let header: String = text
+        .lines()
+        .take_while(|l| !l.starts_with("## "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let tmp = path.with_file_name(format!(".Current.md.{}.tmp", std::process::id()));
+    let fail = |e: std::io::Error| EngineError::Failed(format!("Couldn't empty Will's recent memory: {e}"));
+    std::fs::write(&tmp, header.trim_end().to_string() + "\n").map_err(fail)?;
+    std::fs::rename(&tmp, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        fail(e)
+    })
+}
+
+/// The newest lines of what you and Will did lately, for the Memory page.
+#[tauri::command]
+pub fn recent_work() -> Vec<RecentLine> {
+    recent_lines(&std::fs::read_to_string(current_md()).unwrap_or_default(), 8)
+}
+
+/// Open ~/Will/Current.md in the text editor.
+#[tauri::command]
+pub fn open_recent_work() -> Result<(), EngineError> {
+    let path = current_md();
+    if !path.is_file() {
+        return Err(EngineError::Failed("There’s nothing in Will’s recent memory yet.".into()));
+    }
+    tauri_plugin_opener::open_path(&path, None::<&str>)
+        .map_err(|e| EngineError::Failed(format!("Couldn’t open the file ({e}).")))
 }
 
 #[cfg(test)]
@@ -459,5 +577,30 @@ mod tests {
         assert!(settings_from(&json!({})).on, "Hermes's own default is on");
         assert!(settings_from(&Value::Null).on, "no memory settings at all: Hermes's default too");
         assert!(Book::parse("../x").is_err());
+    }
+
+    #[test]
+    fn recent_lines_are_read_newest_first() {
+        let text = "# What you and Will did lately\n\n<!--\n## not a day\n- not a line\n-->\n\n\
+## Wednesday 9 December 2026\n\n- 14:10 · Cat website (~/Projects/Cat website): added a Contact tab; done. <!-- chat:a1 -->\n\
+- 09:00 · Mine\n\n## Tuesday 8 December 2026\n\n- 18:00 · Forest theme; done.\n";
+        let lines = recent_lines(text, 2);
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].day, "Wednesday 9 December 2026");
+        assert_eq!(lines[0].text, "14:10 · Cat website (~/Projects/Cat website): added a Contact tab; done.");
+        assert_eq!(lines[1].text, "09:00 · Mine");
+        assert_eq!(recent_lines(text, 8).len(), 3);
+    }
+
+    #[test]
+    fn forgetting_recent_work_keeps_the_header() {
+        let dir = std::env::temp_dir().join(format!("wisp-recent-forget-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("Current.md");
+        std::fs::write(&file, "# Title\n\n<!-- about -->\n\n## Wednesday 9 December 2026\n\n- 14:10 · x\n").unwrap();
+        forget_recent(&file).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "# Title\n\n<!-- about -->\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

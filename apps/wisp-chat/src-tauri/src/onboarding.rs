@@ -553,8 +553,9 @@ pub fn intro_instructions(step: &str) -> Option<String> {
             on Careful you ask before almost everything, on Balanced (the usual choice) you ask before anything risky, \
             on Free you only ask before deleting things, admin steps and payments. Keep it short; Wisp shows the three choices.",
         "careful" => "Confirm the level they picked in one sentence. Then ask whether you should remember things about them \
-            between chats. Say that memory stays off unless they say yes, and that they can read and change everything \
-            you remember in ~/Will/Memory.",
+            between chats, and keep a short list of what you did together lately (~/Will/Current.md), so they never have to \
+            explain twice. Say that memory is on unless they say no, and that they can read and change everything you \
+            remember in ~/Will.",
         "memory" => "Confirm their memory choice in one sentence. Then say that everything they told you is saved in ~/Will, \
             where they can read and change it any time, and ask if they would like you to do something for them right now. \
             Wisp shows a few ideas. This is the last question of the introduction.",
@@ -570,7 +571,7 @@ pub fn intro_fallback(step: &str) -> Option<&'static str> {
         "style" => "Got it. **What should I call you?** And if you like, tell me a little about yourself.",
         "about" => "Nice to meet you! **What will you use this computer for?** Pick as many as you like.",
         "uses" => "Thanks. **How careful should I be?** I always ask before deleting things, admin steps and payments.",
-        "careful" => "Done. **Should I remember things about you between chats?** Memory stays off unless you say yes.",
+        "careful" => "Done. **Should I remember things about you, and what we did lately, between chats?** Memory is on unless you say no.",
         "memory" => "All set. Everything you told me is in **~/Will**, and you can change it any time. **Want me to do something for you now?**",
         _ => return None,
     })

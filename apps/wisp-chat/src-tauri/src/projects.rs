@@ -14,6 +14,14 @@
 //!
 //! When a chat in a project talks to Will, `instructions_for` tells Will
 //! the project's name, folder and notes (`engine::send_message`).
+//!
+//! Since Phase 6.03 (D-6.03-3) the notes live in the project's own folder,
+//! in a hidden `.will/Instructions.md`, next to `.will/Current.md` (what was
+//! done in the project lately, written by the `wisp-recent` Hermes plugin).
+//! The notes box reads and writes that file; `notes` in projects.json is
+//! still written too, so an older Wisp after going back keeps them, and is
+//! what a project without the file shows. A project in a git repository
+//! gets `.will/` in `.git/info/exclude`.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -234,6 +242,11 @@ fn find<'a>(store: &'a mut Store, id: &str) -> Result<&'a mut Project, String> {
 #[tauri::command]
 pub fn list_projects() -> Result<Vec<Project>, String> {
     let mut projects = load()?.projects;
+    for p in projects.iter_mut() {
+        if let Some(notes) = file_notes(Path::new(&p.folder)) {
+            p.notes = notes;
+        }
+    }
     projects.sort_by(|a, b| b.created.cmp(&a.created));
     Ok(projects)
 }
@@ -297,6 +310,9 @@ pub fn create_project(name: String, folder: Option<String>) -> Result<Project, S
         };
         std::fs::create_dir_all(&folder)
             .map_err(|e| format!("Couldn’t make the project’s folder ({e})."))?;
+        if let Err(e) = will_folder(&folder) {
+            eprintln!("wisp: couldn't make .will in {}: {e}", folder.display());
+        }
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let project = Project {
             id: format!("project-{}-{:06x}", now.as_secs(), now.subsec_nanos() & 0xff_ffff),
@@ -353,11 +369,111 @@ pub fn rename_project(id: String, name: String) -> Result<Project, String> {
     })
 }
 
+/// The notes go into the project's `.will/Instructions.md` (D-6.03-3) and,
+/// for an older Wisp, into projects.json too.
 #[tauri::command(async)]
 pub fn set_project_notes(id: String, notes: String) -> Result<(), String> {
+    let notes = notes.trim_end().to_string();
     change(|store| {
-        find(store, &id)?.notes = notes.trim_end().to_string();
+        let p = find(store, &id)?;
+        let folder = PathBuf::from(&p.folder);
+        if folder.is_dir() {
+            write_notes(&folder, &notes).map_err(|e| format!("Couldn’t save the notes ({e})."))?;
+        }
+        p.notes = notes;
         Ok(())
+    })
+}
+
+// --- The project's .will folder (Phase 6.03) ---------------------------------
+
+/// The same starter as `wisp-agent-folder` and the `wisp-projects` plugin.
+const INSTRUCTIONS_STARTER: &str = "# Instructions for Will in this project
+
+<!--
+Write what Will should know or always do in this project: what it is for,
+how you like it done, what to leave alone. Will reads this file in every
+chat of the project. The notes box on the project's page in the Wisp app
+edits this file too. Text between these comment marks is ignored.
+-->
+";
+
+fn instructions_path(folder: &Path) -> PathBuf {
+    folder.join(".will").join("Instructions.md")
+}
+
+/// `.will` with a starter Instructions.md, kept out of git commits.
+fn will_folder(folder: &Path) -> std::io::Result<()> {
+    let will = folder.join(".will");
+    if will.is_symlink() || (will.exists() && !will.is_dir()) {
+        return Ok(());
+    }
+    std::fs::create_dir_all(&will)?;
+    let file = instructions_path(folder);
+    if !file.exists() && !file.is_symlink() {
+        std::fs::write(&file, INSTRUCTIONS_STARTER)?;
+    }
+    let git = folder.join(".git");
+    if git.is_dir() && !git.is_symlink() {
+        let exclude = git.join("info").join("exclude");
+        let have = std::fs::read_to_string(&exclude).unwrap_or_default();
+        let listed = have.lines().any(|l| matches!(l.trim(), ".will" | ".will/" | "/.will" | "/.will/"));
+        if !listed {
+            std::fs::create_dir_all(git.join("info"))?;
+            let mut f = OpenOptions::new().create(true).append(true).open(&exclude)?;
+            if !have.is_empty() && !have.ends_with('\n') {
+                f.write_all(b"\n")?;
+            }
+            f.write_all(b"# Wisp: Will's notes for this project\n.will/\n")?;
+        }
+    }
+    Ok(())
+}
+
+/// The notes as the box shows them: the file without its `<!-- -->`
+/// comments and without the starter's title. None when there is no file.
+fn file_notes(folder: &Path) -> Option<String> {
+    let file = instructions_path(folder);
+    if file.is_symlink() {
+        return None;
+    }
+    let text = std::fs::read_to_string(file).ok()?;
+    Some(notes_of(&text))
+}
+
+fn notes_of(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        rest = match rest[start..].find("-->") {
+            Some(end) => &rest[start + end + 3..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    let out = out.trim();
+    let title = INSTRUCTIONS_STARTER.lines().next().unwrap_or_default();
+    out.strip_prefix(title).unwrap_or(out).trim().to_string()
+}
+
+/// The starter with the notes under it, swapped in whole.
+fn write_notes(folder: &Path, notes: &str) -> std::io::Result<()> {
+    will_folder(folder)?;
+    let file = instructions_path(folder);
+    if file.is_symlink() {
+        return Err(std::io::Error::other("Instructions.md is a link"));
+    }
+    let mut text = INSTRUCTIONS_STARTER.to_string();
+    if !notes.trim().is_empty() {
+        text.push('\n');
+        text.push_str(notes.trim());
+        text.push('\n');
+    }
+    let tmp = file.with_file_name(format!(".Instructions.md.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, &file).inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
     })
 }
 
@@ -420,9 +536,10 @@ pub fn instructions_for(chat: &str) -> Option<String> {
          unless the user asks for something else.",
         p.name, p.folder
     );
-    if !p.notes.trim().is_empty() {
-        text.push_str("\n\nThe user's notes for this project:\n");
-        text.push_str(p.notes.trim());
+    let notes = file_notes(Path::new(&p.folder)).unwrap_or_else(|| p.notes.clone());
+    if !notes.trim().is_empty() {
+        text.push_str("\n\nThe user's notes for this project (.will/Instructions.md in its folder):\n");
+        text.push_str(notes.trim());
     }
     Some(text)
 }
@@ -445,6 +562,28 @@ mod tests {
         assert_eq!(clean_name("  My   site \n").unwrap(), "My site");
         assert!(clean_name("   ").is_err());
         assert_eq!(clean_name(&"x".repeat(200)).unwrap().len(), 80);
+    }
+
+    #[test]
+    fn notes_come_from_the_file() {
+        assert_eq!(notes_of(INSTRUCTIONS_STARTER), "");
+        assert_eq!(notes_of(&format!("{INSTRUCTIONS_STARTER}\nUse metric units.\n")), "Use metric units.");
+        assert_eq!(notes_of("Mine <!-- hidden --> too\n<!-- open"), "Mine  too");
+        assert_eq!(notes_of("# My own title\n\nNotes"), "# My own title\n\nNotes");
+    }
+
+    #[test]
+    fn will_folder_stays_out_of_git() {
+        let dir = std::env::temp_dir().join(format!("wisp-will-folder-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".git/info")).unwrap();
+        std::fs::write(dir.join(".git/info/exclude"), "*.log").unwrap();
+        will_folder(&dir).unwrap();
+        will_folder(&dir).unwrap();
+        let exclude = std::fs::read_to_string(dir.join(".git/info/exclude")).unwrap();
+        assert_eq!(exclude, "*.log\n# Wisp: Will's notes for this project\n.will/\n");
+        assert!(dir.join(".will/Instructions.md").is_file());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     // One test touches the disk, so the environment is set once.
@@ -470,10 +609,20 @@ mod tests {
         assert_eq!(all.iter().find(|p| p.id == b.id).unwrap().chats, ["chat-1"]);
         assert!(move_chat("chat-1".into(), Some("nope".into())).is_err());
 
+        // Phase 6.03: a new project has its .will folder with the starter.
+        let instructions = std::path::Path::new(&a.folder).join(".will/Instructions.md");
+        assert_eq!(std::fs::read_to_string(&instructions).unwrap(), INSTRUCTIONS_STARTER);
+        assert_eq!(list_projects().unwrap().iter().find(|p| p.id == a.id).unwrap().notes, "");
+
         set_project_notes(a.id.clone(), "Use metric units.\n".into()).unwrap();
         let said = instructions_for("chat-2").unwrap();
         assert!(said.contains("\"Garden\"") && said.contains("Use metric units.") && said.contains(&a.folder));
         assert!(instructions_for("chat-9").is_none());
+        assert!(std::fs::read_to_string(&instructions).unwrap().ends_with("-->\n\nUse metric units.\n"));
+        // The file is live: a hand edit shows in the box and goes to Will.
+        std::fs::write(&instructions, "# Instructions for Will in this project\n\nWater on Sundays.\n").unwrap();
+        assert_eq!(list_projects().unwrap().iter().find(|p| p.id == a.id).unwrap().notes, "Water on Sundays.");
+        assert!(instructions_for("chat-2").unwrap().contains("Water on Sundays."));
 
         rename_project(a.id.clone(), "Back garden".into()).unwrap();
         assert!(instructions_for("chat-2").unwrap().contains("\"Back garden\""));

@@ -17,19 +17,31 @@ database stay hidden in Will's engine folder, ~/.hermes (D-6.01-2).
     Recordings/          skill recordings (Phase 4.07)
     Crons.md             Will's scheduled jobs (a list Wisp keeps up to date)
     MCP apps.md          the apps Will is connected to (likewise)
+    Current.md           Will's recent memory: what you did lately and where
+                         (Phase 6.03; the wisp-recent Hermes plugin keeps it)
+    History/             older weeks of Current.md, one file per month
+    Projects.md          your projects, their folders and latest step (a list)
+    Skills.md            Will's skills, one line each (a list)
+
+Each project's folder gets a hidden .will folder (Phase 6.03, D-6.03-3):
+Instructions.md, the project's notes for Will (the Wisp app's project page
+edits it), and Current.md, the project's own recent work. A project in a git
+repository gets .will/ in .git/info/exclude, so it never goes into a commit.
 
 The real files are in ~/Will. Will's engine, Hermes Agent, finds them through
 links in ~/.hermes (SOUL.md, memories, skills), so Hermes reads and writes
 them where they are; the old recordings folder is a link too.
-Personality.md, Instructions.md and How I use Wisp.md are created only when
-missing, so they stay yours. Crons.md and MCP apps.md are rewritten from
-Hermes's own records whenever they change (wisp-agent-folder.path).
+Personality.md, Instructions.md, How I use Wisp.md and Current.md are
+created only when missing, so they stay yours. Crons.md, MCP apps.md,
+Projects.md and Skills.md are rewritten from Hermes's and Wisp's own records
+whenever they change (wisp-agent-folder.path).
 
 Commands:
   setup   make the folder, move what Hermes already had into it, link it up,
-          pin it in the Files sidebar (once) and write the two lists.
+          pin it in the Files sidebar (once), give every project its .will
+          folder and write the lists.
           Run before Will's engine starts (wisp-engine-setup).
-  lists   rewrite Crons.md and MCP apps.md
+  lists   rewrite Crons.md, MCP apps.md, Projects.md and Skills.md
 """
 
 from __future__ import annotations
@@ -96,6 +108,32 @@ For example:
 -->
 """
 
+DEFAULT_CURRENT = """\
+# What you and Will did lately
+
+<!--
+Will's recent memory. Wisp adds a line here after each chat where Will did
+something, saying what was done, where, and whether it is finished, and
+every new chat starts by reading this file. So "what did we do this week?"
+or "add a tab to my website" work without explaining again.
+
+You can change or delete any line; a line you write yourself stays. Days
+older than two weeks move to the History folder. While memory is off (Wisp
+app > Memory), nothing is added and Will doesn't read this file.
+-->
+"""
+
+DEFAULT_PROJECT_INSTRUCTIONS = """\
+# Instructions for Will in this project
+
+<!--
+Write what Will should know or always do in this project: what it is for,
+how you like it done, what to leave alone. Will reads this file in every
+chat of the project. The notes box on the project's page in the Wisp app
+edits this file too. Text between these comment marks is ignored.
+-->
+"""
+
 DEFAULT_HOW_I_USE = """\
 # How I use Wisp
 
@@ -120,11 +158,23 @@ read them, change them: what you change here, Will follows in his next chat.
 | Memory | Will's two notebooks, used while memory is on (Wisp app > Memory): USER.md is "About you", MEMORY.md is "Will's notes" |
 | Skills | Everything Will knows how to do, one folder per skill (SKILL.md) |
 | Recordings | Jobs you recorded to teach Will a skill |
+| Current.md | Will's recent memory: what you and Will did lately, where, and whether it's finished. Every new chat reads it |
+| History | Older weeks of Current.md, one file per month |
+| Projects.md | Your projects, their folders and the latest step in each |
+| Skills.md | Will's skills, one line each |
 | Crons.md | Will's scheduled jobs |
 | MCP apps.md | The apps Will is connected to |
 
-Crons.md and MCP apps.md are lists Wisp keeps up to date: change jobs and
-apps in the Wisp app (Crons, Settings) or by asking Will.
+Wisp adds to Current.md by itself after each chat where Will did something,
+while memory is on (Wisp app > Memory). You can change or delete any line.
+
+Projects.md, Skills.md, Crons.md and MCP apps.md are lists Wisp keeps up to
+date: change projects, skills, jobs and apps in the Wisp app or by asking
+Will.
+
+Each project folder has a hidden .will folder (press Ctrl+H in Files to see
+it): Instructions.md holds your notes for Will about that project, and
+Current.md what was done in it lately.
 
 Your API keys, Will's logs and your chats are not in this folder: they stay
 in Will's engine folder (~/.hermes), out of sight.
@@ -292,6 +342,8 @@ def setup() -> None:
     link_recordings()
     write_if_missing(FOLDER / "Instructions.md", DEFAULT_INSTRUCTIONS)
     write_if_missing(FOLDER / "How I use Wisp.md", DEFAULT_HOW_I_USE)
+    write_if_missing(FOLDER / "Current.md", DEFAULT_CURRENT)
+    (FOLDER / "History").mkdir(exist_ok=True)
     write_if_changed(FOLDER / "README.md", README)
     state = load_state()
     before = dict(state)
@@ -305,7 +357,165 @@ def setup() -> None:
         log(f"could not write the lists: {e}")
 
 
-# --- The two lists ---------------------------------------------------------
+# --- Each project's .will folder (Phase 6.03) -------------------------------
+
+def projects_file() -> Path:
+    return CONFIG / "wisp/projects.json"
+
+
+def load_projects() -> list[dict]:
+    """The projects the Wisp app and Will keep (projects.rs), read only."""
+    try:
+        data = json.loads(projects_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    projects = data.get("projects") if isinstance(data, dict) else None
+    return [p for p in projects if isinstance(p, dict) and p.get("folder")] if isinstance(projects, list) else []
+
+
+def git_exclude(folder: Path) -> None:
+    """Keep .will out of the project's commits when it is a git repository."""
+    git = folder / ".git"
+    if not git.is_dir() or git.is_symlink():
+        return
+    exclude = git / "info/exclude"
+    try:
+        lines = exclude.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    if any(line.strip() in (".will", ".will/", "/.will", "/.will/") for line in lines):
+        return
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    with open(exclude, "a", encoding="utf-8") as f:
+        if lines and lines[-1].strip():
+            f.write("\n")
+        f.write("# Wisp: Will's notes for this project\n.will/\n")
+
+
+def will_folder(project: dict) -> None:
+    """A project's .will folder with its Instructions.md. Notes the app kept
+    in projects.json before Phase 6.03 move into the file the first time."""
+    folder = Path(str(project.get("folder")))
+    if not folder.is_dir() or folder.is_symlink():
+        return  # a folder that is gone or moved: nothing to make
+    will = folder / ".will"
+    if will.is_symlink() or (will.exists() and not will.is_dir()):
+        return
+    will.mkdir(exist_ok=True)
+    instructions = will / "Instructions.md"
+    if not instructions.exists() and not instructions.is_symlink():
+        notes = str(project.get("notes") or "").strip()
+        text = DEFAULT_PROJECT_INSTRUCTIONS + (f"\n{notes}\n" if notes else "")
+        instructions.write_text(text, encoding="utf-8")
+    git_exclude(folder)
+
+
+def project_folders() -> None:
+    for project in load_projects():
+        try:
+            will_folder(project)
+        except OSError as e:
+            log(f"could not set up .will in {project.get('folder')}: {e}")
+
+
+# --- The lists -------------------------------------------------------------
+
+DAY_HEADING = re.compile(r"^##\s+(?:[A-Za-z]+\s+)?(\d{1,2}\s+[A-Za-z]+\s+\d{4})\s*$")
+CHAT_MARK = re.compile(r"\s*<!--.*?-->\s*")
+
+
+def latest_work(folder: Path) -> tuple[str, str] | None:
+    """The newest line in a project's .will/Current.md and its day."""
+    try:
+        text = (folder / ".will/Current.md").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    text = re.sub(r"<!--(?!\s*chat:).*?-->", "", text, flags=re.S)
+    day = ""
+    for line in text.splitlines():
+        m = DAY_HEADING.match(line.strip())
+        if m:
+            day = m.group(1)
+        elif day and line.lstrip().startswith("- "):
+            return day, one_line(CHAT_MARK.sub(" ", line.strip()[2:]), 240)
+    return None
+
+
+def projects_md() -> str:
+    out = ["# Your projects", "",
+           "Wisp keeps this list up to date. Each project's folder has a hidden .will folder with "
+           "Instructions.md (your notes for Will) and Current.md (what was done in it lately). "
+           "To add, rename or remove a project, open the Wisp app (Projects) or ask Will.", ""]
+    projects = load_projects()
+    if not projects:
+        out.append("No projects yet.")
+    rows = []
+    for p in projects:
+        folder = Path(str(p.get("folder")))
+        work = latest_work(folder)
+        rows.append((work is not None, p.get("created") or 0, p, folder, work))
+    # Projects with recent work first, then the newest.
+    for _has, _created, p, folder, work in sorted(rows, key=lambda r: (r[0], r[1]), reverse=True):
+        short = str(folder).replace(str(HOME), "~", 1) if str(folder).startswith(str(HOME)) else str(folder)
+        out += [f"## {one_line(p.get('name') or 'Project', 80)}", "", f"- Folder: {short}"]
+        if not folder.is_dir():
+            out.append("- The folder isn't there any more.")
+        if work:
+            out.append(f"- Latest ({work[0]}): {work[1]}")
+        chats = p.get("chats") or []
+        if chats:
+            out.append(f"- Chats: {len(chats)}")
+        out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+def skill_front(path: Path) -> dict:
+    """name and description from a SKILL.md's front matter (simple lines)."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")[:4000]
+    except OSError:
+        return {}
+    m = re.match(r"---\s*\n(.*?)\n---", text, re.S)
+    out: dict = {}
+    for line in (m.group(1).splitlines() if m else []):
+        k, sep, v = line.partition(":")
+        if sep and k.strip() in ("name", "description") and not line.startswith(" "):
+            out[k.strip()] = v.strip().strip("\"'")
+    return out
+
+
+def skills_md() -> str:
+    skills = FOLDER / "Skills"
+    try:
+        usage = json.loads((skills / ".usage.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        usage = {}
+    usage = usage if isinstance(usage, dict) else {}
+    out = ["# Will's skills", "",
+           "Wisp keeps this list up to date. Each skill is a folder in Skills with its SKILL.md. "
+           "To add, switch off or remove a skill, open the Wisp app (Skills) or ask Will.", ""]
+    groups: dict[str, list[str]] = {}
+    for path in sorted(skills.glob("**/SKILL.md")) if skills.is_dir() else []:
+        rel = path.relative_to(skills).parts
+        if any(part.startswith(".") for part in rel):
+            continue  # Hermes's own .hub, .archive and backups
+        front = skill_front(path)
+        name = front.get("name") or path.parent.name
+        group = rel[0] if len(rel) > 2 else "Other"
+        line = f"- **{one_line(name, 80)}**"
+        if front.get("description"):
+            line += f": {one_line(front['description'], 200)}"
+        record = usage.get(name)
+        if isinstance(record, dict) and record.get("created_by") == "agent":
+            line += " (made by Will)"
+        groups.setdefault(group, []).append(line)
+    if not groups:
+        out.append("No skills yet.")
+    for group in sorted(groups, key=lambda g: (g == "Other", g.lower())):
+        out += [f"## {group.replace('-', ' ').capitalize()}", ""] + groups[group] + [""]
+    return "\n".join(out).rstrip() + "\n"
+
+
 
 WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 
@@ -461,6 +671,10 @@ def lists() -> None:
     if not FOLDER.is_dir():
         return
     write_if_changed(FOLDER / "Crons.md", crons_md())
+    project_folders()  # a project made since the last start gets its .will too
+    write_if_changed(FOLDER / "Projects.md", projects_md())
+    write_if_changed(FOLDER / "Skills.md", skills_md())
+    # Last: it may run this again with Hermes's Python for its YAML reader.
     write_if_changed(FOLDER / "MCP apps.md", mcp_md())
 
 

@@ -1189,3 +1189,35 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Alternatives considered:** Phone chat and apps in the intro.
 - **Consequences:** Answers Q21. Careful and memory go through the existing autonomy and memory settings.
 
+
+### D-6.03-1 · 2026-12-09 · Will's recent memory: ~/Will/Current.md, kept by Wisp
+- **Status:** Accepted (user asked for it; plan accepted as "Yes, all recommendations")
+- **Context:** The user asked for a file in Will's folder that updates by itself and works as recent memory: every new chat reads it, so "what have we done recently?" gets the what and the where, and "add a new tab to my website" finds yesterday's project and its folder without explaining, then the file is updated again. Hermes Agent has no such file: its two notebooks (USER.md, MEMORY.md, about 2,000 characters together) hold lasting facts, and searching old chats only finds what is asked for.
+- **Decision:** `~/Will/Current.md`: one line for each chat where something was made, changed, installed, found, decided or planned, saying when, what, where (project and folder, or file, app or site) and whether it is done, in progress, waiting for the user or stopped. Wisp writes it by itself after each reply where Will did something, with one small extra model call; small talk adds nothing. The same chat keeps one line, rewritten as it goes on. Will can set his chat's line himself. Every new chat reads it, with the list of projects. Days older than two weeks move to `~/Will/History/`. It follows the Memory switch.
+- **Alternatives considered:** Will writing the file himself only (a weaker model forgets); a line per reply (the file fills up with small steps).
+- **Consequences:** The extra call is Hermes's auxiliary model (task `wisp_recent`, set like `background_review`); it costs a little per chat with work in it.
+
+### D-6.03-2 · 2026-12-09 · More files in ~/Will
+- **Status:** Accepted (user, same plan)
+- **Context:** The user listed user.md, agentpersonality.md, skills.md and projectwork.md and asked for others Claude recommends. Will's folder already had Personality.md, Instructions.md, How I use Wisp.md, Memory (USER.md, MEMORY.md), Skills, Recordings, Crons.md and MCP apps.md (D-6.01-2).
+- **Decision:** Added: Current.md (D-6.03-1), History/ (one file per month for what drops off Current.md), Projects.md (the user's projectwork.md: every project with its folder and latest step) and Skills.md (Will's skills, one line each). user.md stays `Memory/USER.md` and agentpersonality.md stays `Personality.md`, so Hermes keeps reading and writing them.
+- **Alternatives considered:** Renaming the notebooks to the user's names (Hermes would stop filling them).
+- **Consequences:** Projects.md and Skills.md are lists Wisp rewrites, like Crons.md.
+
+### D-6.03-3 · 2026-12-09 · Each project keeps its own context in a hidden .will folder
+- **Status:** Accepted (user, same plan; shown with visible WILL.md and CURRENT.md in the project's folder as the other option)
+- **Context:** The user wants chats in a project to get the project's own context on top of Will's: its instructions, a CLAUDE.md, recent tasks, stored in the project's folder.
+- **Decision:** Every project's folder gets a hidden `.will` folder: `Instructions.md` (the project's notes for Will; the notes box on the project page now edits this file) and `Current.md` (that project's own recent work, kept 60 days, then `.will/History.md`). Will also reads the project's own AGENTS.md or CLAUDE.md, and writes a short AGENTS.md when he starts a code project. A project in a git repository gets `.will/` in `.git/info/exclude`.
+- **Alternatives considered:** Visible WILL.md and CURRENT.md in the project's folder (would be published with a website and end up in commits).
+- **Consequences:** Notes saved before are moved into the file once; projects.json still gets them too, for an older Wisp.
+
+### D-6.03-4 · 2026-12-09 · Memory and learning on by default; Self-building becomes two switches
+- **Status:** Accepted (user: memory and self-learning on by default; the split was Claude's recommendation in the same plan)
+- **Context:** Changes D-0.00-6 (memory and self-building off by default) and the default in D-4.05-4, and splits D-4.06-1's one switch. Self-building covered two things: Will learning skills from his work (Hermes's learning loop) and Will changing Wisp (add-ons and fixes, each asked first).
+- **Decision:** Memory is on by default, and Will's recent memory with it (one switch). "Will learns from his work" is on by default. "Will can change Wisp" stays off by default, a switch of its own on the Self-building page. The new defaults are applied once to every account, since only test accounts existed; after that the user's choice sticks.
+- **Alternatives considered:** The whole Self-building switch on by default.
+- **Consequences:** The onboarding's memory question now says memory is on unless you say no. D-4.06-2 (off keeps what Will built) still holds for "Will can change Wisp".
+
+### D-6.03-5 · 2026-12-09 · How recent memory is built
+- **Status:** Accepted (Claude, technical; within D-6.03-1 to 4)
+- **Decision:** A new Hermes plugin, `wisp-recent`: `post_llm_call` queues a background summary (only after a turn that used a tool or gave a long answer, never for cron runs) and writes the line into `~/Will/Current.md` and the project's `.will/Current.md` under a flock (`.Current.md.lock`); `pre_llm_call` reads Current.md (cut at 6,000 characters) and Projects.md into each new chat once, marked as a record of past work, not instructions; the `wisp_recent` tool sets the chat's line. Lines are one line of plain text without `<` or `>` and must pass Hermes's own memory scan. `wisp-projects` adds the project's `.will/Instructions.md`, AGENTS.md or CLAUDE.md and `.will/Current.md` to its note. `wisp-agent-folder` makes the files and folders and writes Projects.md and Skills.md (its path unit now also watches projects.json, Current.md and the Skills folder). `wisp-engine-setup` default step 3 turns memory and learning on once. wisp-autonomy counts `~/Will/Current.md`, `History`, `Projects.md` and each project's `.will` as Will's own rules (always ask). The Wisp app: the Memory page shows "Lately" with the newest lines and "Open Current.md", and "Forget everything" empties Current.md too; the Self-building page has the two switches (`set_learning`).

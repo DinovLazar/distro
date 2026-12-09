@@ -101,7 +101,7 @@
         if (!memoryTold) memoryState(on);
       }),
       getSelfBuilding().then((sb) => {
-        if (!buildTold) buildState(sb.on);
+        if (!buildTold) buildState(sb.on || sb.learning !== false);
       }),
     ]).then(() => (checking = false));
   });

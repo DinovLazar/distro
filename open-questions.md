@@ -88,4 +88,4 @@ Options listed here are starting points to research when the question comes up, 
 | — | Architectures | x86_64 only | D-0.00-2 |
 | — | Where development happens | Mac; VM testing on the Ubuntu PC | D-0.00-3 |
 | — | Open source and public repo | Yes; licence open | D-0.00-4 |
-| — | Memory and self-building default | Off | D-0.00-6 |
+| — | Memory and self-building default | Memory and learning on, Will changing Wisp off | D-0.00-6, changed by D-6.03-4 |

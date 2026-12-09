@@ -1,16 +1,17 @@
 //! Self-building (Phase 4.06): Will improves Wisp and himself (D-4.06-1).
-//! Off by default (D-0.00-6).
 //!
-//! One switch covers both halves:
-//! - Wisp: what Will builds in his workshop and you approved, made live by
-//!   `/usr/libexec/wisp/wisp-workshop` (each change a git commit there, so
-//!   any of them can be undone). The switch is
-//!   `~/.config/wisp/self-building.json`; the `wisp-self-building` Hermes
-//!   plugin gives Will his build tools only while it is on.
-//! - Himself: Hermes's learning loop, saving and polishing skills on his
-//!   own after long tasks (`skills.creation_nudge_interval`) and tidying old
-//!   ones (`curator.enabled`), set through Hermes's settings backend like the
-//!   memory switch (D-4.05-4).
+//! Two switches since Phase 6.03 (D-6.03-4), one for each half:
+//! - "Will can change Wisp", off by default: what Will builds in his
+//!   workshop and you approved, made live by `/usr/libexec/wisp/wisp-workshop`
+//!   (each change a git commit there, so any of them can be undone). The
+//!   switch is `~/.config/wisp/self-building.json`; the `wisp-self-building`
+//!   Hermes plugin gives Will his build tools only while it is on.
+//! - "Will learns from his work", on by default: Hermes's learning loop,
+//!   saving and polishing skills on his own after long tasks
+//!   (`skills.creation_nudge_interval`) and tidying old ones
+//!   (`curator.enabled`), set through Hermes's settings backend like the
+//!   memory switch (D-4.05-4). `wisp-engine-setup` turns it on once (its
+//!   default step 3).
 //!
 //! The page reads the workshop only, so opening it never wakes Hermes's
 //! settings backend.
@@ -70,33 +71,54 @@ fn learning(on: bool) -> Value {
     }})
 }
 
-/// Whether self-building is on, and every change Will made, newest first.
-#[tauri::command]
-pub async fn self_building() -> Result<Value, EngineError> {
-    workshop(&["status"]).await
+/// Whether learning is on, from Hermes's `skills` settings: an interval of
+/// 0 is off; no setting is Hermes's own default, on.
+fn learning_from(skills: &Value) -> bool {
+    skills.get("creation_nudge_interval").and_then(Value::as_u64).unwrap_or(LEARNING_INTERVAL) > 0
 }
 
-/// Self-building on or off. Off keeps what Will already built (D-4.06-2).
-///
-/// On: learning goes first: if Hermes can't take it, nothing has changed.
-/// Then the workshop switch, which gives Will his build tools.
-///
-/// Off goes the other way round (CHB-08): the workshop switch first, so the
-/// build tools refuse at once, even when Hermes's settings backend can't
-/// start. Learning follows, through the backend or else Hermes's own command
-/// line; a failure there is logged and doesn't undo the Off.
+/// Read through Hermes's own command line, so opening the page never starts
+/// the settings backend. None when it can't be read.
+async fn learning_on() -> Option<bool> {
+    let out = hermes::run(&["config", "get", "skills", "--json"], Duration::from_secs(30)).await.ok()?;
+    if !out.ok {
+        return out.text.contains("Config key not set").then_some(true);
+    }
+    hermes::json(&out.text).map(|v| learning_from(&v))
+}
+
+/// Whether Will may change Wisp (`on`) and learns from his work
+/// (`learning`, null when unknown), and every change he made, newest first.
+#[tauri::command]
+pub async fn self_building() -> Result<Value, EngineError> {
+    let mut status = workshop(&["status"]).await?;
+    if let Value::Object(map) = &mut status {
+        map.insert("learning".into(), learning_on().await.map_or(Value::Null, Value::Bool));
+    }
+    Ok(status)
+}
+
+/// "Will can change Wisp" on or off. Off keeps what Will already built
+/// (D-4.06-2) and makes his build tools refuse at once.
 #[tauri::command]
 pub async fn set_self_building(on: bool) -> Result<Value, EngineError> {
-    if on {
-        backend::send(reqwest::Method::PUT, "/api/config", learning(true)).await?;
-        return workshop(&["on"]).await;
+    workshop(&[if on { "on" } else { "off" }]).await
+}
+
+/// "Will learns from his work" on or off (D-6.03-4). Off must work even when
+/// Hermes's settings backend can't start (CHB-08): then it goes through
+/// Hermes's own command line and an engine restart.
+#[tauri::command]
+pub async fn set_learning(on: bool) -> Result<(), EngineError> {
+    match backend::send(reqwest::Method::PUT, "/api/config", learning(on)).await {
+        Ok(_) => Ok(()),
+        Err(e) if on => Err(e),
+        Err(e) => {
+            eprintln!("wisp: learning off: Will's settings didn't answer ({e:?}); using Hermes's command line");
+            learning_off_by_command_line().await;
+            Ok(())
+        }
     }
-    let status = workshop(&["off"]).await;
-    if let Err(e) = backend::send(reqwest::Method::PUT, "/api/config", learning(false)).await {
-        eprintln!("wisp: self-building off: Will's settings didn't answer ({e:?}); using Hermes's command line");
-        learning_off_by_command_line().await;
-    }
-    status
 }
 
 /// Learning off through `hermes config set`, then an engine restart so it
@@ -153,5 +175,13 @@ mod tests {
         let off = learning(false);
         assert_eq!(off["config"]["skills"]["creation_nudge_interval"], 0);
         assert_eq!(off["config"]["curator"]["enabled"], false);
+    }
+
+    #[test]
+    fn learning_reads_hermes_settings() {
+        assert!(learning_from(&json!({})));
+        assert!(learning_from(&json!({"creation_nudge_interval": 10})));
+        assert!(!learning_from(&json!({"creation_nudge_interval": 0})));
+        assert!(learning_from(&Value::Null));
     }
 }

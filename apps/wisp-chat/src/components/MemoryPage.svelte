@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Memory (Phase 4.05): what Will remembers between chats. Off by default
-  // (D-0.00-6). One switch; with it on, Will writes its own notes as you
-  // chat (D-4.05-1). Everything it remembers is Hermes's two small
+  // Memory (Phase 4.05): what Will remembers between chats. On by default
+  // since D-6.03-4. One switch; with it on, Will writes its own notes as you
+  // chat (D-4.05-1), and Wisp keeps his recent memory, ~/Will/Current.md
+  // (D-6.03-1), whose newest lines show under "Lately". Everything it remembers is Hermes's two small
   // notebooks on this PC (D-4.05-3), "About you" and "Will's notes", shown
   // here line by line to read, change or forget, or to add to. Searching
   // old chats is not memory and stays on (D-4.05-2). The work happens in
@@ -14,7 +15,10 @@
     forgetAllMemory,
     forgetMemory,
     getMemory,
+    getRecentWork,
+    openRecentWork,
     setMemory,
+    type RecentLine,
     type BookId,
     type Memory,
     type Notebook,
@@ -25,6 +29,7 @@
   let { onState }: { onState?: (on: boolean) => void } = $props();
 
   let memory = $state<Memory | null>(null);
+  let recent = $state<RecentLine[]>([]);
   let problem = $state("");
   let switching = $state(false);
   let saving = $state(false);
@@ -61,6 +66,7 @@
       memory = await getMemory();
       onState?.(memory.on);
       problem = "";
+      recent = await getRecentWork().catch(() => []);
     } catch (e) {
       problem = asEngineError(e).message;
     }
@@ -187,6 +193,14 @@
     }
   }
 
+  async function openRecent() {
+    try {
+      await openRecentWork();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    }
+  }
+
   const full = (nb: Notebook) => Math.min(100, Math.round((nb.used / Math.max(1, nb.limit)) * 100));
 </script>
 
@@ -218,9 +232,11 @@
       </div>
       <p class="explain">
         {#if memory?.on}
-          Will keeps short notes about you and your computer as you chat, and reads them at the start of every new chat.
+          Will keeps short notes about you and your computer as you chat, and a list of what you did lately and where,
+          and reads both at the start of every new chat.
         {:else}
-          Turn it on and Will keeps short notes about you and your computer, so you don’t have to say things twice.
+          Turn it on and Will keeps short notes about you and your computer, and a list of what you did lately, so you
+          don’t have to say things twice.
         {/if}
         They stay on this PC.
       </p>
@@ -232,6 +248,23 @@
       {#if !memory.on && count > 0}
         <p class="hp-note">Memory is off, so Will isn’t reading or adding to these notes. They stay until you forget them.</p>
       {/if}
+
+      <h3 class="hp-section">Lately</h3>
+      <p class="hp-sub pad">What you and Will did lately and where. Wisp adds a line after each chat where Will did something.</p>
+      <div class="hp-list">
+        {#each recent as r, i (i)}
+          {#if i === 0 || recent[i - 1].day !== r.day}<p class="hp-sub pad day">{r.day}</p>{/if}
+          <div class="hp-row line recent" class:dim={!memory.on}>
+            <span class="hp-desc full">{r.text}</span>
+          </div>
+        {/each}
+        {#if recent.length === 0}
+          <p class="hp-sub pad empty">Nothing yet. After you and Will make or change something, it shows here.</p>
+        {/if}
+      </div>
+      <button class="hp-link" onclick={openRecent}>
+        <Icon name="folder" size={13} /><span>Open Current.md</span>
+      </button>
 
       {#each BOOKS as b (b.id)}
         {@const nb = book(b.id)}
@@ -317,7 +350,7 @@
       {#if count > 0}
         {#if confirmAll}
           <div class="hp-note">
-            Forget everything in both notebooks? Your chats stay.
+            Forget everything in both notebooks and the list of what you did lately? Your chats stay.
             <div class="hp-actions" style="margin-top: 8px">
               <button class="hp-btn small" onclick={() => (confirmAll = false)}>Cancel</button>
               <button class="hp-btn small red" disabled={saving} onclick={forgetAll}>Forget everything</button>
@@ -334,6 +367,7 @@
 </div>
 
 <style>
+  .day { font-size: 11px; padding-top: 4px; }
   .master { gap: 8px; }
   .master .top { display: flex; align-items: center; gap: 10px; }
   .master .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }

@@ -65,6 +65,8 @@ BUILTIN_FREE_FOLDERS = ("~/Projects", "~/Will")
 # It sits in ~/.config/wisp, one of Will's own places, so only the app, or
 # Will's wisp_project tool after these rules checked the folder, adds to it.
 PROJECTS_LIST = ".config/wisp/projects.json"
+# Each project's own notes for Will and its recent work (Phase 6.03).
+PROJECT_WILL = ".will"
 
 
 def project_folders() -> tuple[str, ...]:
@@ -262,6 +264,9 @@ SELF_PLACES = (
     # Will's agent folder (Phase 6.01, D-6.01-4): the files that steer him.
     # His skills and recordings in it are ordinary files.
     "Will/Personality.md", "Will/Instructions.md", "Will/How I use Wisp.md", "Will/Memory",
+    # His recent memory and the list of projects go into every new chat
+    # (Phase 6.03, D-6.03-1): he sets his line with wisp_recent instead.
+    "Will/Current.md", "Will/History", "Will/Projects.md",
     # The Undo for a skill Will saved from a recording (D-4.07-5): if he could
     # rewrite it, Undo would put back a skill he planted (SEC-25).
     ".local/share/wisp/skill-undo",
@@ -368,7 +373,13 @@ class _Bases:
             return out
 
         runtime = _forms(_runtime_dir() + "/wisp")
-        self.self_ = sorted(set(under_home(SELF_PLACES) + env_places(_ENV_SELF) + list(runtime)))
+        # A project's .will folder: its instructions and recent work go into
+        # every chat of the project (Phase 6.03, D-6.03-3), so they are Will's
+        # own rules inside an otherwise free folder.
+        project_will = []
+        for folder in project_folders():
+            project_will.extend(_forms(os.path.join(folder, PROJECT_WILL)))
+        self.self_ = sorted(set(under_home(SELF_PLACES) + env_places(_ENV_SELF) + list(runtime) + project_will))
         self.secret = sorted(set(under_home(SECRET_PLACES) + env_places(_ENV_SECRET)))
         self.secret_read = sorted(set(self.secret) | set(runtime))
         auth = list(_forms(os.path.join(home, ".hermes")))

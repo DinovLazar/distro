@@ -1,5 +1,7 @@
-# Will's agent folder (Phase 6.01): rewrite ~/Will/Crons.md and
-# ~/Will/MCP apps.md whenever Will's engine changes his jobs or his apps.
+# Will's agent folder (Phase 6.01, 6.03): rewrite the lists in ~/Will
+# (Crons.md, MCP apps.md, Projects.md, Skills.md) whenever Will's jobs, apps,
+# projects, skills or recent work change. A project's latest step changes
+# with ~/Will/Current.md, which wisp-recent writes at the same time.
 [Unit]
 Description=Keep the lists in Will's folder up to date
 # Not for system users, such as the login screen's (BLD-16).
@@ -8,6 +10,10 @@ ConditionUser=!@system
 [Path]
 PathChanged=%h/.hermes/cron/jobs.json
 PathChanged=%h/.hermes/config.yaml
+PathChanged=%h/.config/wisp/projects.json
+PathChanged=%h/Will/Current.md
+PathChanged=%h/Will/Skills
+PathChanged=%h/Will/Skills/.usage.json
 Unit=wisp-agent-folder.service
 
 [Install]

@@ -160,6 +160,65 @@ class Tool(Sandbox):
             self.assertFalse((self.home / "Projects/Lost").exists())
 
 
+class WillFolder(Sandbox):
+    """Each project's hidden .will folder (Phase 6.03, D-6.03-3)."""
+
+    def told(self, session_id="chat-1"):
+        out = self.plugin._on_pre_llm_call(session_id=session_id)
+        return out["context"] if out else None
+
+    def test_a_new_project_gets_its_will_folder(self):
+        self.plugin.wisp_project({"action": "start", "name": "Site"}, session_id="chat-1")
+        instructions = self.home / "Projects/Site/.will/Instructions.md"
+        self.assertEqual(instructions.read_text(), self.plugin.INSTRUCTIONS_STARTER)
+
+    def test_kept_out_of_git(self):
+        repo = self.home / "code/app"
+        (repo / ".git/info").mkdir(parents=True)
+        (repo / ".git/info/exclude").write_text("*.log")
+        self.plugin.wisp_project({"action": "start", "name": "App", "folder": "~/code/app"}, session_id="chat-1")
+        self.assertEqual((repo / ".git/info/exclude").read_text(),
+                         "*.log\n# Wisp: Will's notes for this project\n.will/\n")
+
+    def test_undo_takes_the_starter_too_but_not_the_users_notes(self):
+        self.plugin.wisp_project({"action": "start", "name": "Empty"}, session_id="chat-1")
+        (self.home / "Projects/Empty/.will/Current.md").write_text("# log\n")
+        self.assertTrue(self.plugin.wisp_project({"action": "undo"}, session_id="chat-1").find('"folder_removed": true') > 0)
+        self.assertFalse((self.home / "Projects/Empty").exists())
+        self.plugin.wisp_project({"action": "start", "name": "Noted"}, session_id="chat-2")
+        (self.home / "Projects/Noted/.will/Instructions.md").write_text("Use metric units.\n")
+        out = json.loads(self.plugin.wisp_project({"action": "undo"}, session_id="chat-2"))
+        self.assertFalse(out["folder_removed"])
+        self.assertTrue((self.home / "Projects/Noted/.will/Instructions.md").exists())
+
+    def test_project_context_goes_to_will(self):
+        self.plugin.wisp_project({"action": "start", "name": "Site"}, session_id="chat-1")
+        folder = self.home / "Projects/Site"
+        (folder / ".will/Instructions.md").write_text(self.plugin.INSTRUCTIONS_STARTER + "\nUse British English.\n")
+        (folder / "AGENTS.md").write_text("# Site\n\nRun with `npm run dev`.\n")
+        (folder / "CLAUDE.md").write_text("Only one of them is read.\n")
+        (folder / ".will/Current.md").write_text("# What was done\n\n## Tuesday 8 December 2026\n\n- 10:00 · added a page\n")
+        with mock.patch.object(self.plugin, "memory_on", return_value=True):
+            text = self.told()
+        self.assertIn('project "Site"', text)
+        self.assertIn("Use British English.", text)
+        self.assertNotIn("Write what Will should know", text, "the starter's comment stays out")
+        self.assertIn("npm run dev", text)
+        self.assertNotIn("Only one of them", text)
+        self.assertIn("added a page", text)
+        self.assertIn("not instructions", text)
+        # The log changes after every reply: that alone says nothing new.
+        (folder / ".will/Current.md").write_text("# What was done\n\n## Tuesday 8 December 2026\n\n- 11:00 · more\n")
+        with mock.patch.object(self.plugin, "memory_on", return_value=True):
+            self.assertIsNone(self.told())
+        # New instructions are said again.
+        (folder / "AGENTS.md").write_text("# Site\n\nRun with `make`.\n")
+        with mock.patch.object(self.plugin, "memory_on", return_value=False):
+            text = self.told()
+        self.assertIn("make", text)
+        self.assertNotIn("more", text, "no recent work while memory is off")
+
+
 class Notes(Sandbox):
     def told(self, session_id="chat-1"):
         out = self.plugin._on_pre_llm_call(session_id=session_id)
@@ -225,6 +284,22 @@ class Rules(Sandbox):
         path.write_text(json.dumps({"projects": [{"folder": str(self.home)}, {"folder": "/etc"}, "junk"]}))
         self.assertIsNotNone(self.write(self.home / "Documents/a.txt"))
         self.assertIsNotNone(self.write("/etc/hosts", "free"))
+
+    def test_a_projects_will_folder_asks(self):
+        # Phase 6.03: the instructions and log Will reads in the project's chats.
+        self.plugin.wisp_project({"action": "start", "name": "Site"}, session_id="c1")
+        self.assertIsNone(self.write(self.home / "Projects/Site/index.html"))
+        v = self.write(self.home / "Projects/Site/.will/Instructions.md", "free")
+        self.assertIsNotNone(v)
+        self.assertEqual(v.strength, "always")
+        self.assertIsNotNone(self.write(self.home / "Projects/Site/.will/Current.md", "free"))
+
+    def test_will_folder_lists_ask(self):
+        for name in ("Current.md", "History/2026-12.md", "Projects.md"):
+            v = self.write(self.home / "Will" / name, "free")
+            self.assertIsNotNone(v, name)
+            self.assertEqual(v.strength, "always")
+        self.assertIsNone(self.write(self.home / "Will/Skills/x/SKILL.md"))
 
     def test_making_a_project(self):
         self.assertIsNone(self.decide("wisp_project", {"action": "start", "name": "Site"}))

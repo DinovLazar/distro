@@ -98,7 +98,7 @@
     <p class="small">Whatever you pick, I always ask before deleting things, admin steps and payments.</p>
   {:else if step === "memory"}
     <div class="opts">
-      <button class="opt" onclick={() => onMemory(true)}><b>Yes, remember things</b><span>Saved in ~/Will/Memory, where you can read and change it.</span></button>
+      <button class="opt" onclick={() => onMemory(true)}><b>Yes, remember things</b><span>About you and what we did lately, saved in ~/Will, where you can read and change it.</span></button>
       <button class="opt" onclick={() => onMemory(false)}><b>No, start fresh each chat</b><span>You can turn memory on later in Wisp’s Memory page.</span></button>
     </div>
   {:else}

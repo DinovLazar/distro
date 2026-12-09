@@ -1,6 +1,7 @@
 """Wisp self-building for Will (Phase 4.06, D-0.00-6, D-4.06-1).
 
-Off by default. With it on, Will may improve Wisp and himself:
+Off by default. With it on, Will may improve Wisp; he improves himself
+with Hermes's learning loop, a switch of its own:
 
 - Wisp: Will drafts add-ons and fixes in his workshop folder
   (``~/.local/share/wisp/workshop``), then calls ``wisp_build_apply``. That
@@ -9,8 +10,9 @@ Off by default. With it on, Will may improve Wisp and himself:
   it live. Each approved change can be undone on the Self-building page of
   the Wisp app, or by Will with ``wisp_build_undo``.
 - Himself: Hermes's own learning loop (saving skills after long tasks,
-  polishing them, tidying old ones). The Wisp app turns it on and off
-  together with this switch, in Hermes's config.
+  polishing them, tidying old ones). Since D-6.03-4 it has its own switch
+  on the Self-building page, "Will learns from his work", on by default, in
+  Hermes's config; this plugin's switch is "Will can change Wisp".
 
 The three tools are always there (a ``check_fn`` would not do: Hermes keeps
 a running engine's tool list until its config changes), but applying

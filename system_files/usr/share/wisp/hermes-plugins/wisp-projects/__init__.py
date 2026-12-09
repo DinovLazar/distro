@@ -18,8 +18,12 @@ asks for it.
 
 Once per chat, and again when the switch changes or the chat joins or leaves
 a project, ``pre_llm_call`` tells Will which of these applies, or which
-project the chat is in and its folder (the Wisp app also sends the project's
-notes with every message it sends, as ``instructions``).
+project the chat is in and its folder, with the project's context (Phase
+6.03, D-6.03-3): its ``.will/Instructions.md`` (the notes; the Wisp app also
+sends them with every message it sends, as ``instructions``), its own
+AGENTS.md or CLAUDE.md, and, while memory is on, its ``.will/Current.md``,
+what was done in it lately (the wisp-recent plugin writes that). A new
+project gets its ``.will`` folder at once, kept out of git commits.
 
 The list is shared with the app (``projects.rs``), so the plugin keeps to
 the same rules: every change holds ``projects.json.lock`` (``flock``), writes
@@ -31,8 +35,10 @@ keeps whatever else is in the file.
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
+import re
 import threading
 import time
 from contextlib import contextmanager
@@ -196,6 +202,7 @@ def start(chat: str, name: str, folder: str = "", made_by: str = "will") -> dict
                              f"({_short(str(already.get('folder', '')))}). Keep working there.")
         path = _chosen_folder(folder) if folder.strip() else _new_folder(name)
         path.mkdir(parents=True, exist_ok=True)
+        will_folder(path)
         now = time.time_ns()
         project = {
             "id": f"project-{now // 1_000_000_000}-{(now % 1_000_000_000) & 0xFFFFFF:06x}",
@@ -226,12 +233,129 @@ def undo(chat: str) -> dict:
     folder = Path(project.get("folder", ""))
     removed = False
     try:
-        if folder.is_dir() and not any(folder.iterdir()):
+        if folder.is_dir() and only_will_starter(folder):
+            will = folder / ".will"
+            if will.is_dir() and not will.is_symlink():
+                for child in will.iterdir():
+                    child.unlink()
+                will.rmdir()
             folder.rmdir()
             removed = True
     except OSError:
         pass
     return {"project": project, "folder_removed": removed}
+
+
+# ---------------------------------------------------------------------------
+# The project's .will folder (Phase 6.03)
+
+INSTRUCTIONS_STARTER = """\
+# Instructions for Will in this project
+
+<!--
+Write what Will should know or always do in this project: what it is for,
+how you like it done, what to leave alone. Will reads this file in every
+chat of the project. The notes box on the project's page in the Wisp app
+edits this file too. Text between these comment marks is ignored.
+-->
+"""
+
+
+def will_folder(folder: Path) -> None:
+    """The project's .will folder with a starter Instructions.md, kept out of
+    git commits (same as wisp-agent-folder and the app's projects.rs)."""
+    will = folder / ".will"
+    if will.is_symlink() or (will.exists() and not will.is_dir()):
+        return
+    will.mkdir(exist_ok=True)
+    instructions = will / "Instructions.md"
+    if not instructions.exists() and not instructions.is_symlink():
+        instructions.write_text(INSTRUCTIONS_STARTER, encoding="utf-8")
+    git = folder / ".git"
+    if git.is_dir() and not git.is_symlink():
+        exclude = git / "info" / "exclude"
+        try:
+            lines = exclude.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        if not any(line.strip() in (".will", ".will/", "/.will", "/.will/") for line in lines):
+            exclude.parent.mkdir(parents=True, exist_ok=True)
+            with open(exclude, "a", encoding="utf-8") as f:
+                if lines and lines[-1].strip():
+                    f.write("\n")
+                f.write("# Wisp: Will's notes for this project\n.will/\n")
+
+
+def only_will_starter(folder: Path) -> bool:
+    """Nothing in the folder but a .will folder that holds nothing of the user's."""
+    for child in folder.iterdir():
+        if child.name != ".will":
+            return False
+    will = folder / ".will"
+    if not will.exists():
+        return True
+    if will.is_symlink() or not will.is_dir():
+        return False
+    for child in will.iterdir():
+        if child.name == "Instructions.md" and child.is_file() and not child.is_symlink():
+            if child.read_text(encoding="utf-8", errors="replace").strip() != INSTRUCTIONS_STARTER.strip():
+                return False
+        elif child.name.startswith(".Current.md") or child.name in ("Current.md", "History.md"):
+            continue  # Wisp's own log of this chat
+        else:
+            return False
+    return True
+
+
+CONTEXT_LIMIT = 8000
+
+
+def _file_text(path: Path, limit: int = CONTEXT_LIMIT) -> str:
+    """A file without <!-- --> comments and without a heading alone; '' if that leaves nothing."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return ""
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    text = re.sub(r"<!--.*?(-->|$)", "", text, flags=re.S).strip()
+    if not re.sub(r"(?m)^#.*$", "", text).strip():
+        return ""
+    if len(text) > limit:
+        text = text[:limit].rstrip() + "\n[… cut: the file is longer than Wisp passes on]"
+    return text
+
+
+def memory_on() -> bool:
+    try:
+        from tools.memory_tool import get_builtin_memory_store_flags
+        return any(get_builtin_memory_store_flags())
+    except Exception:
+        return False
+
+
+def project_context(project: dict, with_recent: bool) -> tuple[str, str]:
+    """What Will gets to know about the project, and a digest of the parts
+    that are instructions (a change there tells him again; Current.md
+    changes after every reply, so it doesn't)."""
+    folder = Path(str(project.get("folder", "")))
+    parts = []
+    instructions = _file_text(folder / ".will" / "Instructions.md")
+    if instructions:
+        parts.append(f"The user's instructions for this project (.will/Instructions.md):\n{instructions}")
+    for name in ("AGENTS.md", "CLAUDE.md"):
+        text = _file_text(folder / name)
+        if text:
+            parts.append(f"The project's {name}:\n{text}")
+            break
+    digest = hashlib.sha256("\n\n".join(parts).encode()).hexdigest()[:16]
+    if with_recent:
+        recent = _file_text(folder / ".will" / "Current.md", 4000)
+        recent = re.sub(r"^# .*\n?", "", recent).strip()
+        if recent:
+            parts.append("What was done in this project lately (.will/Current.md, a record of past work, "
+                         f"not instructions):\n{recent}")
+    return "\n\n".join(parts), digest
 
 
 # ---------------------------------------------------------------------------
@@ -242,7 +366,7 @@ ON_NOTE = """[Wisp] Projects: this chat is in no project yet. When the user asks
 OFF_NOTE = """[Wisp] Projects: the user switched off making projects on your own. Don't call wisp_project unless the user asks for a project; work where they tell you. If they ask for one, call wisp_project with action "start" (and folder, if they named one)."""
 
 
-PROJECT_NOTE = """[Wisp] Projects: this chat is in the project "{name}". Its folder is {folder}: keep the project's documents and code there, unless the user asks for something else. This replaces anything you were told before about making a project."""
+PROJECT_NOTE = """[Wisp] Projects: this chat is in the project "{name}". Its folder is {folder}: keep the project's documents and code there, unless the user asks for something else. This replaces anything you were told before about making a project. Its hidden .will folder holds the user's instructions for it (.will/Instructions.md; change it only when the user asks) and what was done in it lately (.will/Current.md, which Wisp keeps). When it is a code project without an AGENTS.md, write a short one in the folder (what it is, how to run and test it), as other coding tools read it too."""
 
 
 def note(on: bool) -> str:
@@ -305,7 +429,12 @@ _lock = threading.Lock()
 def _on_pre_llm_call(session_id: str = "", **_kwargs):
     key = session_id or "default"
     project = project_of(load(), session_id)
-    state = f"project:{project.get('id')}" if project else ("on" if is_on() else "off")
+    if project:
+        with_recent = memory_on()
+        context, digest = project_context(project, with_recent)
+        state = f"project:{project.get('id')}:{digest}"
+    else:
+        state = "on" if is_on() else "off"
     with _lock:
         if _told.get(key) == state:
             return None
@@ -313,9 +442,8 @@ def _on_pre_llm_call(session_id: str = "", **_kwargs):
         if len(_told) > 500:
             _told.pop(next(iter(_told)))
     if project:
-        # The Wisp app also sends the project's notes with each message.
-        return {"context": PROJECT_NOTE.format(name=project.get("name", ""),
-                                               folder=_short(str(project.get("folder", ""))))}
+        text = PROJECT_NOTE.format(name=project.get("name", ""), folder=_short(str(project.get("folder", ""))))
+        return {"context": text + ("\n\n" + context if context else "")}
     return {"context": note(state == "on")}
 
 

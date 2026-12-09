@@ -1,0 +1,9 @@
+name: wisp-recent
+version: 0.1.0
+description: Will's recent memory (Wisp Phase 6.03). Keeps ~/Will/Current.md, one line for each chat where something was done and where, up to date after Will's replies, and reads it with the list of projects into every new chat. Follows Will's memory switch.
+author: Wisp
+provides_hooks:
+  - pre_llm_call
+  - post_llm_call
+provides_tools:
+  - wisp_recent
