@@ -26,7 +26,8 @@ import re
 import sys
 import time
 
-HERMES_PYTHON = "/usr/lib/wisp/hermes/.venv/bin/python"
+HERMES_ROOT = "/usr/lib/wisp/hermes"
+HERMES_PYTHON = HERMES_ROOT + "/.venv/bin/python"
 SESSION_ID = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
 
 
@@ -87,7 +88,10 @@ def main(argv: list[str]) -> int:
         from hermes_cli.loops import LoopManager
     except ImportError:
         if os.path.exists(HERMES_PYTHON) and os.path.realpath(sys.executable) != os.path.realpath(HERMES_PYTHON):
-            os.execv(HERMES_PYTHON, [HERMES_PYTHON, os.path.abspath(__file__), *argv[1:]])
+            # Hermes's code sits beside its Python environment, not in it.
+            env = dict(os.environ)
+            env["PYTHONPATH"] = ":".join(p for p in (HERMES_ROOT, env.get("PYTHONPATH", "")) if p)
+            os.execve(HERMES_PYTHON, [HERMES_PYTHON, os.path.abspath(__file__), *argv[1:]], env)
         return answer(False, error="Will's engine isn't installed")
 
     try:
