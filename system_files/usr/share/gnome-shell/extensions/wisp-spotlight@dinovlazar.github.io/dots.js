@@ -348,6 +348,9 @@ export class Dots {
         const name = `Will’s chats: ${chatSummary(this._chats)}`;
         if (this.button.accessible_name !== name)
             this.button.accessible_name = name;
+        // Runs on every add, change and removal: the dock badge and the
+        // keep-awake hold follow the chats (extension.js, D-7.04-11, D-7.04-13).
+        this.onChange?.();
     }
 
     // The button shows while there are chats, and never on the lock screen.
