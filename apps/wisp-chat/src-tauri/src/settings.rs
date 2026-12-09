@@ -1,7 +1,8 @@
 //! Settings (Phase 4.04): how Will thinks and what it may do. Every way in
 //! that D-2.01-1 allows: an API key for Claude, OpenAI, Gemini or
-//! OpenRouter, Sign in with ChatGPT, a local model, and Claude Pro or Max
-//! only through the official Claude Code program. Then Will's default model
+//! OpenRouter, Sign in with ChatGPT and a local model. Claude Pro or Max
+//! can't be used by Will: Anthropic doesn't let other apps use Claude plans,
+//! so Claude is by API key only (D-7.06-5). Then Will's default model
 //! and effort, the apps and services Will can use (MCP servers), and how
 //! careful Will is (D-2.01-4). Hermes's settings backend (`backend.rs`)
 //! does the saving; the careful level is Wisp's own file, which the
@@ -269,6 +270,16 @@ pub async fn chatgpt_sign_in_status(session_id: String) -> Result<(String, Optio
     let status = r.get("status").and_then(Value::as_str).unwrap_or("pending").to_string();
     let why = r.get("error_message").and_then(Value::as_str).map(str::to_string);
     Ok((status, why))
+}
+
+/// Claude plans can't be used by Will (Anthropic's rules, D-7.06-5): an app
+/// may not send requests with a Free, Pro, Max or Ultra plan's sign-in. A
+/// Claude Code token saved before this (Settings used to suggest `claude
+/// setup-token`) is taken out of Will's engine here.
+#[tauri::command]
+pub async fn claude_plan_remove() -> Result<(), EngineError> {
+    backend::call(reqwest::Method::DELETE, "/api/providers/oauth/claude-code", None, Duration::from_secs(30)).await?;
+    Ok(())
 }
 
 #[tauri::command]

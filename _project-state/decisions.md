@@ -1146,3 +1146,46 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** C. Files and the other GNOME apps take Wisp Paper's colours in Light and Wisp Night's in Dark, rounder rows, entries and popovers, and in Files a sidebar-coloured window with the file view as a raised card, a pill path bar and rounder grid tiles.
 - **Alternatives considered:** A, B.
 - **Consequences:** (Claude, technical) `/usr/share/wisp/gtk-4.0/wisp.css` (generated from tokens.json by `design/tokens/gtk_theme.py`) is copied to `~/.config/gtk-4.0/wisp.css` and kept current by `wisp-look-setup` while it carries the generated header; once, an `@import url("wisp.css");` line goes at the top of `gtk.css`, and once `flatpak override --user --filesystem=xdg-config/gtk-4.0:ro` lets the Flathub GNOME apps read it. Removing the import line turns it off. It overrides GNOME's accent colour picker in those apps. GTK 3 apps are unchanged. Needs the VM: the Files class names it styles, Flathub apps picking it up.
+
+### D-7.06-2 · 2026-12-08 · Onboarding runs as Wisp's own full-screen setup at the first login
+- **Status:** Accepted (user picked "Yes, all recommendations" on the round 2 canvas, option 1A)
+- **Context:** The Wisp installer makes the account, so GNOME Initial Setup never runs (its existing-user mode has been gone since GNOME 40, and `vendor.conf` can only hide pages). Nothing sets the time zone today. Shown: A, Wisp's own full-screen setup in the Wisp app at the first login (Claude's recommendation); B, GNOME Initial Setup plus a Wisp window.
+- **Decision:** A. At the first login the Wisp app opens full screen (`wisp-chat --setup`), started by `/etc/xdg/autostart/io.github.dinovlazar.WispFirstRun.desktop` through `/usr/libexec/wisp/wisp-first-run`, until it is finished or skipped. It never repeats the installer's language, disk or account steps.
+- **Alternatives considered:** B.
+- **Consequences:** (Claude, technical) Progress is in `~/.config/wisp/onboarding.json` (`onboarding.rs`). People who used Wisp before this existed (chats in `~/.hermes/state.db`, or a provider key) are marked done instead. Settings > Getting started has "Set up Wisp again" and "Meet Will again".
+
+### D-7.06-3 · 2026-12-08 · Setup steps: Standard
+- **Status:** Accepted (user, option 2 Standard)
+- **Context:** Shown: Short, Standard (Claude's recommendation) and Full.
+- **Decision:** Welcome, Wi‑Fi (only when offline with Wi‑Fi hardware), Time zone (only when it is still UTC), Look, Connect AI, Try the Super key, Ready, then Meet Will.
+- **Alternatives considered:** Short, Full.
+- **Consequences:** (Claude, technical) Wi‑Fi joins through NetworkManager over D-Bus, so a password never shows in a process list; the time zone through systemd-timedated, with an automatic switch (`org.gnome.desktop.datetime automatic-timezone`). "Skip AI setup for now" goes to Ready and leaves Meet Will until AI is set up.
+
+### D-7.06-4 · 2026-12-08 · Look page: light, dark or automatic, Wisp's colours and larger text
+- **Status:** Accepted (user, option 3A)
+- **Context:** Shown: A, light/dark/automatic plus Wisp's colours (Same as GNOME, Paper, Night, Forest, Dusk from D-7.04-7) and Larger text (Claude's recommendation); B, light/dark only; C, A plus wallpapers.
+- **Decision:** A. Each pick applies at once.
+- **Alternatives considered:** B, C.
+- **Consequences:** (Claude, technical) GNOME has no automatic dark mode, so the Wisp extension adds one: `auto-dark` in `org.gnome.shell.extensions.wisp-spotlight`, followed by `autodark.js` (dark from sunset to sunrise as Night Light knows them, else Night Light's hours, else 20:00 to 6:00; it switches only when the hours turn, and picking Light or Dark in GNOME's Settings turns it off). Larger text is `text-scaling-factor` 1.25. Wisp's colours go through `appearance.rs`.
+
+### D-7.06-5 · 2026-12-08 · Claude by API key only; the Claude plan route is removed
+- **Status:** Accepted (user, option 4A)
+- **Context:** Claude rechecked the rules on 2026-12-08: Anthropic's legal page now says apps may not route requests through Free, Pro, Max or Ultra plan credentials or store Claude.ai tokens; only the unmodified Claude Code program may use a plan. Settings told people to run `claude setup-token` and feed the token to Will, which those rules forbid. Shown: A, Claude by API key with a note that plans can't be used (Claude's recommendation); B, A plus Will handing coding work to Claude Code.
+- **Decision:** A. Connect AI offers Sign in with ChatGPT, an API key (Claude, OpenAI, Gemini, OpenRouter) or a local model, with a note that Claude plans can't be used in other apps. Settings drops the `claude setup-token` route; a plan sign-in an older Wisp saved shows a warning and "Remove it".
+- **Alternatives considered:** B.
+- **Consequences:** Changes D-2.01-1: Claude Pro/Max is no longer a way to run Will. (Claude, technical) `settings::claude_plan_remove` deletes Hermes's `claude-code` sign-in. Recheck the rules before each release.
+
+### D-7.06-6 · 2026-12-08 · Meet Will: Will really talks, Wisp shows the answer cards
+- **Status:** Accepted (user, option 5A)
+- **Context:** Shown: A, live Will with Wisp's answer cards (Claude's recommendation); B, fixed cards with no model.
+- **Decision:** A. Wisp writes the greeting and shows a card for each question; the answer is saved by Wisp first, then Will replies in his own words and asks the next one. If Will can't answer, Wisp's own words take his place, so the intro never gets stuck.
+- **Alternatives considered:** B.
+- **Consequences:** (Claude, technical) Each step's instruction to Will is fixed text in `onboarding.rs` picked by step id and sent as the run's `instructions` (`send_message`'s `intro_step`). Answers go into `~/Will`: Personality.md (how to talk) and How I use Wisp.md (name, about, uses), between `<!-- wisp:… -->` markers.
+
+### D-7.06-7 · 2026-12-08 · What Will asks (Q21)
+- **Status:** Accepted (user, option 6)
+- **Context:** v1 asked personality, name and about, uses and how careful. Extras shown: the memory question, phone chat, a first job, apps; Claude recommended adding memory and a first job.
+- **Decision:** How Will should talk, your name and a bit about you, what you use Wisp for, how careful Will is, whether Will remembers things (off unless you say yes), then a summary of what was saved and up to three first jobs to try.
+- **Alternatives considered:** Phone chat and apps in the intro.
+- **Consequences:** Answers Q21. Careful and memory go through the existing autonomy and memory settings.
+

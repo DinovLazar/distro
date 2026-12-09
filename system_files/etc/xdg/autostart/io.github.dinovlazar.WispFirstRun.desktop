@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Wisp's first-run setup (Phase 7.06, D-7.06-2). wisp-first-run opens it
+# only until it is finished or skipped; after that it does nothing.
+Type=Application
+Name=Wisp setup
+Comment=Set up Wisp the first time you log in
+Exec=/usr/libexec/wisp/wisp-first-run
+Icon=io.github.dinovlazar.Wisp
+OnlyShowIn=GNOME;
+NoDisplay=true
+X-GNOME-Autostart-Phase=Applications
+X-GNOME-Autostart-enabled=true

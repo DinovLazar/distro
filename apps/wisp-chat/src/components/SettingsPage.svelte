@@ -5,8 +5,10 @@
   // "Web search" (Phase 2.06) opens as a sub-page too: free with no
   // sign-up (D-2.06-1), or a key for one search service.
   // Providers are every way D-2.01-1 allows: an API key for Claude,
-  // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT, a local model, and
-  // Claude Pro or Max only through the official Claude Code program.
+  // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT and a local model.
+  // Claude plans can't be used by other apps (Anthropic's rules, checked
+  // 8 Dec 2026), so Claude is by API key only (D-7.06-5); a plan sign-in
+  // saved by an older Wisp can only be removed here.
   import { onDestroy, onMount, tick } from "svelte";
   import { appearance, setTheme, type Appearance } from "../lib/theme.svelte";
   import { wispSlide } from "../lib/motion";
@@ -21,6 +23,7 @@
     chatgptSignIn,
     chatgptSignInStatus,
     chatgptSignOut,
+    claudePlanRemove,
     getDefaultModel,
     getProviders,
     getWebSearch,
@@ -49,6 +52,7 @@
   import Switch from "./Switch.svelte";
   import { projectsFolder, setWillMakesProjects, willMakesProjects } from "../lib/projects";
   import UpdatesSection from "./UpdatesSection.svelte";
+  import { openOnboarding } from "../lib/onboarding";
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
@@ -83,7 +87,6 @@
   let localOpen = $state(false);
   let localAddress = $state("http://localhost:11434/v1");
   let localModel = $state("");
-  let claudeOpen = $state(false);
 
   // Apps sub-pages
   let appBusy = $state<Record<string, boolean>>({});
@@ -99,7 +102,6 @@
     if (!providers) return [] as string[];
     const out = providers.keys.filter((k) => k.set).map((k) => `${k.name} key`);
     if (providers.chatgpt.signed_in) out.push("ChatGPT");
-    if (providers.claude_code.signed_in) out.push("Claude Code");
     for (const l of providers.local) out.push(l.name);
     return out;
   });
@@ -364,6 +366,26 @@
     }
   }
 
+  async function again(part: "setup" | "intro") {
+    try {
+      await openOnboarding(part);
+    } catch (e) {
+      problem = asEngineError(e).message;
+    }
+  }
+
+  async function removeClaudePlan() {
+    busy = "claude";
+    try {
+      await claudePlanRemove();
+      await reloadProviders();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      busy = null;
+    }
+  }
+
   async function addLocal() {
     busy = "local";
     note = null;
@@ -566,21 +588,15 @@
       <div class="hp-row prov">
         <span class="hp-row-text">
           <span class="hp-name">Claude Pro or Max</span>
-          <span class="hp-sub">{providers?.claude_code.signed_in ? "Connected through Claude Code" : "Only through the official Claude Code program"}</span>
+          <span class="hp-sub">{providers?.claude_code.signed_in ? "A Claude plan sign-in is saved, which Anthropic doesn’t allow here" : "Anthropic doesn’t let other apps use Claude plans"}</span>
         </span>
-        {#if !providers?.claude_code.signed_in}
-          <button class="hp-btn small" onclick={() => (claudeOpen = !claudeOpen)}>How</button>
+        {#if providers?.claude_code.signed_in}
+          <button class="hp-btn small" disabled={busy === "claude"} onclick={removeClaudePlan}>Remove it</button>
         {/if}
       </div>
-      {#if claudeOpen && !providers?.claude_code.signed_in}
-        <div class="hp-note" transition:wispSlide>
-          Install Claude Code, then run <code>claude setup-token</code> in a terminal and sign in there. Wisp never asks for your Claude password. Anthropic counts this as extra usage on your plan.
-          <div class="hp-actions start" style="margin-top: 8px">
-            <button class="hp-btn small" onclick={() => openUrl("https://docs.claude.com/en/docs/claude-code")}>Get Claude Code</button>
-            <button class="hp-btn small" onclick={reloadProviders}>Check again</button>
-          </div>
-        </div>
-      {/if}
+      <div class="hp-note">
+        To use Claude with Will, add a Claude API key below. Claude Code, Anthropic’s own app, can use your plan by itself.
+      </div>
     </div>
 
     <h3 class="hp-section">API keys</h3>
@@ -948,6 +964,24 @@
     </div>
     <p class="hp-sub pad">The Super bar, Will’s questions and Wisp Store take the theme too.</p>
 
+    <h3 class="hp-section">Getting started</h3>
+    <div class="hp-list">
+      <button class="hp-row click nav" onclick={() => again("setup")}>
+        <span class="hp-row-text">
+          <span class="hp-name">Set up Wisp again</span>
+          <span class="hp-sub">The first-run setup: look, AI provider and the Super key</span>
+        </span>
+        <span class="go"><Icon name="next" size={12} /></span>
+      </button>
+      <button class="hp-row click nav" onclick={() => again("intro")}>
+        <span class="hp-row-text">
+          <span class="hp-name">Meet Will again</span>
+          <span class="hp-sub">Tell Will how to talk, who you are and what you use Wisp for</span>
+        </span>
+        <span class="go"><Icon name="next" size={12} /></span>
+      </button>
+    </div>
+
     <h3 class="hp-section">Updates</h3>
     <UpdatesSection />
   </div>
@@ -1025,7 +1059,6 @@
   .code-card .hp-actions { align-self: stretch; justify-content: center; }
   .get { margin-right: auto; }
   .start { justify-content: flex-start; }
-  code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11.5px; }
   .row-actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }
   .hp-link.small { font-size: 12px; }
   .hp-link.danger { color: var(--wisp-danger-text); }

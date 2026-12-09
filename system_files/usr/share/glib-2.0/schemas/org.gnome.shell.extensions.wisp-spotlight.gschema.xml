@@ -7,6 +7,10 @@
   popup under the taskbar dots, on Deny (D-2.05-9). approvals.js registers it.
   Change it with:
     gsettings set org.gnome.shell.extensions.wisp-spotlight answer-will "['<Super>y']"
+
+  auto-dark: the first-run setup's "Automatic" Look (D-7.06-4). autodark.js
+  makes GNOME dark from sunset to sunrise while it is on; picking Light or
+  Dark in GNOME's Settings turns it off.
 -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.wisp-spotlight" path="/org/gnome/shell/extensions/wisp-spotlight/">
@@ -14,6 +18,11 @@
       <default><![CDATA[['<Super>y']]]></default>
       <summary>Answer Will</summary>
       <description>Moves the keyboard to Will’s question in the popup under the taskbar dots, so it can be answered without a mouse. Deny has the focus first.</description>
+    </key>
+    <key name="auto-dark" type="b">
+      <default>false</default>
+      <summary>Dark at night</summary>
+      <description>Makes GNOME’s style dark from sunset to sunrise (Night Light’s times) and light in the day. Picking Light or Dark in Settings turns it off.</description>
     </key>
   </schema>
 </schemalist>

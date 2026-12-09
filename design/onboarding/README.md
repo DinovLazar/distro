@@ -35,3 +35,7 @@ Part 2 also has a "Skip intro" button in the window header.
 ## Source
 
 `src/index.html` draws every screen (one per URL hash). `node src/render.js` re-renders all PNGs with Playwright; `node src/render.js 06 2` renders one at 2×. `wall.jpg` is a reduced copy of the hills-forest wallpaper and `fox.png` is the v1 fox avatar.
+
+## Built (Phase 7.06, round 2)
+
+The round 2 picks (D-7.06-2 to 7) are built in the Wisp app: `apps/wisp-chat/src/components/Setup.svelte` (Part 1) and `IntroCard.svelte` in the chat (Part 2, Meet Will). Compared with v1: no language or keyboard pages (the installer asks), Wi‑Fi and Time zone only when needed, a Try the Super key page, Wisp's colours on the Look page, Claude by API key only, and Meet Will adds the memory question and a first job.

@@ -15,6 +15,8 @@
     onProject = () => {},
     showClose = true,
     scrolled = true,
+    intro = false,
+    onSkipIntro = () => {},
   }: {
     title: string;
     project?: string | null;
@@ -24,6 +26,9 @@
     showClose?: boolean;
     /** the chat runs under the header: show its edge */
     scrolled?: boolean;
+    /** Meet Will (Phase 7.06): "Part 2 of 2" and Skip intro. */
+    intro?: boolean;
+    onSkipIntro?: () => void;
   } = $props();
   const win = getCurrentWindow();
   const label = $derived(extended ? "Back to chat view (Ctrl+B)" : "Extended view (Ctrl+B)");
@@ -38,8 +43,11 @@
   <h1 data-tauri-drag-region title={project ? `${project} / ${title}` : title}>
     {#if project}
       <button class="crumb" title="Open the project {project}" onclick={onProject}>{project}</button><span class="sep" data-tauri-drag-region>/</span>
-    {/if}{title}
+    {/if}{title}{#if intro}<span class="part">Part 2 of 2</span>{/if}
   </h1>
+  {#if intro}
+    <button class="skip" onclick={onSkipIntro}>Skip intro</button>
+  {/if}
   {#if showClose}
     <button class="close" title="Close" aria-label="Close" onclick={() => win.close()}>
       <Icon name="close" size={10} />
@@ -48,6 +56,9 @@
 </header>
 
 <style>
+  .part { margin-left: 8px; font-size: 11px; font-weight: 600; color: var(--wisp-accent-strong); background: rgba(79, 107, 255, 0.1); padding: 3px 8px; border-radius: 999px; letter-spacing: 0.02em; vertical-align: 1px; }
+  .skip { position: absolute; right: 52px; top: 11px; height: 30px; padding: 0 14px; border-radius: 999px; background: var(--wisp-surface-sunken); font-size: 13px; font-weight: 600; color: var(--wisp-text-secondary); }
+  .skip:hover { color: var(--wisp-text); }
   header {
     height: 52px;
     flex: none;

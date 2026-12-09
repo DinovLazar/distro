@@ -120,3 +120,7 @@ system-unit wisp-login-background.service
 path /usr/share/wisp/ptyxis/wisp.palette
 path /usr/share/wisp/ptyxis/wisp-night.palette
 path /usr/share/wisp/gtk-4.0/wisp.css
+
+# First-run setup (Phase 7.06, D-7.06-2): a user can turn it off with a
+# copy of the same name in ~/.config/autostart
+path /etc/xdg/autostart/io.github.dinovlazar.WispFirstRun.desktop

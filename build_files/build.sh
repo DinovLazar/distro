@@ -239,6 +239,10 @@ rm -rf /usr/share/gnome-shell/extensions/blur-my-shell@aunetx/schemas
 # ...and the chat app with its launcher (Phase 3.01)
 test -x /usr/bin/wisp-chat
 test -f /usr/share/applications/io.github.dinovlazar.Wisp.desktop
+# ...with its first-run setup at the first login (Phase 7.06, D-7.06-2)
+test -x /usr/libexec/wisp/wisp-first-run
+python3 -m py_compile /usr/libexec/wisp/wisp-first-run
+test -f /etc/xdg/autostart/io.github.dinovlazar.WispFirstRun.desktop
 
 # ...and the Wisp Store with its launcher, next to GNOME Software (Phase 5.02)
 test -x /usr/bin/wisp-store
