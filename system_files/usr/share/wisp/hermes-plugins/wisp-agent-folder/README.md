@@ -7,7 +7,7 @@ Phase 6.01. Will's agent folder is `~/Will`, pinned in the Files sidebar (D-6.01
 | `Personality.md` | Hermes reads it as its `SOUL.md` (`~/.hermes/SOUL.md` is a link to it) |
 | `Memory/` (`USER.md`, `MEMORY.md`) | Hermes's notebooks (`~/.hermes/memories` is a link to it), used while memory is on |
 | `Skills/` | Hermes's skills folder (`~/.hermes/skills` is a link to it) |
-| `Instructions.md`, `How I use Wisp.md` | This plugin: once per chat, and again when either changes, `pre_llm_call` passes them on with a short note on where the folder is |
+| `Instructions.md`, `How I use Wisp.md` | This plugin: once per chat, and again when either changes, `pre_llm_call` passes them on with a short note on where the folder is and where software comes from (Flathub, then Fedora, then the Ubuntu and Arch boxes, D-1.05-4) |
 | `Recordings/` | The skill recordings (Phase 4.07); `~/.local/share/wisp/recordings` is a link to it for older code |
 | `Current.md`, `History/` | Will's recent memory (Phase 6.03): the `wisp-recent` plugin writes it after his replies and reads it into every new chat |
 | `Crons.md`, `MCP apps.md`, `Projects.md`, `Skills.md` | Lists written by `wisp-agent-folder lists` from Hermes's and Wisp's own records whenever they change (`wisp-agent-folder.path`) |

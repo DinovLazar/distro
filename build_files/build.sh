@@ -36,6 +36,15 @@ dnf5 install -y jetbrains-mono-fonts-all
 # package, not a Flatpak: it needs its system service (sysprofd) to profile.
 dnf5 install -y sysprof
 
+# apt and pacman (Phase 1.05, D-1.05-1, D-1.05-2): Wisp's system can't take
+# their packages, so they install into an Ubuntu or Arch box made with
+# Distrobox (a Fedora package; podman, which runs the boxes, is in the base
+# image). /usr/libexec/wisp/wisp-box makes a box on first use and puts its
+# apps in the app grid; /etc/profile.d/wisp-boxes.sh sends apt, pacman and
+# friends there in the terminal. BoxBuddy, the app for the boxes, is a
+# Flathub app in wisp.preinstall. Checked further down.
+dnf5 install -y distrobox
+
 # Preinstalled apps (D-7.01-2 to D-7.01-12, D-7.01-14): Firefox stays in the base image
 # (D-7.01-4); every other app comes from Flathub. The list is
 # system_files/usr/share/flatpak/preinstall.d/wisp.preinstall and
@@ -264,6 +273,28 @@ flatpak preinstall --help >/dev/null
 test -f /usr/share/flatpak/preinstall.d/wisp.preinstall
 test -x /usr/libexec/wisp/wisp-flatpak-apps
 systemctl enable wisp-flatpak-apps.service
+
+# ...and apt and pacman through the boxes (D-1.05-1, D-1.05-2): distrobox
+# and podman, Wisp's helper and its in-box script, the terminal names (no
+# real apt or pacman may be in the image, or the names would hide them), and
+# the login tidy-up
+test -x /usr/bin/distrobox
+test -x /usr/bin/distrobox-enter
+test -x /usr/bin/distrobox-export
+test -x /usr/bin/podman
+test -x /usr/libexec/wisp/wisp-box
+python3 -m py_compile /usr/libexec/wisp/wisp-box
+test -f /usr/share/wisp/boxes/box-state.sh
+sh -n /usr/share/wisp/boxes/box-state.sh
+bash -n /etc/profile.d/wisp-boxes.sh
+for tool in apt apt-get pacman yay; do
+    if [ -e "/usr/bin/$tool" ]; then
+        echo "/usr/bin/$tool is in the image; the terminal's $tool would no longer reach the box (D-1.05-2)" >&2
+        exit 1
+    fi
+done
+grep -qxF '[Flatpak Preinstall io.github.dvlv.boxbuddyrs]' /usr/share/flatpak/preinstall.d/wisp.preinstall
+systemctl --global enable wisp-boxes.service
 
 # Updates (D-1.02-3, BLD-40): the PC downloads and stages a new Wisp in the
 # background, and it starts at the next restart. The PC never restarts on its

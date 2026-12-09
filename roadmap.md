@@ -20,6 +20,7 @@ Work is split into **Parts** (a big goal) and **Phases** (one step, small enough
 | 1.02 | How to build the image | Image-based, Fedora Silverblue 45, Universal Blue template | Done 2026-12-04 (D-0.00-10) |
 | 1.03 | Test VM | VirtualBox VM on the Ubuntu PC | In use 2026-12-04 |
 | 1.04 | First bootable image | The recipe in this repo, a GitHub Actions build of a plain Silverblue image and ISO, booting in the VM | Done 2026-12-04 (boots in VirtualBox) |
+| 1.05 | apt and pacman | Built 2026-12-09 (D-1.05-1 to 4), waiting for the VM test: `sudo apt install` and `pacman -S` (and yay for the AUR) install into Ubuntu 26.04 and Arch boxes made with Distrobox on first use; their apps show in the app grid; BoxBuddy preinstalled | Picked 2026-12-09: build it in, Ubuntu 26.04 LTS (D-1.05-1, D-1.05-3) |
 
 ## Part 2 — The built-in AI (spotlight, dots, widget)
 

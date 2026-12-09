@@ -62,6 +62,7 @@ user-unit wisp-update-ready.service
 user-unit wisp-update-ready.timer
 user-unit wisp-after-update.service
 user-unit wisp-extensions.service
+user-unit wisp-boxes.service
 system-unit wisp-flatpak-apps.service
 
 # Preinstalled apps (wisp.preinstall). Retiring one moves it to the Retired
@@ -103,6 +104,7 @@ flatpak org.gnome.Mines
 flatpak io.gitlab.adhami3310.Impression
 flatpak org.gnome.FileRoller
 flatpak org.gnome.Firmware
+flatpak io.github.dvlv.boxbuddyrs
 
 # Boot screen, login screen and name (Phase 7.05, D-7.05-1 to 3): the Plymouth
 # theme plymouthd.conf names, the login picture GNOME Shell's theme points to,

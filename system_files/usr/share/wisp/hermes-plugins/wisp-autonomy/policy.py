@@ -3525,6 +3525,90 @@ def _install_tools(c, name, prog, args):
                else None)
 
 
+_BOX_TOOLS = {"apt", "apt-get", "apt-cache", "dpkg", "pacman", "yay", "paru", "makepkg"}
+_APT_LOOK = {"", "search", "show", "list", "policy", "depends", "rdepends", "showsrc", "showpkg", "changelog",
+             "madison", "help", "moo", "check", "update", "--version", "-v", "--help", "-h"}
+_DPKG_LOOK = {"-l", "--list", "-L", "--listfiles", "-s", "--status", "-S", "--search", "-p", "--print-avail",
+              "--get-selections", "-c", "--contents", "-I", "--info", "-f", "--field", "--version", "--help",
+              "-?", "--print-architecture", "--print-foreign-architectures", "-C", "--audit", "-W", "--show"}
+_PACMAN_LONG = {"sync": "S", "remove": "R", "upgrade": "U", "query": "Q", "database": "D", "files": "F",
+                "deptest": "T", "version": "V", "help": "h", "getpkgbuild": "G", "show": "P"}
+
+
+def _pacman_op(words):
+    op, flags = "", ""
+    for w in words:
+        if w == "--":
+            break
+        if w.startswith("--"):
+            long = w[2:].split("=", 1)[0]
+            if long in _PACMAN_LONG and not op:
+                op = _PACMAN_LONG[long]
+            else:
+                flags += {"search": "s", "info": "i", "list": "l", "groups": "g", "print": "p",
+                          "sysupgrade": "u", "refresh": "y", "clean": "c"}.get(long, "")
+        elif w.startswith("-") and len(w) > 1:
+            for ch in w[1:]:
+                if ch in "SRUQDFTVGPYWh" and not op:
+                    op = ch
+                else:
+                    flags += ch
+    return op, flags
+
+
+def _wisp_box(c, name, prog, args):
+    """apt and pacman through Wisp's Ubuntu and Arch boxes (D-1.05-1, D-1.05-2):
+    /usr/libexec/wisp/wisp-box runs them inside a Distrobox container that
+    shares the home folder. Looking things up is free; installing, updating
+    or removing software asks like any install (it runs the packages'
+    scripts, and the box can reach the home folder)."""
+    words = [a.s for a in args]
+    tool = name
+    if name == "wisp-box":
+        if not words or words[0] in ("status", "help", "--help", "-h", "sync", "tidy"):
+            return  # looks, or only puts the boxes' own launchers back in line
+        if words[0] == "sudo" and len(words) > 1:
+            words = words[1:]
+        tool, words = words[0], words[1:]
+        if tool not in _BOX_TOOLS:
+            c.run_rule(prog=prog, args=args, scope=f"wisp-box-{_clean(tool)}")
+            return
+    if tool == "apt-cache":
+        return
+    if tool in ("apt", "apt-get"):
+        sub = ""
+        skip = False
+        for w in words:
+            if skip:
+                skip = False
+            elif w in ("-o", "-c", "-t", "--option", "--config-file", "--target-release"):
+                skip = True
+            elif not w.startswith("-"):
+                sub = w
+                break
+        if sub in _APT_LOOK:
+            return
+        c.add("ask", "install", "Install, update or remove software", f"box-{tool}-{_clean(sub)}")
+        return
+    if tool == "dpkg":
+        if words and all(w.split("=", 1)[0] in _DPKG_LOOK or not w.startswith("-") for w in words) and \
+                any(w.split("=", 1)[0] in _DPKG_LOOK for w in words):
+            return
+        c.add("ask", "install", "Install, update or remove software", "box-dpkg")
+        return
+    if tool == "makepkg":
+        c.add("ask", "install", "Install, update or remove software", "box-makepkg")
+        return
+    op, flags = _pacman_op(words)
+    if op in ("Q", "F", "T", "V", "h") or (op == "S" and any(f in flags for f in "silgp") and "u" not in flags):
+        return
+    if tool in ("yay", "paru") and op == "P":
+        return  # statistics and the like
+    what = {"S": "sync", "R": "remove", "U": "upgrade", "D": "database", "G": "getpkgbuild", "Y": "yay",
+            "": "sync"}.get(op, _clean(op) or "sync")
+    c.add("ask", "install", "Install, update or remove software", f"box-{tool}-{what}")
+
+
 def _gsettings(c, name, prog, args):
     sub, rest, _ = _subcommand(args, ("--schemadir",))
     if sub not in ("set", "reset", "reset-recursively"):
@@ -5713,6 +5797,8 @@ _HANDLERS = {
     "vim": _editor, "nvim": _editor, "vi": _editor, "view": _editor, "gvim": _editor, "ex": _editor,
     "vimdiff": _editor, "emacs": _editor, "emacsclient": _editor, "gdb": _editor, "expect": _editor,
     "at": _at, "batch": _at, "man": _pager, "less": _pager, "more": _pager,
+    "wisp-box": _wisp_box, "apt": _wisp_box, "apt-get": _wisp_box, "apt-cache": _wisp_box, "dpkg": _wisp_box,
+    "pacman": _wisp_box, "yay": _wisp_box, "paru": _wisp_box, "makepkg": _wisp_box,
 }
 for _n in INSTALL_COMMANDS:
     _HANDLERS.setdefault(_n, _install_tools)

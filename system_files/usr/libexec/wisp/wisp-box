@@ -1,0 +1,590 @@
+#!/usr/bin/python3
+"""apt and pacman on Wisp (Phase 1.05, D-1.05-1 to D-1.05-5).
+
+Wisp's own system is a signed image that updates as a whole, so apt and
+pacman can't install into it. They install into an Ubuntu or an Arch box
+instead: a Distrobox container that shares your home folder, made the first
+time you use apt or pacman. Apps you install there show up in the app grid
+with "(Ubuntu)" or "(Arch)" after their name, and their commands work in the
+terminal. Removing a package takes its app and commands away again.
+
+In a terminal you just type `sudo apt install vlc` or `pacman -S btop`:
+/etc/profile.d/wisp-boxes.sh sends apt, apt-get, apt-cache, dpkg, pacman,
+yay, paru and makepkg (with or without sudo) here. Only interactive shells
+get those names, so scripts that look for apt to guess which system they
+are on still see Fedora. Will runs this program by its full path.
+
+Commands:
+  wisp-box apt|apt-get|apt-cache|dpkg ARGS...      in the Ubuntu box
+  wisp-box pacman|yay|paru|makepkg ARGS...         in the Arch box
+  wisp-box sync [ubuntu|arch]   put a box's apps and commands in place again
+  wisp-box tidy                 take away the apps and commands of boxes that
+                                were deleted (at every login, wisp-boxes.service)
+  wisp-box status               the boxes and what they put on this PC
+"""
+
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+HOME = Path(os.path.expanduser("~"))
+DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local/share")
+STATE_DIR = DATA / "wisp/boxes"
+# Commands from the boxes. /etc/profile.d/wisp-boxes.sh puts this folder at
+# the END of PATH, so a box never hides one of Wisp's own commands.
+BIN_DIR = STATE_DIR / "bin"
+APPS_DIR = DATA / "applications"
+# The in-box helper, seen from inside a box through distrobox's /run/host.
+BOX_STATE = os.environ.get("WISP_BOX_STATE_SCRIPT", "/run/host/usr/share/wisp/boxes/box-state.sh")
+
+PODMAN = os.environ.get("WISP_BOX_PODMAN", "podman")
+DISTROBOX = os.environ.get("WISP_BOX_DISTROBOX", "distrobox")
+
+# The boxes. The names are the container names BoxBuddy shows; a box of
+# that name that is already there (made in BoxBuddy, say) is used as it is.
+BOXES = {
+    "ubuntu": {
+        "label": "Ubuntu",
+        "release": "Ubuntu 26.04 LTS",
+        # Ubuntu 26.04 LTS, picked by the user (D-1.05-3). Docker Hub's
+        # official image; distrobox adds sudo and the rest at first start.
+        "image": "docker.io/library/ubuntu:26.04",
+        "packages": "",
+    },
+    "arch": {
+        "label": "Arch",
+        "release": "Arch Linux",
+        "image": "docker.io/library/archlinux:latest",
+        # git and base-devel build AUR packages (yay, paru, makepkg).
+        "packages": "git base-devel",
+    },
+}
+TOOLS = {
+    "apt": "ubuntu", "apt-get": "ubuntu", "apt-cache": "ubuntu", "dpkg": "ubuntu",
+    "pacman": "arch", "yay": "arch", "paru": "arch", "makepkg": "arch",
+}
+# These change the system inside the box, so they run as the box's root
+# (passwordless there: the box is yours, not Wisp's system). AUR helpers and
+# makepkg refuse to run as root and call sudo themselves.
+AS_ROOT = {"apt", "apt-get", "dpkg", "pacman"}
+AUR_HELPERS = {"yay": "yay-bin", "paru": "paru-bin"}
+# Packages Wisp adds to a box itself, whose commands stay inside it.
+NEVER_EXPORT = {"yay", "yay-bin", "yay-bin-debug", "yay-debug", "paru", "paru-bin", "paru-bin-debug",
+                "paru-debug", "git", "base-devel"}
+# Where Wisp's own commands are: a box command with one of these names is
+# never exported, so `python3` or `git` stay Wisp's.
+HOST_PATH = ("/usr/local/bin", "/usr/local/sbin", "/usr/bin", "/usr/sbin", "/bin", "/sbin")
+STALE_LISTS_MINUTES = 24 * 60
+
+
+def say(text: str) -> None:
+    print(f"wisp: {text}", file=sys.stderr, flush=True)
+
+
+# --------------------------------------------------------------------------
+# Which commands change what is installed
+
+APT_CHANGES = {"install", "remove", "purge", "autoremove", "autopurge", "upgrade", "full-upgrade",
+               "dist-upgrade", "reinstall", "build-dep", "satisfy", "markauto", "unmarkauto"}
+APT_NEEDS_LISTS = {"install", "upgrade", "full-upgrade", "dist-upgrade", "reinstall", "build-dep", "satisfy",
+                   "source", "download", "search", "show", "policy", "list"}
+DPKG_CHANGES = ("-i", "--install", "-r", "--remove", "-P", "--purge", "--configure", "--unpack", "-a",
+                "--pending")
+
+
+def first_word(args: list[str]) -> str:
+    """The subcommand: the first word that isn't an option (apt's -o and -c take a value)."""
+    skip = False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in ("-o", "-c", "-t", "--option", "--config-file", "--target-release"):
+            skip = True
+            continue
+        if a.startswith("-"):
+            continue
+        return a
+    return ""
+
+
+def pacman_op(args: list[str]) -> tuple[str, str]:
+    """pacman's operation letter (S, R, U, Q, ...) and its other short flags."""
+    op, flags = "", ""
+    for a in args:
+        if a == "--":
+            break
+        if a.startswith("--"):
+            word = a[2:].split("=", 1)[0]
+            long_ops = {"sync": "S", "remove": "R", "upgrade": "U", "query": "Q", "database": "D",
+                        "files": "F", "deptest": "T", "version": "V", "help": "h", "getpkgbuild": "G",
+                        "show": "P"}
+            if word in long_ops and not op:
+                op = long_ops[word]
+            elif word in ("refresh",):
+                flags += "y"
+            elif word in ("sysupgrade",):
+                flags += "u"
+            elif word in ("search",):
+                flags += "s"
+            elif word in ("info",):
+                flags += "i"
+            continue
+        if a.startswith("-") and len(a) > 1:
+            for ch in a[1:]:
+                if ch in "SRUQDFTVGPWYh" and not op:
+                    op = ch
+                else:
+                    flags += ch
+    return op, flags
+
+
+def changes_packages(tool: str, args: list[str]) -> bool:
+    """Whether this command can install, update or remove something (so the
+    app grid and the commands are brought in line afterwards)."""
+    if tool == "apt-cache":
+        return False
+    if tool in ("apt", "apt-get"):
+        return first_word(args) in APT_CHANGES
+    if tool == "dpkg":
+        return any(a in DPKG_CHANGES or a.split("=", 1)[0] in DPKG_CHANGES for a in args)
+    if tool == "makepkg":
+        return any(a in ("-i", "--install", "-si", "-is") or (a.startswith("-") and not a.startswith("--")
+                                                              and "i" in a[1:]) for a in args)
+    op, flags = pacman_op(args)
+    if tool in ("yay", "paru"):
+        if not args or (not op and not any(a.startswith("-") for a in args)):
+            return True  # bare `yay` upgrades everything; `yay foo` searches and installs
+        if op == "Y" and not any(f in flags for f in "sc"):
+            return True
+    if op in ("R", "U"):
+        return True
+    if op == "S":
+        # -Ss, -Si, -Sl, -Sg, -Sp only look; -Sc and -Scc clean the cache.
+        if any(f in flags for f in "silgpc") and "u" not in flags:
+            return False
+        return True
+    if op == "D":
+        return True
+    return False
+
+
+# --------------------------------------------------------------------------
+# Running things
+
+def run(cmd: list[str], **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, **kw)
+
+
+def box_exists(name: str) -> bool:
+    try:
+        return run([PODMAN, "container", "exists", name], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL).returncode == 0
+    except OSError:
+        return False
+
+
+def box_id(name: str) -> str:
+    try:
+        out = run([PODMAN, "container", "inspect", "--format", "{{.Id}}", name], capture_output=True, text=True)
+    except OSError:
+        return ""
+    return out.stdout.strip() if out.returncode == 0 else ""
+
+
+def enter(name: str, command: list[str], capture: bool = False) -> subprocess.CompletedProcess:
+    """Run a command inside a box (distrobox starts it when it is stopped)."""
+    cmd = [DISTROBOX, "enter", "--name", name, "--", *command]
+    if capture:
+        return run(cmd, capture_output=True, text=True)
+    return run(cmd)
+
+
+@contextlib.contextmanager
+def locked(name: str):
+    """One wisp-box at a time per box, so two terminals can't make it twice."""
+    path = STATE_DIR / name / ".lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def state_path(name: str) -> Path:
+    return STATE_DIR / name / "state.json"
+
+
+def load_state(name: str) -> dict:
+    try:
+        data = json.loads(state_path(name).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_state(name: str, state: dict) -> None:
+    path = state_path(name)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# --------------------------------------------------------------------------
+# Making a box
+
+class BoxError(Exception):
+    pass
+
+
+def create_box(name: str) -> None:
+    box = BOXES[name]
+    label, release = box["label"], box["release"]
+    say(f"Setting up {release} for {'apt' if name == 'ubuntu' else 'pacman'}. "
+        "This happens once and takes a few minutes.")
+    say(f"Step 1 of 3: downloading {release}…")
+    try:
+        pulled = run([PODMAN, "pull", box["image"]])
+    except OSError as error:
+        raise BoxError(f"Couldn't start podman ({error}).") from error
+    if pulled.returncode != 0:
+        raise BoxError(f"Couldn't download {release}. Check that you're online, then try again.")
+    say(f"Step 2 of 3: making the {label} box…")
+    cmd = [DISTROBOX, "create", "--yes", "--no-entry", "--name", name, "--image", box["image"]]
+    if box["packages"]:
+        cmd += ["--additional-packages", box["packages"]]
+    if run(cmd).returncode != 0:
+        remove_failed_box(name)
+        raise BoxError(f"Couldn't make the {label} box. Try again; if it keeps failing, "
+                       f"`distrobox create --name {name} --image {box['image']}` shows why.")
+    say(f"Step 3 of 3: getting {label} ready (installing its basic tools)…")
+    if enter(name, ["true"]).returncode != 0:
+        remove_failed_box(name)
+        raise BoxError(f"Couldn't finish setting up {label}. Check that you're online, then try again.")
+
+
+def remove_failed_box(name: str) -> None:
+    """A box this run started making but couldn't finish goes, so the next try starts clean."""
+    run([DISTROBOX, "rm", "--force", "--yes", name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def ensure_box(name: str) -> None:
+    """Make the box when it isn't there, and remember what it held then
+    (none of that goes in the app grid)."""
+    if not shutil.which(DISTROBOX) and os.sep not in DISTROBOX:
+        raise BoxError("distrobox is missing from this system.")
+    made = False
+    if not box_exists(name):
+        create_box(name)
+        made = True
+    state = load_state(name)
+    current = box_id(name)
+    if made or not state.get("baseline") or (current and state.get("id") and state["id"] != current):
+        if state.get("id") and current and state["id"] != current:
+            # The box was deleted and made again (in BoxBuddy, say): what the
+            # old one put on this PC goes first.
+            unexport_all(name, state)
+            state = {}
+        snap = read_box(name, None)
+        if snap is None:
+            raise BoxError(f"Couldn't look inside the {BOXES[name]['label']} box.")
+        state = {"id": current, "baseline": {"packages": sorted(snap["packages"]), "apps": sorted(snap["apps"])},
+                 "apps": {}, "bins": {}}
+        save_state(name, state)
+        if made:
+            say(f"{BOXES[name]['release']} is ready. Apps you install show up in the app grid "
+                f"with “({BOXES[name]['label']})” after their name.")
+
+
+# --------------------------------------------------------------------------
+# What a box holds, and what of it is on this PC
+
+def read_box(name: str, leave_out: list[str] | None) -> dict | None:
+    """Ask box-state.sh inside the box. leave_out None: packages only, no commands."""
+    args = ["sh", BOX_STATE, name]
+    leave_file = None
+    if leave_out is not None:
+        leave_file = STATE_DIR / name / "leave-out.txt"
+        leave_file.parent.mkdir(parents=True, exist_ok=True)
+        leave_file.write_text("".join(f"{p}\n" for p in sorted(set(leave_out) | NEVER_EXPORT)), encoding="utf-8")
+        args.append(str(leave_file))
+    else:
+        # No commands: only the list of packages and apps is wanted.
+        args.append("-")
+    out = enter(name, args, capture=True)
+    if out.returncode != 0:
+        return None
+    return parse_state(out.stdout, commands=leave_out is not None)
+
+
+def parse_state(text: str, commands: bool = True) -> dict:
+    packages, apps, bins = set(), set(), {}
+    for line in text.splitlines():
+        kind, _, rest = line.partition(" ")
+        if kind == "P" and rest:
+            packages.add(rest)
+        elif kind == "A" and rest.startswith("/") and rest.endswith(".desktop"):
+            apps.add(rest)
+        elif kind == "B" and commands:
+            pkg, _, path = rest.partition(" ")
+            if path.startswith("/") and pkg not in NEVER_EXPORT:
+                bins.setdefault(os.path.basename(path), path)
+    return {"packages": packages, "apps": apps, "bins": bins}
+
+
+def host_has(command: str) -> bool:
+    if any(os.access(os.path.join(d, command), os.X_OK) for d in HOST_PATH):
+        return True
+    for d in (HOME / ".local/bin", HOME / "bin"):
+        if (d / command).exists():
+            return True
+    return False
+
+
+def exported_app_file(name: str, source: str) -> Path:
+    # distrobox-export's own naming: <box>-<file name>
+    return APPS_DIR / f"{name}-{os.path.basename(source)}"
+
+
+def is_box_wrapper(path: Path) -> bool:
+    try:
+        return "distrobox_binary" in path.read_text(encoding="utf-8", errors="replace")[:4000]
+    except OSError:
+        return False
+
+
+def unexport_app(name: str, source: str) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        exported_app_file(name, source).unlink()
+
+
+def unexport_bin(command: str) -> None:
+    path = BIN_DIR / command
+    if path.is_file() and is_box_wrapper(path):
+        path.unlink()
+
+
+def unexport_all(name: str, state: dict) -> None:
+    for source in list(state.get("apps") or {}):
+        unexport_app(name, source)
+    for command in list(state.get("bins") or {}):
+        unexport_bin(command)
+    refresh_app_grid()
+
+
+def refresh_app_grid() -> None:
+    if shutil.which("update-desktop-database") and APPS_DIR.is_dir():
+        run(["update-desktop-database", str(APPS_DIR)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def plan(name: str, state: dict, snap: dict) -> dict:
+    """What to add to and take from the app grid and the terminal."""
+    base = state.get("baseline") or {}
+    wanted_apps = set(snap["apps"]) - set(base.get("apps") or [])
+    have_apps = set(state.get("apps") or {})
+    wanted_bins = {}
+    for command, path in snap["bins"].items():
+        if host_has(command):
+            continue
+        target = BIN_DIR / command
+        mine = command in (state.get("bins") or {})
+        if target.exists() and not mine:
+            continue  # another box's command of that name came first
+        wanted_bins[command] = path
+    have_bins = dict(state.get("bins") or {})
+    return {
+        "add_apps": sorted(wanted_apps - have_apps),
+        "drop_apps": sorted(have_apps - wanted_apps),
+        "add_bins": {c: p for c, p in sorted(wanted_bins.items()) if have_bins.get(c) != p},
+        "drop_bins": sorted(c for c in have_bins if c not in wanted_bins),
+    }
+
+
+def sync(name: str, quiet: bool = False) -> bool:
+    """Bring the app grid and the terminal in line with what the box holds."""
+    state = load_state(name)
+    base = (state.get("baseline") or {}).get("packages") or []
+    snap = read_box(name, base)
+    if snap is None:
+        say(f"Couldn't look inside the {BOXES[name]['label']} box to update the app grid.")
+        return False
+    todo = plan(name, state, snap)
+    label = BOXES[name]["label"]
+    apps = dict(state.get("apps") or {})
+    bins = dict(state.get("bins") or {})
+    for source in todo["drop_apps"]:
+        unexport_app(name, source)
+        apps.pop(source, None)
+    for command in todo["drop_bins"]:
+        unexport_bin(command)
+        bins.pop(command, None)
+    script = []
+    for source in todo["add_apps"]:
+        script.append(f"distrobox-export --app {shlex.quote(source)} --export-label {shlex.quote(f'({label})')}"
+                      f" >/dev/null && echo {shlex.quote('ok app ' + source)}")
+    for command, path in todo["add_bins"].items():
+        script.append(f"distrobox-export --bin {shlex.quote(path)} --export-path {shlex.quote(str(BIN_DIR))}"
+                      f" >/dev/null && echo {shlex.quote('ok bin ' + command + ' ' + path)}")
+    if script:
+        BIN_DIR.mkdir(parents=True, exist_ok=True)
+        out = enter(name, ["sh", "-c", "; ".join(script) + "; true"], capture=True)
+        for line in out.stdout.splitlines():
+            parts = line.split(" ", 3)
+            if parts[:2] == ["ok", "app"] and len(parts) >= 3:
+                source = line[len("ok app "):]
+                apps[source] = exported_app_file(name, source).name
+            elif parts[:2] == ["ok", "bin"] and len(parts) == 4:
+                bins[parts[2]] = parts[3]
+    state["apps"], state["bins"] = apps, bins
+    save_state(name, state)
+    if todo["drop_apps"] or todo["add_apps"]:
+        refresh_app_grid()
+    if not quiet:
+        added = [Path(s).stem for s in todo["add_apps"] if s in apps]
+        if added:
+            say(f"In the app grid now: {', '.join(added)} ({label}).")
+        new_bins = [c for c in todo["add_bins"] if c in bins]
+        if new_bins:
+            say(f"New in the terminal: {', '.join(new_bins)}.")
+        if todo["drop_apps"]:
+            say(f"Taken out of the app grid: {', '.join(Path(s).stem for s in todo['drop_apps'])}.")
+    return True
+
+
+# --------------------------------------------------------------------------
+# The commands
+
+def inner_command(name: str, tool: str, args: list[str]) -> list[str]:
+    """The command line that runs inside the box."""
+    if tool in AUR_HELPERS:
+        pkg = AUR_HELPERS[tool]
+        # Wisp gets yay or paru the first time it's used: AUR helpers aren't
+        # in Arch's own packages. git and base-devel come with the box.
+        get = ("command -v {t} >/dev/null 2>&1 || {{ "
+               "echo 'wisp: Getting {t} ready, once…' >&2; "
+               "sudo pacman -S --needed --noconfirm git base-devel >/dev/null && "
+               "d=$(mktemp -d) && git clone --depth 1 https://aur.archlinux.org/{p}.git \"$d/{p}\" && "
+               "(cd \"$d/{p}\" && makepkg -si --noconfirm) ; s=$?; rm -rf \"$d\"; "
+               "[ $s -eq 0 ] || {{ echo 'wisp: Couldn’t get {t}. Check that you’re online, then try again.' >&2; exit 1; }}; }}; "
+               "exec {t} \"$@\"").format(t=tool, p=pkg)
+        return ["sh", "-c", get, tool, *args]
+    if name == "ubuntu" and tool in ("apt", "apt-get") and first_word(args) in APT_NEEDS_LISTS:
+        # A box made weeks ago has old package lists, and Ubuntu's mirrors
+        # have moved on: refresh them when they are more than a day old.
+        refresh = ("if ! find /var/lib/apt/lists -maxdepth 1 -name '*_InRelease' -mmin -{m} 2>/dev/null "
+                   "| grep -q .; then echo 'wisp: Getting Ubuntu’s latest package list…' >&2; "
+                   "sudo apt-get update -qq || :; fi; exec sudo \"$@\"").format(m=STALE_LISTS_MINUTES)
+        return ["sh", "-c", refresh, "sh", tool, *args]
+    if tool in AS_ROOT:
+        return ["sudo", tool, *args]
+    return [tool, *args]
+
+
+def cmd_tool(tool: str, args: list[str]) -> int:
+    name = TOOLS[tool]
+    if tool in ("yay", "paru", "makepkg") and os.geteuid() == 0:
+        say(f"{tool} can't run as root. Run it without sudo.")
+        return 1
+    with locked(name):
+        try:
+            ensure_box(name)
+        except BoxError as error:
+            say(str(error))
+            return 1
+    code = enter(name, inner_command(name, tool, args)).returncode
+    if changes_packages(tool, args):
+        with locked(name):
+            sync(name)
+    if code != 0 and tool == "pacman" and pacman_op(args)[0] == "S" and "y" not in pacman_op(args)[1]:
+        say("If a package can't be found, update the Arch box first: sudo pacman -Syu")
+    return code
+
+
+def cmd_sync(names: list[str]) -> int:
+    ok = True
+    for name in names or [n for n in BOXES if state_path(n).exists()]:
+        if name not in BOXES:
+            say(f"There is no {name} box. Boxes: {', '.join(BOXES)}.")
+            return 2
+        if not box_exists(name):
+            say(f"The {BOXES[name]['label']} box isn't there.")
+            ok = False
+            continue
+        with locked(name):
+            try:
+                ensure_box(name)
+            except BoxError as error:
+                say(str(error))
+                ok = False
+                continue
+            ok = sync(name) and ok
+    return 0 if ok else 1
+
+
+def cmd_tidy() -> int:
+    """At login: a box deleted in BoxBuddy (or with distrobox rm) leaves
+    commands in Wisp's folder and maybe launchers; take them away."""
+    if not STATE_DIR.is_dir():
+        return 0
+    try:
+        run([PODMAN, "--version"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return 0  # podman can't answer, so nothing can be told apart: leave everything as it is
+    for name in BOXES:
+        state = load_state(name)
+        if not state or box_exists(name):
+            continue
+        unexport_all(name, state)
+        with contextlib.suppress(FileNotFoundError):
+            state_path(name).unlink()
+    return 0
+
+
+def cmd_status() -> int:
+    for name, box in BOXES.items():
+        state = load_state(name)
+        there = box_exists(name)
+        tools = ", ".join(t for t, b in TOOLS.items() if b == name)
+        if not there:
+            print(f"{box['label']}: not made yet (made the first time you use {tools})")
+            continue
+        apps = ", ".join(Path(s).stem for s in sorted(state.get("apps") or {})) or "none"
+        bins = ", ".join(sorted(state.get("bins") or {})) or "none"
+        print(f"{box['label']}: box '{name}' ({box['release']})\n  apps in the app grid: {apps}\n"
+              f"  commands in the terminal: {bins}")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    first, rest = argv[0], argv[1:]
+    # `wisp-box sudo apt …` is the same as `wisp-box apt …`.
+    if first == "sudo" and rest and rest[0] in TOOLS:
+        first, rest = rest[0], rest[1:]
+    if first in TOOLS:
+        return cmd_tool(first, rest)
+    if first == "sync":
+        return cmd_sync(rest)
+    if first == "tidy":
+        return cmd_tidy()
+    if first == "status":
+        return cmd_status()
+    say(f"Unknown command '{first}'. See wisp-box --help.")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

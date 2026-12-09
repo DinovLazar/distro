@@ -500,3 +500,15 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Reading one | Hermes `session_search` (v0.23.6): `session_id` alone reads it (first 20 + last 10 messages of a long one, 2,000 characters each), `around_message_id` scrolls (up to 20 each side); browse without a query stops at 10 | D-6.04-1 |
 | Chat links | `@session:<profile>/<id>` (Hermes's `_session_link`); the Wisp app renders it as `#wisp-chat:<id>` | D-6.04-2 |
 | Tested against | Hermes Agent v0.23.6 (a6d60ed) in the cloud: `hermes chat -q` and a run through the API server (`/v1/runs`) calling `wisp_chats`, with the project note and `[chat: …]` lines in the prompt; contract check (k) against a real store; `python3 -m unittest discover -s tests` 471 OK (17 skipped); vitest 49 OK; svelte-check and vite build; the links in Chromium with a mocked Tauri. Not in the VM yet | — |
+
+## 2026-12-09 · Phase 1.05 apt and pacman
+
+| What | Value | Decision |
+|---|---|---|
+| Distrobox | Fedora package `distrobox` (1.8.2.6 in Fedora 45 on 9 Dec 2026), podman from the Silverblue base | D-1.05-1 |
+| Ubuntu box | container `ubuntu`, image `docker.io/library/ubuntu:26.04` (Docker Hub official) | D-1.05-3 |
+| Arch box | container `arch`, image `docker.io/library/archlinux:latest`, made with `--additional-packages "git base-devel"`; yay and paru from the AUR (`yay-bin`, `paru-bin`) on first use | D-1.05-2 |
+| BoxBuddy | Flathub `io.github.dvlv.boxbuddyrs` (MIT), in `wisp.preinstall` | D-1.05-1 |
+| Exports | `distrobox-export --app <desktop file> --export-label "(Ubuntu)"` into `~/.local/share/applications/<box>-<file>`; `--bin <path> --export-path ~/.local/share/wisp/boxes/bin` (end of PATH) | D-1.05-2 |
+| State | `~/.local/share/wisp/boxes/<box>/state.json` (container id, what the box held when made, what it exported) | D-1.05-2 |
+| Tested against | `python3 -m unittest discover -s tests`: 491 OK (17 skipped), with fake podman and distrobox; box-state.sh against Ubuntu 24.04's real apt-mark and dpkg; the terminal names in bash. Real boxes only in the VM (the cloud can't reach the registries) | |
