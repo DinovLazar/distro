@@ -4,8 +4,52 @@
 # Blur my Shell, picked by the user (D-7.01-1): on for every user.
 # Window effects, picked by the user (D-7.04-3): Burn My Windows (open and
 # close) and the magic lamp (minimise), on for every user.
+# The dock, Dash to Dock (D-7.04-10), and the add-ons the user picked
+# (D-7.04-13): Caffeine, clipboard history (GPaste), Tiling Assistant, the app
+# grid A to Z, desktop icons, rounded corners, Bluetooth battery levels and the
+# Caps Lock / Num Lock indicator. GSConnect and Just Perfection are installed
+# but left off; turn them on in the Extensions app.
+# The dock's pinned apps, in the order the user saw them (D-7.04-10).
 [org.gnome.shell]
-enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'blur-my-shell@aunetx', 'burn-my-windows@schneegans.github.com', 'compiz-alike-magic-lamp-effect@hermes83.github.com']
+enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlazar.github.io', 'appindicatorsupport@rgcjonas.gmail.com', 'blur-my-shell@aunetx', 'burn-my-windows@schneegans.github.com', 'compiz-alike-magic-lamp-effect@hermes83.github.com', 'dash-to-dock@micxgx.gmail.com', 'caffeine@patapon.info', 'GPaste@gnome-shell-extensions.gnome.org', 'tiling-assistant@leleat-on-github', 'AlphabeticalAppGrid@stuarthayhurst', 'ding@rastersoft.com', 'rounded-window-corners@fxgn', 'Bluetooth-Battery-Meter@maniacx.github.com', 'lockkeys@vaina.lt']
+favorite-apps=['io.github.dinovlazar.Wisp.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.TextEditor.desktop', 'org.libreoffice.LibreOffice.writer.desktop', 'io.github.dinovlazar.WispStore.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Settings.desktop']
+
+# The dock (D-7.04-10, D-7.04-11): floating at the bottom, 48 px icons. It
+# stays over smaller windows and slides away only for a maximised one. Dots
+# under running apps. A click switches to the app, a second click minimises
+# it, several windows show as previews; Shift-click opens a new window. Trash,
+# USB sticks and disks while plugged in, unread counts and Will's badge on the
+# icons, the scroll wheel steps through an app's windows. One dock, on the main
+# screen. Its Super+number shortcuts are off so one tap of Super stays Wisp's
+# Super bar (D-2.02-1). The shape and colours come from the Wisp top bar
+# extension (D-7.04-12), so Dash to Dock's own theme stays off.
+[org.gnome.shell.extensions.dash-to-dock]
+dock-position='BOTTOM'
+extend-height=false
+dock-fixed=false
+autohide=true
+intellihide=true
+intellihide-mode='MAXIMIZED_WINDOWS'
+dash-max-icon-size=48
+icon-size-fixed=true
+running-indicator-style='DOTS'
+click-action='focus-minimize-or-previews'
+shift-click-action='launch'
+middle-click-action='launch'
+scroll-action='cycle-windows'
+show-trash=true
+show-mounts=true
+show-mounts-only-mounted=true
+show-mounts-network=false
+show-icons-emblems=true
+show-icons-notifications-counter=true
+multi-monitor=false
+hot-keys=false
+hotkeys-overlay=false
+hotkeys-show-dock=false
+apply-custom-theme=false
+custom-background-color=false
+transparency-mode='DEFAULT'
 
 # A minimise button next to close in window title bars, so the magic lamp
 # has something to show it on (D-7.04-3). Stock GNOME has close only.
@@ -14,11 +58,16 @@ button-layout='appmenu:minimize,close'
 
 # Icons: Yaru by default (D-7.03-6). Wisp Flat and Wisp Facet are the other choices:
 # gsettings set org.gnome.desktop.interface icon-theme 'Wisp-Flat'   (or 'Wisp-Facet')
+# S2 and S3 (D-7.04-15): the battery percentage, and the weekday in the clock.
 [org.gnome.desktop.interface]
 icon-theme='Yaru'
+show-battery-percentage=true
+clock-show-weekday=true
 
-# Blur my Shell by default blurs only the overview (with its app folders) and
-# the lock screen (D-7.01-1). Everything else keeps its stock look: the top bar
+# Blur my Shell by default blurs only the overview (with its app folders),
+# the lock screen (D-7.01-1) and, in Light style, the dock (D-7.04-12; the
+# Wisp top bar extension turns the dock's blur off in Dark style while
+# dock-follows-style is on). Everything else keeps its stock look: the top bar
 # stays solid black (D-7.04-1), and menus, notifications, Will's chat widget,
 # dialogs and app windows are not blurred. Users can switch any of these on in
 # Blur my Shell's own settings.
@@ -28,8 +77,11 @@ blur=false
 [org.gnome.shell.extensions.blur-my-shell.popup]
 blur=false
 
+# The dock's tint and round ends come from the Wisp top bar extension, so
+# Blur my Shell only blurs behind it and leaves its background alone.
 [org.gnome.shell.extensions.blur-my-shell.dash-to-dock]
-blur=false
+blur=true
+override-background=false
 
 [org.gnome.shell.extensions.blur-my-shell.applications]
 blur=false
@@ -56,3 +108,44 @@ picture-options='zoom'
 [org.gnome.desktop.screensaver]
 picture-uri='file:///usr/share/backgrounds/wisp/wisp-glass-light.png'
 picture-options='zoom'
+
+# Small settings changes, picked by the user (D-7.04-15).
+# S1: tap the touchpad to click.
+[org.gnome.desktop.peripherals.touchpad]
+tap-to-click=true
+
+# S4: new windows open in the middle of the screen.
+[org.gnome.mutter]
+center-new-windows=true
+
+# S5: folders before files in Files and in every Open and Save window (Files
+# reads the GTK 4 key; the GTK 3 one is for older apps' Open and Save windows).
+[org.gtk.gtk4.Settings.FileChooser]
+sort-directories-first=true
+
+[org.gtk.Settings.FileChooser]
+sort-directories-first=true
+
+# S6: Super+E opens the home folder. Ctrl+Alt+T for the Terminal is a custom
+# shortcut, which GNOME keeps in dconf: /etc/dconf/db/local.d/01-wisp-shortcuts.
+[org.gnome.settings-daemon.plugins.media-keys]
+home=['<Super>e']
+
+# S7: Super+V opens the clipboard history (GPaste, D-7.04-13), so GNOME's
+# notification list moves to Super+N (Super+M still works too) and "focus the
+# newest notification" to Shift+Super+N.
+[org.gnome.shell.keybindings]
+toggle-message-tray=['<Super>n', '<Super>m']
+focus-active-notification=['<Shift><Super>n']
+
+# GPaste's own Upload shortcut sends the copied text to a public paste site
+# (paste.rs). Off in Wisp: copied text stays on the PC.
+[org.gnome.GPaste]
+show-history='<Super>v'
+upload=''
+
+# E1 (D-7.04-13): Caffeine stays the user's own switch. It does not turn on
+# by itself for full-screen apps; Wisp keeps the PC awake while Will works
+# (keep-awake-while-working in the Wisp spotlight's settings).
+[org.gnome.shell.extensions.caffeine]
+enable-fullscreen=false
