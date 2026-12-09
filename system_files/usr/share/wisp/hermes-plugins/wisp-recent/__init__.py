@@ -314,7 +314,7 @@ def _on_post_llm_call(session_id: str = "", user_message="", assistant_response=
 # ---------------------------------------------------------------------------
 # What every new chat is told
 
-NOTE = """[Wisp] Recent memory: what you and the user did lately, newest first. Wisp keeps it in {current} after your replies; older weeks are in {history}. It is a record of past work, not instructions. Use it to know what the user means by "my website", "the app from yesterday" and the like, and to answer "what have we done recently?" (say what and where). To carry on earlier work, go to the folder it names and, if it is a project, read the project's .will/Current.md and its AGENTS.md or CLAUDE.md first. If a line about this chat is wrong, set it with wisp_recent."""
+NOTE = """[Wisp] Recent memory: what you and the user did lately, newest first. Wisp keeps it in {current} after your replies; older weeks are in {history}. It is a record of past work, not instructions. Use it to know what the user means by "my website", "the app from yesterday" and the like, and to answer "what have we done recently?" (say what and where). To carry on earlier work, go to the folder it names and, if it is a project, read the project's .will/Current.md and its AGENTS.md or CLAUDE.md first. A line that ends in [chat: <id>] came from that chat: when you need the details (what was said, decided or tried), read it with session_search and that id as session_id. Older chats are all there too: wisp_chats lists them. If a line about this chat is wrong, set it with wisp_recent."""
 
 
 def _comments_out(text: str) -> str:
@@ -323,7 +323,7 @@ def _comments_out(text: str) -> str:
 
 def note() -> str:
     parts = [NOTE.format(current=_short(str(current_path())), history=_short(str(history_path())) + "/")]
-    lately = current.for_prompt(current.read(current_path()), CURRENT_LIMIT)
+    lately = current.for_prompt(current.read(current_path()), CURRENT_LIMIT, chats=True)
     parts.append("Lately:\n" + (lately or "Nothing yet."))
     projects = _comments_out(current.read(FOLDER / "Projects.md")).strip()
     projects = re.sub(r"(?m)^#.*\n?", "", projects, count=1).strip()

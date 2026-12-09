@@ -491,3 +491,12 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Prompt | `/etc/profile.d/wisp-prompt.sh`, bash only, branch from git's `/usr/share/git-core/contrib/completion/git-prompt.sh` | D-7.04-8 |
 | GNOME apps | libadwaita CSS variables in `~/.config/gtk-4.0/wisp.css`, imported by `gtk.css`; dark values in `@media (prefers-color-scheme: dark)` (GTK 4.16+); `flatpak override --user --filesystem=xdg-config/gtk-4.0:ro` | D-7.04-9 |
 | Tested against | `python3 -m unittest discover -s tests`: 419 OK (16 skipped); svelte-check 0 errors and vite build in both apps; vitest 34 OK; `cargo test appearance` in both apps on Linux; the prompt in bash; app screenshots of all four themes with a mocked Tauri. Ptyxis, Files and the shell overlays not run yet (VM) | — |
+
+## 2026-12-09 · Phase 6.04 old chats for Will
+
+| What | Value | Decision |
+|---|---|---|
+| Listing old chats | Hermes plugin `wisp-chats`, tool `wisp_chats`: `persistence_assembly.open_persistence_reader(get_hermes_home())`, `sessions.list_sessions(SessionQuery(order=LAST_ACTIVE, exclude_sources=(kanban, subagent, tool), include_archived=True), SessionWindow(limit=200, offset=…), compact_rows=True)`, at most 10,000 rows a call | D-6.04-2 |
+| Reading one | Hermes `session_search` (v0.23.6): `session_id` alone reads it (first 20 + last 10 messages of a long one, 2,000 characters each), `around_message_id` scrolls (up to 20 each side); browse without a query stops at 10 | D-6.04-1 |
+| Chat links | `@session:<profile>/<id>` (Hermes's `_session_link`); the Wisp app renders it as `#wisp-chat:<id>` | D-6.04-2 |
+| Tested against | Hermes Agent v0.23.6 (a6d60ed) in the cloud: `hermes chat -q` and a run through the API server (`/v1/runs`) calling `wisp_chats`, with the project note and `[chat: …]` lines in the prompt; contract check (k) against a real store; `python3 -m unittest discover -s tests` 471 OK (17 skipped); vitest 49 OK; svelte-check and vite build; the links in Chromium with a mocked Tauri. Not in the VM yet | — |
