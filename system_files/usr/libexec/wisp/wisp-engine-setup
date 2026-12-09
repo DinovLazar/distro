@@ -17,14 +17,14 @@
 #  - A change of Hermes (an update or going back to the previous Wisp):
 #    wisp-engine-migrate takes a snapshot and runs Hermes's settings
 #    migration before the engine starts (GAP1-01, GAP1-02).
-#  - Memory off (D-0.00-6; Hermes's own default is on). A config without a
-#    memory section gets one saying off (once per account, and again in a
-#    config.yaml Wisp writes new); one that has it is the user's choice (the
-#    Wisp app's Memory page, Phase 4.05) and is left alone.
-#  - Self-building off (D-0.00-6, Phase 4.06): Hermes's own learning loop
-#    (saving skills on its own after long tasks, and the curator tidying
-#    them) is on in Hermes; Wisp writes it off once, the same way. Will's
-#    build tools only appear while ~/.config/wisp/self-building.json says on.
+#  - Memory and learning: step 1 still writes them off (D-0.00-6), as it
+#    always did, and step 3 (Phase 6.03, D-6.03-4) turns both on once per
+#    account: memory (and with it Will's recent memory, ~/Will/Current.md)
+#    and Hermes's learning loop (saving skills on its own after long tasks,
+#    and the curator tidying them). After that the Wisp app's Memory and
+#    Self-building pages are the user's choice and are left alone. Will's
+#    build tools ("Will can change Wisp") only appear while
+#    ~/.config/wisp/self-building.json says on; that stays off.
 #  - Will's agent folder, ~/Will (Phase 6.01): wisp-agent-folder makes it and
 #    links his personality, notebooks and skills into ~/.hermes, and the
 #    wisp-agent-folder Hermes plugin reads Instructions.md and How I use
@@ -34,7 +34,7 @@
 #    cua-driver read windows through accessibility on GNOME's Wayland
 #    (D-2.06-3). His browser (Chromium, D-2.06-2) and web search (no key,
 #    D-2.06-1) need nothing here.
-#  - Memory, self-building and computer_use are Wisp's numbered default
+#  - Memory, learning and computer_use are Wisp's numbered default
 #    steps (GAP1-06): each runs once per account, recorded in
 #    ~/.hermes/.wisp-engine-stamp.json, and a step that fails runs again at
 #    the next start. When this run writes a new config.yaml (a new account,
@@ -258,7 +258,7 @@ done
 # recorded: it runs again at the next start, and the ones after it wait. An
 # account from before the steps has none recorded, so step 1 runs once there
 # too; it adds only what is still missing, as Wisp always did.
-# Rules for a new step (wisp_defaults_3, then raise WISP_DEFAULTS_LATEST):
+# Rules for a new step (wisp_defaults_4, then raise WISP_DEFAULTS_LATEST):
 #  - Never overwrite a value the user set: look in the raw config.yaml first
 #    and add only what is missing. A key Hermes renamed is for Hermes's own
 #    migration (wisp-engine-migrate), not for a step.
@@ -268,7 +268,7 @@ done
 #  - Never leave config.yaml unreadable: Hermes then falls back on its own
 #    settings and refuses every write. A step that adds YAML checks the
 #    result reads, as step 2 does (wisp-engine-migrate phone-default).
-WISP_DEFAULTS_LATEST=2
+WISP_DEFAULTS_LATEST=3
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
 
 # Step 1: the defaults Wisp wrote before the steps existed, unchanged.
@@ -387,6 +387,25 @@ wisp_defaults_2() {
         echo "wisp: could not tell Will's engine to ignore strangers on phone apps (unauthorized_dm_behavior)" >&2
         return 1
     }
+}
+
+# Step 3: memory and learning on (Phase 6.03, D-6.03-4), changing D-0.00-6.
+# Memory (both notebooks, and with them Will's recent memory,
+# ~/Will/Current.md, wisp-recent) and Hermes's learning loop (saving skills
+# after long tasks, the curator tidying them) are on for every account, once:
+# step 1 wrote them off, and only test accounts existed then. After this the
+# Memory and Self-building pages are the user's choice, and they stick.
+# "Will can change Wisp" (the workshop, ~/.config/wisp/self-building.json)
+# stays off.
+wisp_defaults_3() {
+    local failed=0
+    # Written out one by one, so hermes-contract.py checks every key.
+    "$HERMES_BIN" config set memory.memory_enabled true </dev/null >/dev/null || failed=1
+    "$HERMES_BIN" config set memory.user_profile_enabled true </dev/null >/dev/null || failed=1
+    "$HERMES_BIN" config set skills.creation_nudge_interval 10 </dev/null >/dev/null || failed=1
+    "$HERMES_BIN" config set curator.enabled true </dev/null >/dev/null || failed=1
+    [ "$failed" = 0 ] || echo "wisp: could not turn memory and learning on (Wisp's default step 3)" >&2
+    return "$failed"
 }
 
 defaults_done="$("$migrate" defaults --hermes-home "$HERMES_HOME" </dev/null || true)"

@@ -404,6 +404,10 @@ export const changeMemory = (book: BookId, old: string, text: string) =>
   invoke<Notebook>("change_memory", { book, old, text });
 export const forgetMemory = (book: BookId, old: string) => invoke<Notebook>("forget_memory", { book, old });
 export const forgetAllMemory = () => invoke<void>("forget_all_memory");
+/** Will's recent memory, ~/Will/Current.md (D-6.03-1): its newest lines. */
+export type RecentLine = { day: string; text: string };
+export const getRecentWork = () => invoke<RecentLine[]>("recent_work");
+export const openRecentWork = () => invoke<void>("open_recent_work");
 
 // --- Self-building (Phase 4.06) ---------------------------------------------------
 
@@ -418,12 +422,15 @@ export type BuildChange = {
   undone: string | null;
   touches: BuildPart[];
 };
-export type SelfBuilding = { on: boolean; folder: string; changes: BuildChange[] };
+/** on: Will can change Wisp. learning: Will learns from his work (null when
+ * Hermes's settings couldn't be read). Two switches since D-6.03-4. */
+export type SelfBuilding = { on: boolean; learning: boolean | null; folder: string; changes: BuildChange[] };
 /** "logout" (a desktop add-on changed), "restart-will" (one of Will's tools did). */
 export type BuildResult = { notes?: string[] };
 
 export const getSelfBuilding = () => invoke<SelfBuilding>("self_building");
 export const setSelfBuilding = (on: boolean) => invoke<BuildResult>("set_self_building", { on });
+export const setLearning = (on: boolean) => invoke<void>("set_learning", { on });
 export const undoBuild = (id: string) => invoke<BuildResult>("undo_build", { id });
 export const openWorkshop = () => invoke<void>("open_workshop");
 

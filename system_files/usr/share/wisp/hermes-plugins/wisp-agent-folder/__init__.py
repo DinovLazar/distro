@@ -31,7 +31,8 @@ ABOUT = """[Wisp] Your folder is {folder}: your brain as plain files the user ca
 - Instructions.md and How I use Wisp.md: the user's standing instructions and what they use this computer for (below, when they wrote any).
 - Memory/: your notebooks, USER.md ("About you") and MEMORY.md ("Will's notes"); change them with your memory tool.
 - Skills/: your skills; Recordings/: jobs the user recorded to teach you.
-- Crons.md and MCP apps.md: lists Wisp keeps up to date. Change jobs with your cron tools and apps in Settings, never by editing the lists.
+- Current.md and History/: your recent memory, what you and the user did lately (Wisp keeps it; set your chat's line with wisp_recent).
+- Projects.md, Skills.md, Crons.md and MCP apps.md: lists Wisp keeps up to date. Change jobs with your cron tools and apps in Settings, never by editing the lists.
 Change Personality.md or Instructions.md only when the user asks you to."""
 
 

@@ -1,11 +1,12 @@
 <script lang="ts">
   // Self-building (Phase 4.06): Will improves Wisp and himself (D-4.06-1).
-  // Off by default (D-0.00-6). One switch: with it on, Will can build
-  // add-ons and fixes for Wisp in his workshop, asking before each change,
-  // and he saves and polishes skills on his own after long tasks. Every
-  // change he made is listed here with Undo. Switching off only stops Will
-  // building and learning on his own: what he built keeps working and can
-  // still be undone here (D-4.06-2). The work happens in src-tauri/src/selfbuild.rs and
+  // Two switches since D-6.03-4. "Will learns from his work", on by
+  // default: he saves and polishes skills on his own after long tasks.
+  // "Will can change Wisp", off by default: he can build add-ons and fixes
+  // for Wisp in his workshop, asking before each change. Every change he
+  // made is listed here with Undo. Switching that off only stops Will
+  // building: what he built keeps working and can still be undone here
+  // (D-4.06-2). The work happens in src-tauri/src/selfbuild.rs and
   // /usr/libexec/wisp/wisp-workshop.
   import { onMount } from "svelte";
   import { asEngineError } from "../lib/engine";
@@ -13,6 +14,7 @@
     dayTime,
     getSelfBuilding,
     openWorkshop,
+    setLearning,
     setSelfBuilding,
     undoBuild,
     type BuildChange,
@@ -27,6 +29,7 @@
   let sb = $state<SelfBuilding | null>(null);
   let problem = $state("");
   let switching = $state(false);
+  let switchingLearning = $state(false);
   let busy = $state(false);
   /** The change with its details open, and the one asking "Undo?". */
   let openId = $state<string | null>(null);
@@ -39,7 +42,8 @@
   async function load() {
     try {
       sb = await getSelfBuilding();
-      onState?.(sb.on);
+      // The list's Off tag: only when both halves are off.
+      onState?.(sb.on || sb.learning !== false);
       problem = "";
     } catch (e) {
       problem = asEngineError(e).message;
@@ -67,6 +71,18 @@
       problem = asEngineError(e).message;
     } finally {
       switching = false;
+    }
+  }
+
+  async function flipLearning(on: boolean) {
+    switchingLearning = true;
+    try {
+      await setLearning(on);
+      await load();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      switchingLearning = false;
     }
   }
 
@@ -113,23 +129,43 @@
     </div>
     <p class="hp-note bad">{problem}</p>
   {:else}
+    <div class="hp-card master" class:on={sb?.learning === true}>
+      <div class="top">
+        <span class="text">
+          <span class="hp-name">Will learns from his work</span>
+          <span class="hp-sub">
+            {sb?.learning === null ? "Couldn’t read this setting." : sb?.learning ? "On. Will saves what he works out as skills." : "Off. Will only learns the skills you give him."}
+          </span>
+        </span>
+        {#if sb && sb.learning !== null}
+          <Switch on={sb.learning} busy={switchingLearning} label="Will learns from his work" onChange={flipLearning} />
+        {:else}
+          <button class="hp-btn small" onclick={retry}>Try again</button>
+        {/if}
+      </div>
+      <p class="explain">
+        After a long job Will saves how he did it as a skill, and keeps his skills tidy and up to date, so he gets
+        better at the things you ask often. His skills are in ~/Will/Skills.
+      </p>
+    </div>
+
     <div class="hp-card master" class:on={sb?.on}>
       <div class="top">
         <span class="text">
-          <span class="hp-name">Self-building</span>
-          <span class="hp-sub">{sb?.on ? "On. Will can improve Wisp and himself." : "Off. Will doesn’t build or learn on his own."}</span>
+          <span class="hp-name">Will can change Wisp</span>
+          <span class="hp-sub">{sb?.on ? "On. Will can build what you ask for into Wisp." : "Off. Will doesn’t build anything into Wisp."}</span>
         </span>
         {#if sb}
-          <Switch on={sb.on} busy={switching} label="Self-building" onChange={flip} />
+          <Switch on={sb.on} busy={switching} label="Will can change Wisp" onChange={flip} />
         {/if}
       </div>
       <p class="explain">
         {#if sb?.on}
           Ask Will for something Wisp doesn’t do yet, like an app, a desktop add-on or a setting, and he builds it. He asks
-          you before each change. He also saves what he works out as skills, and keeps them up to date.
+          you before each change, and you can undo any of them below.
         {:else}
-          Turn it on and Will can build what you ask for into Wisp, asking you before each change, and get better at your
-          jobs by saving what he learns as skills.
+          Turn it on and Will can build what you ask for into Wisp, like an app, a desktop add-on or a setting, asking you
+          before each change.
         {/if}
       </p>
     </div>
@@ -149,7 +185,7 @@
         {#if live.length > 0}<span class="hp-count">{live.length}</span>{/if}
       </h3>
       {#if !sb.on && live.length > 0}
-        <p class="hp-sub pad">Self-building is off. What Will built keeps working, and you can still undo it.</p>
+        <p class="hp-sub pad">“Will can change Wisp” is off. What Will built keeps working, and you can still undo it.</p>
       {/if}
       <div class="hp-list">
         {#each sb.changes as c (c.id)}
@@ -213,6 +249,7 @@
 
 <style>
   .master { gap: 8px; }
+  .master + .master { margin-top: 8px; }
   .master .top { display: flex; align-items: center; gap: 10px; }
   .master .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .master .hp-name { font-size: 14px; }

@@ -9,7 +9,8 @@ Phase 6.01. Will's agent folder is `~/Will`, pinned in the Files sidebar (D-6.01
 | `Skills/` | Hermes's skills folder (`~/.hermes/skills` is a link to it) |
 | `Instructions.md`, `How I use Wisp.md` | This plugin: once per chat, and again when either changes, `pre_llm_call` passes them on with a short note on where the folder is |
 | `Recordings/` | The skill recordings (Phase 4.07); `~/.local/share/wisp/recordings` is a link to it for older code |
-| `Crons.md`, `MCP apps.md` | Lists written by `wisp-agent-folder lists` from Hermes's own records whenever they change (`wisp-agent-folder.path`) |
+| `Current.md`, `History/` | Will's recent memory (Phase 6.03): the `wisp-recent` plugin writes it after his replies and reads it into every new chat |
+| `Crons.md`, `MCP apps.md`, `Projects.md`, `Skills.md` | Lists written by `wisp-agent-folder lists` from Hermes's and Wisp's own records whenever they change (`wisp-agent-folder.path`) |
 
 Keys (`.env`, `auth.json`), logs, caches and the chat database stay in `~/.hermes` (D-6.01-2).
 

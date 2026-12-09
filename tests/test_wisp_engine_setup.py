@@ -346,7 +346,7 @@ class PhoneGate(Env):
             "\n\n# Strangers who message Will on a phone app get no answer and no pairing\n"
             "# code: only the people on the app's allow list can talk to him.\n"
             "unauthorized_dm_behavior: ignore\n"))
-        self.assertEqual(self.steps_done(), 2)
+        self.assertEqual(self.steps_done(), 3)
 
     def test_an_unreadable_config_is_left_as_it_is_and_tried_again(self):
         # Hermes refuses a key twice; adding a line would not fix that, and
@@ -374,7 +374,7 @@ class PhoneGate(Env):
             self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
                          ["unauthorized_dm_behavior: ignore"])
-        self.assertEqual(self.steps_done(), 2)
+        self.assertEqual(self.steps_done(), 3)
 
     def test_no_engine_python_writes_nothing_and_runs_again(self):
         (self.home / ".hermes").mkdir()
@@ -391,7 +391,22 @@ class PhoneGate(Env):
         r = self.setup()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("unauthorized_dm_behavior: ignore", self.config())
-        self.assertEqual(self.steps_done(), 2)
+        self.assertEqual(self.steps_done(), 3)
+
+    def test_memory_and_learning_are_turned_on_once(self):
+        # Default step 3 (D-6.03-4): on in every account, once; after that
+        # the Memory and Self-building pages are the user's choice.
+        wanted = ["config set memory.memory_enabled true", "config set memory.user_profile_enabled true",
+                  "config set skills.creation_nudge_interval 10", "config set curator.enabled true"]
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n")
+        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 2}))
+        for _ in range(2):
+            r = self.setup()
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([c for c in self.hermes_calls() if c.startswith("config set")], wanted)
+        self.assertEqual(self.steps_done(), 3)
 
     def test_an_allow_all_value_is_kept_and_logged(self):
         self.write_env("API_SERVER_ENABLED=true\nGATEWAY_ALLOW_ALL_USERS=true\n")

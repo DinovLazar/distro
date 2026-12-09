@@ -103,12 +103,14 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/share/wisp/hermes-plugins/wisp-desktop/ — Hermes Agent plugin for Will's desktop tool (Phase 2.06, D-2.06-3): plugin.yaml, __init__.py (the `desktop` tool over D-Bus and the once-per-chat note), README.md
 - system_files/usr/share/wisp/hermes-plugins/wisp-self-building/ — Hermes Agent plugin for self-building (Phase 4.06, D-4.06-3): plugin.yaml, __init__.py (Will's build tools and the once-per-chat note), README.md
 - system_files/usr/share/wisp/hermes-plugins/wisp-agent-folder/ — Hermes Agent plugin for Will's agent folder (Phase 6.01, D-6.01-4): plugin.yaml, __init__.py (passes Instructions.md and How I use Wisp.md on to Will), README.md (what is in ~/Will and how Hermes reaches it)
-- system_files/usr/libexec/wisp/wisp-agent-folder — makes ~/Will, links it into ~/.hermes, pins it in Files, writes Crons.md and MCP apps.md (Phase 6.01, D-6.01-1 to 4)
+- system_files/usr/libexec/wisp/wisp-agent-folder — makes ~/Will, links it into ~/.hermes, pins it in Files, writes Crons.md, MCP apps.md, Projects.md and Skills.md, makes Current.md, History and each project's .will folder (Phase 6.01, 6.03, D-6.01-1 to 4, D-6.03-2, D-6.03-3)
 - system_files/usr/share/wisp/hermes-plugins/wisp-projects/ — Hermes Agent plugin for the projects folder (Phase 6.02, D-6.02-2 to 4): plugin.yaml, __init__.py (the wisp_project tool and Will's note), README.md
 - system_files/usr/libexec/wisp/wisp-projects-folder — makes ~/Projects and pins it in Files once (Phase 6.02, D-6.02-1)
-- tests/test_wisp_projects.py — tests for wisp-projects-folder, the wisp-projects plugin and the free folders
+- tests/test_wisp_projects.py — tests for wisp-projects-folder, the wisp-projects plugin (with each project's .will folder) and the free folders
+- system_files/usr/share/wisp/hermes-plugins/wisp-recent/ — Hermes Agent plugin for Will's recent memory (Phase 6.03, D-6.03-1, D-6.03-5): plugin.yaml, __init__.py (the after-reply summary, the note for every new chat, the wisp_recent tool), current.py (the Current.md format), README.md
+- tests/test_wisp_recent.py — tests for the wisp-recent plugin, the Current.md format and wisp-agent-folder's new files
 - tests/test_wisp_boot_login.py — tests for wisp-login-background, login-theme.py, the Plymouth theme, the boot arguments and the login units (D-7.05-1 to 3)
-- system_files/usr/lib/systemd/user/wisp-agent-folder.path, wisp-agent-folder.service — rewrite the two lists in ~/Will when Hermes's jobs or config change (D-6.01-4)
+- system_files/usr/lib/systemd/user/wisp-agent-folder.path, wisp-agent-folder.service — rewrite the lists in ~/Will when Hermes's jobs or config, the projects, Current.md or the skills change (D-6.01-4, D-6.03-5)
 - tests/test_wisp_agent_folder.py — tests for wisp-agent-folder, its plugin and the autonomy rules for ~/Will
 - system_files/usr/libexec/wisp/wisp-workshop — Will's workshop: applies, lists and undoes his changes to Wisp and switches self-building on or off (Phase 4.06, D-4.06-3); `draft` records the change the user is asked about, so apply commits only that (audit batch B); skips a GNOME setting that is gone or changed after an update instead of stopping, and reports add-ons Will built that may not run on this GNOME (GAP1-13)
 - tests/test_wisp_desktop.py — tests for the wisp-desktop plugin (scaling, actions), with the D-Bus side faked
