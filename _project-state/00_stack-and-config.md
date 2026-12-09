@@ -505,3 +505,12 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Goals and loops | Hermes plugin `wisp-goals` (tools `wisp_goal`, `wisp_loop`); Hermes's `hermes_cli.goals.GoalManager` and `hermes_cli.loops.LoopManager` under the key `wisp:<chat>`; next turns through `POST /v1/runs`; `/run/user/<uid>/wisp/auto-runs.json` (`{"version":1,"runs":[{session,run,title,at}]}`, newest 30); `/usr/libexec/wisp/wisp-goals status|pause|resume|stop` | D-3.01-9 |
 | Hey Will | Hermes extra `wake-sherpa` (sherpa-onnx 1.13.8, sentencepiece 0.2.2, pypinyin 0.55.0, pinned by Hermes's uv.lock); model `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2` from k2-fsa/sherpa-onnx `kws-models`, sha256 `f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a`, in `/usr/lib/wisp/hermes/wake-models/`; `wisp-wake.service` (not enabled by default); `~/.config/wisp/wake.json` `{on, phrase, sensitivity}`; the hermes build stage also installs curl, tar and bzip2 | D-2.02-4 |
 | Tested against | Hermes v0.23.6 live in the cloud with a stand-in model (API server on 8642, `hermes serve`); `cargo test --lib` 91 OK; svelte-check 0 errors; vitest 44 OK; Python tests for engine-setup and chat-undo | — |
+
+## 2026-12-09 · Phase 6.04 old chats for Will
+
+| What | Value | Decision |
+|---|---|---|
+| Listing old chats | Hermes plugin `wisp-chats`, tool `wisp_chats`: `persistence_assembly.open_persistence_reader(get_hermes_home())`, `sessions.list_sessions(SessionQuery(order=LAST_ACTIVE, exclude_sources=(kanban, subagent, tool), include_archived=True), SessionWindow(limit=200, offset=…), compact_rows=True)`, at most 10,000 rows a call | D-6.04-2 |
+| Reading one | Hermes `session_search` (v0.23.6): `session_id` alone reads it (first 20 + last 10 messages of a long one, 2,000 characters each), `around_message_id` scrolls (up to 20 each side); browse without a query stops at 10 | D-6.04-1 |
+| Chat links | `@session:<profile>/<id>` (Hermes's `_session_link`); the Wisp app renders it as `#wisp-chat:<id>` | D-6.04-2 |
+| Tested against | Hermes Agent v0.23.6 (a6d60ed) in the cloud: `hermes chat -q` and a run through the API server (`/v1/runs`) calling `wisp_chats`, with the project note and `[chat: …]` lines in the prompt; contract check (k) against a real store; `python3 -m unittest discover -s tests` 471 OK (17 skipped); vitest 49 OK; svelte-check and vite build; the links in Chromium with a mocked Tauri. Not in the VM yet | — |

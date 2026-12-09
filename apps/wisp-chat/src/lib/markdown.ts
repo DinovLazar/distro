@@ -24,13 +24,60 @@ function showHidden(text: string): string {
   return text.replace(HIDDEN_ORDER, (c) => `⟨U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}⟩`);
 }
 
+// Will's links to old chats (Phase 6.04, D-6.04-1). Hermes's session_search
+// and Wisp's wisp_chats give each chat a link, "@session:<profile>/<id>" or
+// "@session:<id>", and Will writes it in his answer. In the app it becomes a
+// link to "#wisp-chat:<id>", which WillMessage shows with the chat's name and
+// opens in the app; a link Will named himself ("[the garden chat](@session:…)")
+// keeps his words. Ids are Hermes's plain ones (engine.rs check_id): letters,
+// digits and _ . : - , never ending in . or : (the end of a sentence).
+const CHAT_ID = "[A-Za-z0-9_.:-]{0,127}[A-Za-z0-9_-]";
+const SESSION_LINK = new RegExp(`^@session:(?:[A-Za-z0-9_.-]{1,64}/)?(${CHAT_ID})`);
+const CHAT_HREF = /^#wisp-chat:([A-Za-z0-9_.:-]{1,128})$/;
+export const CHAT_LINK_PREFIX = "#wisp-chat:";
+
+/** The chat a "@session:…" reference names, or null. */
+export function sessionLinkId(text: string): string | null {
+  const m = SESSION_LINK.exec(text.trim());
+  return m && m[0].length === text.trim().length ? m[1] : null;
+}
+
+/** The chat a link in a rendered answer opens, or null. */
+export function chatLinkId(href: string): string | null {
+  return CHAT_HREF.exec(href.trim())?.[1] ?? null;
+}
+
 // A private instance, so other code can't change how answers render.
 const md = new Marked({
   gfm: true,
   breaks: false,
   walkTokens(token) {
     if (token.type === "code" || token.type === "codespan") token.text = showHidden(token.text);
+    if (token.type === "link") {
+      const chat = sessionLinkId(token.href);
+      if (chat) token.href = CHAT_LINK_PREFIX + chat;
+    }
   },
+  extensions: [
+    {
+      name: "sessionLink",
+      level: "inline",
+      start(src: string) {
+        const i = src.indexOf("@session:");
+        return i < 0 ? undefined : i;
+      },
+      tokenizer(src: string) {
+        const m = SESSION_LINK.exec(src);
+        if (!m) return undefined;
+        return { type: "sessionLink", raw: m[0], chat: m[1] };
+      },
+      // The link's words are the reference itself until WillMessage puts
+      // the chat's name there.
+      renderer(token) {
+        return `<a href="${CHAT_LINK_PREFIX}${escapeHtml(token.chat)}">${escapeHtml(token.raw)}</a>`;
+      },
+    },
+  ],
   renderer: {
     // Will's answers never need raw HTML: show it as text. A bare <br>,
     // which models put in table cells, stays a line break.
@@ -71,7 +118,8 @@ export const PURIFY = {
 /**
  * DOMPurify's afterSanitizeAttributes hook. An <input> can only be a task
  * list's ticked or empty box, and a link keeps its address only when it is
- * a web or mail link; WillMessage says so for any other. The window has no
+ * a web or mail link or a link to one of the user's chats (#wisp-chat:…);
+ * WillMessage says so for any other. The window has no
  * status bar, so a kept link's title is where it really goes (in the form
  * that shows look-alike letters), never words the answer chose.
  */
@@ -85,6 +133,11 @@ export function keepSafeAttributes(node: Element): void {
   } else if (node.nodeName === "A") {
     node.removeAttribute("title");
     const href = (node.getAttribute("href") ?? "").trim();
+    // A link to one of the user's chats opens it in the app (D-6.04-1).
+    if (chatLinkId(href)) {
+      node.setAttribute("title", "Open this chat");
+      return;
+    }
     let target = "";
     if (/^(https?:|mailto:)/i.test(href)) {
       try {

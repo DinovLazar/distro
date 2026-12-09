@@ -4,7 +4,8 @@
   import type { Approval } from "../lib/approval";
   import { willText, type WillTurn } from "../lib/turns";
   import Icon from "./Icon.svelte";
-  import { renderMarkdown } from "../lib/markdown";
+  import { chatLinkId, renderMarkdown } from "../lib/markdown";
+  import { chatLinkNames, isChatReference } from "../lib/chatlinks";
   import ApprovalCard from "./ApprovalCard.svelte";
   import { rise } from "../lib/motion";
   import { announce } from "../lib/a11y.svelte";
@@ -16,6 +17,7 @@
     fresh = false,
     onNote,
     onRetry,
+    onOpenChat,
   }: {
     turn: WillTurn;
     onAnswer: (a: Approval, choice: "once" | "always" | "deny") => void;
@@ -25,6 +27,8 @@
     onNote?: (message: string) => void;
     /** Try again (D-3.01-8): only on Will's last answer, once he has finished */
     onRetry?: () => void;
+    /** open one of the user's old chats, from a link in the answer (D-6.04-1) */
+    onOpenChat?: (id: string) => void;
   } = $props();
 
 
@@ -57,6 +61,14 @@
     if (link) {
       const raw = (link.getAttribute("href") ?? "").trim();
       e.preventDefault();
+      // A link to an old chat opens it here (D-6.04-1).
+      const chat = chatLinkId(raw);
+      if (chat) {
+        if (link.dataset.gone) onNote?.("That chat was deleted.");
+        else if (onOpenChat) onOpenChat(chat);
+        else onNote?.("Open that chat from the chat list.");
+        return;
+      }
       // new URL() writes the scheme in lower case, as the opener's
       // case-sensitive scope wants it: HTTPS://… opens too.
       let url = "";
@@ -76,6 +88,37 @@
       copy.textContent = "Copied";
       setTimeout(() => (copy.textContent = "Copy"), 1500);
     }
+  }
+
+  // A link to an old chat shows the chat's name (D-6.04-1): until it is
+  // known, the "@session:…" words Will wrote; a chat that is gone says so.
+  function chatLinks(node: HTMLElement, _html: string) {
+    let alive = true;
+    const name = () => {
+      const links = [...node.querySelectorAll<HTMLAnchorElement>("a[href^='#wisp-chat:']")];
+      const ids = links.map((a) => chatLinkId(a.getAttribute("href") ?? "")).filter((id): id is string => !!id);
+      if (!ids.length) return;
+      chatLinkNames(ids).then((names) => {
+        if (!alive) return;
+        for (const a of links) {
+          const id = chatLinkId(a.getAttribute("href") ?? "");
+          if (!id || !names.has(id)) continue;
+          const known = names.get(id);
+          a.classList.add("chat-link");
+          if (known === null) {
+            a.dataset.gone = "1";
+            if (isChatReference(a.textContent ?? "")) a.textContent = "a deleted chat";
+          } else if (known !== undefined && isChatReference(a.textContent ?? "")) {
+            a.textContent = known;
+          }
+        }
+      });
+    };
+    name();
+    return {
+      update: name,
+      destroy: () => (alive = false),
+    };
   }
 
   // A Copy button on every code block.
@@ -110,7 +153,7 @@
         {#if part.text.trim()}
           {@const html = renderMarkdown(part.text)}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-          <div class="md" onclick={onClick} use:codeButtons={html}>{@html html}</div>
+          <div class="md" onclick={onClick} use:codeButtons={html} use:chatLinks={html}>{@html html}</div>
         {/if}
       {:else}
         <ApprovalCard approval={part.approval} onAnswer={(c) => onAnswer(part.approval, c)} />
@@ -173,6 +216,17 @@
   .md :global(li + li) { margin-top: 3px; }
   .md :global(h1), .md :global(h2), .md :global(h3) { font-size: 16px; font-weight: 600; margin: 14px 0 6px; }
   .md :global(a) { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+  /* A link to an old chat (D-6.04-1): a small pill with the chat's name. */
+  .md :global(a.chat-link) {
+    text-decoration: none;
+    padding: 0 8px;
+    border: 1px solid var(--wisp-border);
+    border-radius: var(--wisp-radius-pill);
+    background: var(--wisp-surface-sunken);
+    white-space: nowrap;
+  }
+  .md :global(a.chat-link:hover) { background: var(--wisp-fill-hover); }
+  .md :global(a.chat-link[data-gone]) { color: var(--wisp-text-tertiary); }
   .md :global(code) {
     font-size: 13px;
     background: var(--wisp-surface-sunken);

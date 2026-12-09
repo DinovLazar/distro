@@ -923,6 +923,8 @@ READ_ONLY_TOOLS = {
     "focus_pane", "gui_tour", "setup_beat", "close_terminal", "set_theme", "delegate_task",
     "image_generate", "video_generate", "text_to_speech", "desktop_project",
     "browser_snapshot", "browser_get_images", "wisp_build_list",
+    # Phase 6.04 (D-6.04-2): the list of old chats; reading one is session_search.
+    "wisp_chats",
 }
 SEND_TOOLS = {"send_message", "discord_tool", "react_to_message"}
 READ_ONLY_COMPUTER_ACTIONS = {"capture", "wait", "list_apps", "list_windows"}

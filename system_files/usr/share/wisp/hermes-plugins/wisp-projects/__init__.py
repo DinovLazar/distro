@@ -22,7 +22,9 @@ project the chat is in and its folder, with the project's context (Phase
 6.03, D-6.03-3): its ``.will/Instructions.md`` (the notes; the Wisp app also
 sends them with every message it sends, as ``instructions``), its own
 AGENTS.md or CLAUDE.md, and, while memory is on, its ``.will/Current.md``,
-what was done in it lately (the wisp-recent plugin writes that). A new
+what was done in it lately (the wisp-recent plugin writes that), each line
+with the chat it came from (Phase 6.04, D-6.04-1), and how many other chats
+the project has, to list with wisp_chats and read with session_search. A new
 project gets its ``.will`` folder at once, kept out of git commits.
 
 The list is shared with the app (``projects.rs``), so the plugin keeps to
@@ -310,14 +312,21 @@ def only_will_starter(folder: Path) -> bool:
 CONTEXT_LIMIT = 8000
 
 
-def _file_text(path: Path, limit: int = CONTEXT_LIMIT) -> str:
-    """A file without <!-- --> comments and without a heading alone; '' if that leaves nothing."""
+# wisp-recent's mark that ties a Current.md line to its chat (current.CHAT_RE).
+CHAT_MARK_RE = re.compile(r"<!--\s*chat:([A-Za-z0-9_.:\-]{1,128})\s*-->")
+
+
+def _file_text(path: Path, limit: int = CONTEXT_LIMIT, chat_marks: bool = False) -> str:
+    """A file without <!-- --> comments and without a heading alone; '' if that leaves nothing.
+    With ``chat_marks`` a Current.md line's chat mark stays, as ``[chat: <id>]`` (D-6.04-1)."""
     try:
         if path.is_symlink() or not path.is_file():
             return ""
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+    if chat_marks:
+        text = CHAT_MARK_RE.sub(lambda m: f"[chat: {m.group(1)}]", text)
     text = re.sub(r"<!--.*?(-->|$)", "", text, flags=re.S).strip()
     if not re.sub(r"(?m)^#.*$", "", text).strip():
         return ""
@@ -350,7 +359,7 @@ def project_context(project: dict, with_recent: bool) -> tuple[str, str]:
             break
     digest = hashlib.sha256("\n\n".join(parts).encode()).hexdigest()[:16]
     if with_recent:
-        recent = _file_text(folder / ".will" / "Current.md", 4000)
+        recent = _file_text(folder / ".will" / "Current.md", 4000, chat_marks=True)
         recent = re.sub(r"^# .*\n?", "", recent).strip()
         if recent:
             parts.append("What was done in this project lately (.will/Current.md, a record of past work, "
@@ -367,6 +376,10 @@ OFF_NOTE = """[Wisp] Projects: the user switched off making projects on your own
 
 
 PROJECT_NOTE = """[Wisp] Projects: this chat is in the project "{name}". Its folder is {folder}: keep the project's documents and code there, unless the user asks for something else. This replaces anything you were told before about making a project. Its hidden .will folder holds the user's instructions for it (.will/Instructions.md; change it only when the user asks) and what was done in it lately (.will/Current.md, which Wisp keeps). When it is a code project without an AGENTS.md, write a short one in the folder (what it is, how to run and test it), as other coding tools read it too."""
+
+
+# Phase 6.04 (D-6.04-1): the project's other chats are there to read.
+CHATS_NOTE = """This project has {n} other chat{s}. Before carrying on its work, or when the user refers to something done or said in this project, list them with wisp_chats (project "this") and read the ones that matter with session_search (session_id). A line in .will/Current.md that ends in [chat: <id>] came from that chat."""
 
 
 def note(on: bool) -> str:
@@ -443,6 +456,9 @@ def _on_pre_llm_call(session_id: str = "", **_kwargs):
             _told.pop(next(iter(_told)))
     if project:
         text = PROJECT_NOTE.format(name=project.get("name", ""), folder=_short(str(project.get("folder", ""))))
+        others = len([c for c in project.get("chats") or [] if c != session_id])
+        if others:
+            text += "\n\n" + CHATS_NOTE.format(n=others, s="" if others == 1 else "s")
         return {"context": text + ("\n\n" + context if context else "")}
     return {"context": note(state == "on")}
 

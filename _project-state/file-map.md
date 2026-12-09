@@ -109,6 +109,9 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_projects.py — tests for wisp-projects-folder, the wisp-projects plugin (with each project's .will folder) and the free folders
 - system_files/usr/share/wisp/hermes-plugins/wisp-recent/ — Hermes Agent plugin for Will's recent memory (Phase 6.03, D-6.03-1, D-6.03-5): plugin.yaml, __init__.py (the after-reply summary, the note for every new chat, the wisp_recent tool), current.py (the Current.md format), README.md
 - tests/test_wisp_recent.py — tests for the wisp-recent plugin, the Current.md format and wisp-agent-folder's new files
+- system_files/usr/share/wisp/hermes-plugins/wisp-chats/ — Hermes Agent plugin that lets Will list every old chat (Phase 6.04, D-6.04-1, D-6.04-2): plugin.yaml, __init__.py (the wisp_chats tool), README.md
+- tests/test_wisp_chats.py — tests for the wisp_chats tool (with a stand-in for Hermes's chat store) and its autonomy rule
+- apps/wisp-chat/src/lib/chatlinks.ts — the chat names on Will's links to old chats in his answers (Phase 6.04, D-6.04-1)
 - tests/test_wisp_boot_login.py — tests for wisp-login-background, login-theme.py, the Plymouth theme, the boot arguments and the login units (D-7.05-1 to 3)
 - system_files/usr/lib/systemd/user/wisp-agent-folder.path, wisp-agent-folder.service — rewrite the lists in ~/Will when Hermes's jobs or config, the projects, Current.md or the skills change (D-6.01-4, D-6.03-5)
 - tests/test_wisp_agent_folder.py — tests for wisp-agent-folder, its plugin and the autonomy rules for ~/Will

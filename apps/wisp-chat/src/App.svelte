@@ -1099,6 +1099,7 @@
               onAnswer={answer}
               fresh={turn.id >= liveFrom}
               onNote={note}
+              onOpenChat={pick}
               onRetry={canUndo && turn.id === lastWillId && lastUserId >= 0 ? () => undoLast(true) : undefined}
             />
           {/if}
