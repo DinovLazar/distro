@@ -501,6 +501,20 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Chat links | `@session:<profile>/<id>` (Hermes's `_session_link`); the Wisp app renders it as `#wisp-chat:<id>` | D-6.04-2 |
 | Tested against | Hermes Agent v0.23.6 (a6d60ed) in the cloud: `hermes chat -q` and a run through the API server (`/v1/runs`) calling `wisp_chats`, with the project note and `[chat: …]` lines in the prompt; contract check (k) against a real store; `python3 -m unittest discover -s tests` 471 OK (17 skipped); vitest 49 OK; svelte-check and vite build; the links in Chromium with a mocked Tauri. Not in the VM yet | — |
 
+## 2026-12-09 · Phase 7.04 dock, desktop add-ons and small settings
+
+| What | Value | Decision |
+|---|---|---|
+| Dock | Dash to Dock 110, Fedora package `gnome-shell-extension-dash-to-dock` (`dash-to-dock@micxgx.gmail.com`, GNOME 45 to 51); settings in `zz0-wisp.gschema.override`; look from `wisp-topbar` (`stylesheet.css`, `dock.js`) | D-7.04-10 to 12 |
+| Dock blur | Blur my Shell 78 `org.gnome.shell.extensions.blur-my-shell.dash-to-dock` `blur` true (Light), switched off in Dark by `dock.js`; `override-background` false | D-7.04-12 |
+| Will's badge | Unity launcher entry `com.canonical.Unity.LauncherEntry.Update` for `application://io.github.dinovlazar.Wisp.desktop` on the session bus (`badge.js`) | D-7.04-11 |
+| Keep awake while Will works | `org.gnome.SessionManager.Inhibit` flags 12 (suspend + idle), app id `io.github.dinovlazar.Wisp` (`awake.js`, `keep-awake-while-working`) | D-7.04-13 |
+| Fedora add-ons | Caffeine 61 (`gnome-shell-extension-caffeine`), GPaste 51 (`gnome-shell-extension-gpaste`, `gpaste`), GSConnect 73 (`gnome-shell-extension-gsconnect`, off), Just Perfection 37 (`gnome-shell-extension-just-perfection`, off) | D-7.04-13 |
+| extensions.gnome.org add-ons | Pinned in `build.sh` by e.g.o version, version_tag and sha256: Tiling Assistant 56 (76100), Alphabetical App Grid 46 (74604), Desktop Icons NG `ding@rastersoft.com` 105 (78123), Rounded Window Corners Reborn `rounded-window-corners@fxgn` 26 (78149), Bluetooth Battery Meter 50 (77299), Lock Keys 72 (75259); all list GNOME 51 | D-7.04-13 |
+| Shortcuts | Ctrl+Alt+T: dconf `local` database, `/etc/dconf/db/local.d/01-wisp-shortcuts` (`ptyxis --new-window`); Super+E media-keys `home`; Super+V GPaste `show-history`; notification list `toggle-message-tray` Super+N / Super+M; GPaste `upload` off | D-7.04-15 |
+| Icons | Wisp and Wisp Store hicolor icons scaled to Yaru's size (about 220 of 256 px) | D-7.04-11 |
+| Tested against | Headless GNOME Shell 46 (Ubuntu 24.04, Ubuntu Dock = Dash to Dock) in the cloud: the Wisp menu, the dock's light and dark look with the new settings (renders in the project files `wisp-dock-v3/`); Fedora 45 packages, schemas and e.g.o pins read by a one-off GitHub Actions probe; not booted on GNOME 51 yet | |
+
 ## 2026-12-09 · Phase 1.05 apt and pacman
 
 | What | Value | Decision |

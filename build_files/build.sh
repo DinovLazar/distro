@@ -36,6 +36,16 @@ dnf5 install -y jetbrains-mono-fonts-all
 # package, not a Flatpak: it needs its system service (sysprofd) to profile.
 dnf5 install -y sysprof
 
+# The dock (D-7.04-10): Dash to Dock, the extension Ubuntu's dock comes from.
+dnf5 install -y gnome-shell-extension-dash-to-dock
+
+# Desktop add-ons picked by the user (D-7.04-13) that Fedora packages:
+# Caffeine (E1), clipboard history with GPaste (E4, its shell extension and
+# the GPaste service), and GSConnect (E3) and Just Perfection (E14), which
+# are installed but left off.
+dnf5 install -y gnome-shell-extension-caffeine gnome-shell-extension-gpaste gpaste \
+    gnome-shell-extension-gsconnect gnome-shell-extension-just-perfection
+
 # apt and pacman (Phase 1.05, D-1.05-1, D-1.05-2): Wisp's system can't take
 # their packages, so they install into an Ubuntu or Arch box made with
 # Distrobox (a Fedora package; podman, which runs the boxes, is in the base
@@ -123,6 +133,28 @@ check_version() { # uuid version
 }
 check_version burn-my-windows@schneegans.github.com "$BMW_VERSION"
 check_version compiz-alike-magic-lamp-effect@hermes83.github.com "$LAMP_VERSION"
+
+# Add-ons picked by the user that Fedora doesn't package (D-7.04-13), from
+# extensions.gnome.org, pinned the same way: the version number is
+# extensions.gnome.org's, the tag picks that download. All list GNOME 51.
+#  - Tiling Assistant (E2): drag a window to an edge or corner to tile it
+#  - Alphabetical App Grid (E5): the app grid A to Z
+#  - Desktop Icons NG (E6): files and folders on the desktop
+#  - Rounded Window Corners Reborn (E8): round corners on every app
+#  - Bluetooth Battery Meter (E10): headphones' and mice's battery levels
+#  - Lock Keys (E11): a Caps Lock and Num Lock indicator in the top bar
+EGO="https://extensions.gnome.org/download-extension"
+while read -r uuid version tag sum; do
+    install_extension "$uuid" "$EGO/$uuid.shell-extension.zip?version_tag=$tag" "$sum"
+    check_version "$uuid" "$version"
+done <<'PINS'
+tiling-assistant@leleat-on-github 56 76100 bd4ec3320cfa53aafa7a63d6f0fbc7642ee4afb4d29abc416fed9e43a9378c30
+AlphabeticalAppGrid@stuarthayhurst 46 74604 e40a1620093da42729b3ed8602147b36d1da95341325b78561f6278bc1211701
+ding@rastersoft.com 105 78123 84d9bf55afc5d050bd1eb10fa19019b23625e69b86c347d6ec3355e1708d4896
+rounded-window-corners@fxgn 26 78149 5c9e7b1b3def34c7fabb2054bb128a65394017eadd902f1606b0aedd506d8c2f
+Bluetooth-Battery-Meter@maniacx.github.com 50 77299 63b743e2b2eab1c2eaa07a1c4af81e851f61a9a17c55fdf8e1ce89ba91e8cd1a
+lockkeys@vaina.lt 72 75259 205a89ba1698c64d9f14a555c89e5020d33e2feb7f54fe7bb0244ae5958b8b54
+PINS
 # Burn My Windows keeps its effect choice in profile files in each user's
 # ~/.config, not in GNOME's settings; wisp-window-effects.service writes Wisp's
 # Glide profile there once (D-7.04-4).
@@ -199,6 +231,16 @@ for group in override.sections():
     for key in override[group]:
         if key not in keys:
             problems.append(f"zz0-wisp.gschema.override: {schema} has no key {key}")
+            continue
+        # A choice the schema doesn't offer (the dock's click action, say)
+        # is dropped with only a warning too.
+        kind = subprocess.run(["gsettings", "--schemadir", SCHEMAS, "range", schema, key],
+                              capture_output=True, text=True).stdout.split()
+        if kind and kind[0] == "enum":
+            choices = {c.strip("'") for c in kind[1:]}
+            value = override[group][key].strip().strip("'")
+            if value not in choices:
+                problems.append(f"zz0-wisp.gschema.override: {schema} {key} can't be {value} (choices: {', '.join(sorted(choices))})")
 
 version = subprocess.run(["rpm", "-q", "--qf", "%{VERSION}", "gnome-shell"],
                          capture_output=True, text=True, check=True).stdout.strip()
@@ -475,8 +517,25 @@ if [ -z "$gdm_profile" ] || ! grep -qx 'system-db:gdm' "$gdm_profile"; then
     echo "The login screen's dconf profile no longer reads the gdm database; Wisp's logo would not show (D-7.05-2)" >&2
     exit 1
 fi
+#  - Ctrl+Alt+T for the Terminal (D-7.04-15), through every user's dconf
+#    "local" database (system_files/etc/dconf/db/local.d/). Fedora's user
+#    profile reads it; with no profile at all, dconf reads only the user's
+#    own database, so Wisp adds one.
+user_profile=""
+for p in /etc/dconf/profile/user /usr/share/dconf/profile/user; do
+    if [ -f "$p" ]; then user_profile="$p"; break; fi
+done
+if [ -z "$user_profile" ]; then
+    mkdir -p /etc/dconf/profile
+    printf 'user-db:user\nsystem-db:local\n' > /etc/dconf/profile/user
+elif ! grep -qx 'system-db:local' "$user_profile"; then
+    echo "The user dconf profile ($user_profile) no longer reads the local database; Ctrl+Alt+T would do nothing (D-7.04-15)" >&2
+    exit 1
+fi
+test -x /usr/bin/ptyxis
 dconf update
 test -f /etc/dconf/db/gdm
+test -f /etc/dconf/db/local
 
 # Wisp's name (D-7.05-3): os-release says "Wisp 45" (written by image-info.sh,
 # which runs after this file). Settings > About shows a distributor logo
