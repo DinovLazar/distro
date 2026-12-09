@@ -10,11 +10,13 @@
 # Wisp's biggest layer is 3.2 GB, so the install stopped with "write
 # /var/tmp/container_images_...: no space left on device" (9 Dec 2026).
 #
-# What: for that one command only, a private mount namespace gets a
-# directory on the target's root filesystem as /var/tmp. The directory is
-# bind-mounted onto itself, so bootc's empty-root check
-# (require_empty_rootdir) sees a mount point and skips it. Afterwards it
-# is removed. Every other bootc command goes straight to bootc.
+# What: for that one command, /var/tmp becomes a directory on the target's
+# root filesystem, and goes back afterwards. The mount has to be the
+# system's own (not a private namespace): bootc mounts PID 1's /var/tmp
+# over its own unless they are the same filesystem
+# (ensure_mirrored_host_mount). The directory is also bind-mounted onto
+# itself, so bootc's empty-root check (require_empty_rootdir) sees a mount
+# point and skips it. Every other bootc command goes straight to bootc.
 
 set -uo pipefail
 
@@ -33,29 +35,47 @@ if [ ! -d "$target" ] || ! mountpoint -q "$target"; then
     exec "$REAL" "$@"
 fi
 
+log() { echo "wisp-installer: $*" >&2; }
+
 scratch="${target%/}/.wisp-install-tmp"
-rm -rf "$scratch"
-if ! mkdir -m 0700 "$scratch"; then
-    echo "wisp-installer: could not make $scratch, using the installer's /var/tmp" >&2
-    exec "$REAL" "$@"
-fi
+self_bound=0
+vartmp_bound=0
 
-status=0
-unshare --mount --propagation private -- /bin/sh -c '
-    scratch="$1"; shift
-    mount --bind "$scratch" "$scratch" && mount --bind "$scratch" /var/tmp || exit 1
-    exec "$@"
-' wisp-bootc "$scratch" "$REAL" "$@" || status=$?
-
-# bootc leaves the target read-only when it finishes, so the directory may
-# need a short read-write remount to go.
-if [ -e "$scratch" ] && ! rm -rf "$scratch" 2>/dev/null; then
-    if mount -o remount,rw "$target"; then
-        rm -rf "$scratch" || echo "wisp-installer: could not remove $scratch" >&2
-        mount -o remount,ro "$target" || true
-    else
-        echo "wisp-installer: could not remove $scratch (target is read-only)" >&2
+cleanup() {
+    if [ "$vartmp_bound" = 1 ]; then
+        umount /var/tmp 2>/dev/null || umount -l /var/tmp || log "could not unmount /var/tmp"
     fi
+    if [ "$self_bound" = 1 ]; then
+        umount "$scratch" 2>/dev/null || umount -l "$scratch" || log "could not unmount $scratch"
+    fi
+    [ -e "$scratch" ] || return 0
+    # bootc leaves the target read-only when it finishes, so the directory
+    # may need a short read-write remount to go.
+    if ! rm -rf "$scratch" 2>/dev/null; then
+        if mount -o remount,rw "$target"; then
+            rm -rf "$scratch" || log "could not remove $scratch"
+            mount -o remount,ro "$target" || true
+        else
+            log "could not remove $scratch (target is read-only)"
+        fi
+    fi
+}
+
+if [ -e "$scratch" ]; then
+    umount -R "$scratch" 2>/dev/null || true
+    rm -rf "$scratch"
+fi
+if mkdir -m 1777 "$scratch" &&
+   mount --bind "$scratch" "$scratch" && self_bound=1 &&
+   mount --bind "$scratch" /var/tmp && vartmp_bound=1; then
+    trap cleanup EXIT
+    trap 'exit 130' INT TERM
+    if [ "$(stat -f -c %i /var/tmp)" != "$(stat -f -c %i /proc/1/root/var/tmp)" ]; then
+        log "/var/tmp differs from PID 1's; bootc may stage in RAM"
+    fi
+else
+    log "could not put /var/tmp on $target, staging in the installer's /var/tmp"
+    cleanup
 fi
 
-exit "$status"
+"$REAL" "$@"

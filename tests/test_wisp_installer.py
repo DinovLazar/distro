@@ -195,11 +195,13 @@ class BootcWrapper(unittest.TestCase):
 
     def test_bind_mounts(self):
         self.assertIn("REAL=/usr/libexec/wisp-installer/bootc-real", self.text)
-        self.assertIn("unshare --mount --propagation private", self.text)
+        # Not in a private namespace: bootc would mount PID 1's /var/tmp back.
+        self.assertNotIn("unshare", self.text)
         # Onto itself, so bootc sees a mount point in the empty root.
         self.assertIn('mount --bind "$scratch" "$scratch"', self.text)
         self.assertIn('mount --bind "$scratch" /var/tmp', self.text)
         self.assertIn('scratch="${target%/}/.wisp-install-tmp"', self.text)
+        self.assertIn("trap cleanup EXIT", self.text)
 
     def _run(self, args, tmp):
         fake = Path(tmp) / "bootc-real"
