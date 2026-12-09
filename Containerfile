@@ -54,7 +54,7 @@ ARG HERMES_COMMIT=a6d60eda2aa6d0bf59189a79647ca8e35600a141
 # --version`, which needs the libraries it links (the runtime side of what its
 # own release build installs: libX11, libXi, libXtst, libXext, libwayland,
 # libxkbcommon). The image below already has them, and build.sh checks it.
-RUN dnf5 install -y --setopt=install_weak_deps=False git ca-certificates \
+RUN dnf5 install -y --setopt=install_weak_deps=False git ca-certificates curl tar bzip2 \
         libX11 libXi libXtst libXext libwayland-client libxkbcommon \
     && (dnf5 install -y --setopt=install_weak_deps=False python3.14 || dnf5 install -y python3) \
     && dnf5 clean all

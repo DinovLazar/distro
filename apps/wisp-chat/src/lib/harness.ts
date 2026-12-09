@@ -19,11 +19,14 @@ export type Job = {
   last_run: string | null;
   last_status: string | null;
   last_error: string | null;
+  /** The phone app the result also goes to (D-4.03-8), or null: this PC only. */
+  send_to: string | null;
 };
 
 export const listJobs = () => invoke<Job[]>("list_jobs");
-export const createJob = (name: string, prompt: string, when: string) =>
-  invoke<Job>("create_job", { name, prompt, when });
+export const createJob = (name: string, prompt: string, when: string, sendTo: string | null = null) =>
+  invoke<Job>("create_job", { name, prompt, when, sendTo });
+export const jobSendTo = (id: string, sendTo: string | null) => invoke<void>("job_send_to", { id, sendTo });
 export const jobAction = (id: string, action: "pause" | "resume" | "run") => invoke<void>("job_action", { id, action });
 export const deleteJob = (id: string) => invoke<void>("delete_job", { id });
 export const jobRuns = (id: string) => invoke<ChatSummary[]>("job_runs", { id });
@@ -522,3 +525,52 @@ export function whenRecorded(iso: string): string {
   if (diff === 1) return `Yesterday ${time}`;
   return `${d.getDate()} ${d.toLocaleString("en", { month: "short" })} ${time}`;
 }
+
+// --- Backup model, helpers and pictures (D-4.04-9) ---------------------------
+
+export type Route = { provider: string; model: string };
+export type Helpers = { provider: string; model: string; effort: string; at_once: number; steps: number };
+export type Brain = { backup: Route | null; helpers: Helpers; more_backups: boolean };
+export const getBrain = () => invoke<Brain>("brain");
+export const setBackupModel = (provider: string, model: string) => invoke<void>("set_backup_model", { provider, model });
+export const setHelpers = (h: Helpers) =>
+  invoke<void>("set_helpers", { provider: h.provider, model: h.model, effort: h.effort, atOnce: h.at_once, steps: h.steps });
+
+export type PictureMaker = {
+  id: "chatgpt" | "openai" | "openrouter" | "fal" | string;
+  name: string;
+  about: string;
+  status: "ready" | "needs_keys" | "needs_auth" | string;
+  key: string | null;
+  key_url: string | null;
+  key_set: boolean;
+  active: boolean;
+};
+export type Pictures = { on: boolean; makers: PictureMaker[]; model: string | null };
+export type PictureModels = { models: { id: string; name: string }[]; default: string | null };
+export const getPictures = () => invoke<Pictures>("pictures");
+export const pictureModels = (makerId: string) => invoke<PictureModels>("picture_models", { makerId });
+export const usePictureMaker = (makerId: string, key: string | null, model: string | null) =>
+  invoke<void>("use_picture_maker", { makerId, key, model });
+export const setPicturesOn = (on: boolean) => invoke<void>("set_pictures_on", { on });
+
+/** "Hey Will" (D-2.02-4): start a chat by voice. Off by default. */
+export interface Wake {
+  on: boolean;
+  phrase: string;
+  /** The listener is running now. */
+  running: boolean;
+  /** Something to say, like "No microphone found.". */
+  note: string;
+}
+export const getWake = () => invoke<Wake>("wake");
+export const setWake = (on: boolean, phrase: string | null = null) => invoke<Wake>("set_wake", { on, phrase });
+
+/** Helper choices on the Settings page. */
+export const HELPERS_AT_ONCE = [1, 3, 5, 10];
+export const HELPER_STEPS = [
+  { value: 50, label: "50 (quick jobs)" },
+  { value: 100, label: "100" },
+  { value: 250, label: "250 (default)" },
+  { value: 500, label: "500 (long jobs)" },
+];

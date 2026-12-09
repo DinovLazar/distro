@@ -57,6 +57,12 @@ keep it in step with the code, and walk it at every bump.
     preview and last_active), keeps to phone chats, and Hermes's
     session_search reads one whole by its session_id.
 
+(k) wisp-engine-setup's default step 4 (D-2.06-5): `hermes tools enable
+    --platform api_server computer_use` works, and afterwards the API
+    server's tools (what the Wisp app and the Super bar get) are the ones
+    before plus computer_use: nothing Will had is lost, Wisp's plugins
+    included.
+
 Usage: hermes-contract.py --plugins /usr/share/wisp/hermes-plugins
 Needs HERMES_HOME set to a missing or empty folder; it never touches a real one.
 """
@@ -104,6 +110,12 @@ REQUIRED_TOOLS = {"terminal", "read_file", "write_file", "patch", "execute_code"
 EXTRA_NAMES = {
     "gateway.platforms.api_server_runs": ["_handle_run_approval"],
     "speech.transcription.transcriber": ["_load_stt_config", "_get_provider", "transcribe_audio"],
+    # wisp-chat-undo (Try again / Edit, D-3.01-8)
+    "persistence_assembly": ["open_persistence", "profile_scope"],
+    "persistence.conversation.messages": ["MessageRepository", "TranscriptRow"],
+    # wisp-goals plugin and helper (goals and loops, D-3.01-9)
+    "hermes_cli.goals": ["GoalManager"],
+    "hermes_cli.loops": ["LoopManager", "list_active_loops", "goal_blocks_loop_tick", "parse_interval_token"],
 }
 
 # (h) What wisp-engine-setup writes into config.yaml.
@@ -415,6 +427,85 @@ def check_imports(plugins: list[Path]) -> None:
         ok("speech.transcription.transcriber.transcribe_audio", "takes source=")
     else:
         fail("speech.transcription.transcriber.transcribe_audio", "no source= parameter (voice.rs, wisp-recording)")
+    check_undo()
+    check_goals()
+    check_wake()
+
+
+def check_goals() -> None:
+    """The wisp-goals plugin and helper drive Hermes's own goal and loop state."""
+    try:
+        from hermes_cli.goals import GoalManager
+        from hermes_cli.loops import LoopManager
+        from session_rules.automation import LoopState
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-goals", f"cannot import Hermes's goals and loops ({exc})")
+        return
+    gone = [f"GoalManager.{n}" for n in ("set", "pause", "resume", "clear", "is_active", "evaluate_after_turn",
+                                         "status_line", "state", "refresh") if not hasattr(GoalManager, n)]
+    gone += [f"LoopManager.{n}" for n in ("set", "pause", "resume", "clear", "is_due", "fire_tick", "abandon_tick",
+                                          "complete_tick", "status_line", "state", "refresh")
+             if not hasattr(LoopManager, n)]
+    fields = set(getattr(LoopState, "__dataclass_fields__", {}))
+    gone += [f"LoopState.{n}" for n in ("prompt", "status", "mode", "interval_seconds", "times", "until",
+                                        "ticks_fired", "next_due_at", "last_fired_at", "awaiting_response",
+                                        "paused_reason", "last_stop_reason", "route") if n not in fields]
+    if "user_initiated" not in inspect.signature(GoalManager.evaluate_after_turn).parameters:
+        gone.append("evaluate_after_turn(user_initiated=)")
+    if gone:
+        fail("wisp-goals", "Hermes's goals or loops changed: " + ", ".join(gone))
+    else:
+        ok("wisp-goals", "GoalManager, LoopManager, LoopState")
+
+
+def check_wake() -> None:
+    """wisp-wake ("Hey Will", D-2.02-4) builds Hermes's sherpa keyword spotter
+    with the baked-in model and runs Hermes's listener; it turns speech into
+    words with the same local transcriber as voice messages."""
+    try:
+        from speech.wake_word import listener as ww
+        from speech.wake_word import engines
+        from speech.transcription import transcriber as t
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-wake", f"cannot import Hermes's wake word or transcriber ({exc})")
+        return
+    gone = [n for n in ("_build_engine", "WakeWordDetector", "_PROVIDERS") if not hasattr(ww, n)]
+    gone += [f"WakeWordDetector.{n}" for n in ("start", "pause", "resume", "stop")
+             if not hasattr(getattr(ww, "WakeWordDetector", None), n)]
+    if getattr(ww, "_PROVIDERS", {}).get("sherpa", ("",))[0] != "_SherpaKwsEngine" or not hasattr(engines, "_SherpaKwsEngine"):
+        gone.append("the sherpa engine")
+    gone += [n for n in ("_load_stt_config", "_get_provider", "transcribe_audio") if not hasattr(t, n)]
+    try:
+        import sherpa_onnx  # noqa: F401  # the wake-sherpa extra
+    except Exception:  # noqa: BLE001
+        gone.append("sherpa_onnx (the wake-sherpa extra)")
+    # hermes-build.sh puts the model next to Hermes's code (wisp-wake's MODEL_DIR)
+    model = Path(ww.__file__).resolve().parents[2] / "wake-models"
+    if not any(model.glob("*/tokens.txt")):
+        gone.append(f"the keyword model in {model}")
+    if gone:
+        fail("wisp-wake", "Hermes's wake word changed: " + ", ".join(gone))
+    else:
+        ok("wisp-wake", "listener, sherpa engine, local transcriber")
+
+
+def check_undo() -> None:
+    """wisp-chat-undo reads a chat's rows and marks the last turn's inactive."""
+    try:
+        from persistence.conversation import messages as m
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-chat-undo", f"cannot import persistence.conversation.messages ({exc})")
+        return
+    gone = [n for n in ("read_transcript", "deactivate_message") if not hasattr(m.MessageRepository, n)]
+    fields = set(getattr(m.TranscriptRow, "__dataclass_fields__", {}) or getattr(m.TranscriptRow, "__slots__", ()))
+    gone += [f"TranscriptRow.{n}" for n in ("id", "role", "content", "visibility") if n not in fields]
+    active = getattr(getattr(m, "RowVisibility", None), "ACTIVE", None)
+    if getattr(active, "value", None) != "active":
+        gone.append("RowVisibility.ACTIVE == 'active'")
+    if gone:
+        fail("wisp-chat-undo", "Hermes's chat store changed: " + ", ".join(gone))
+    else:
+        ok("wisp-chat-undo", "read_transcript, deactivate_message, TranscriptRow")
 
 
 # (e) ------------------------------------------------------------------------
@@ -748,6 +839,51 @@ def check_phone_step(base: Path, env: dict) -> None:
 
 # (k) ------------------------------------------------------------------------
 
+API_SERVER_TOOLS_CODE = """
+import json
+from hermes_cli.plugins import discover_plugins
+discover_plugins()
+from hermes_cli.config import load_config
+from tools.toolsets import _get_platform_tools
+print(json.dumps(sorted(_get_platform_tools(load_config(), "api_server"))))
+"""
+
+
+def check_api_server_tools(base: Path, plugins: list[Path], names: list[str], env: dict) -> None:
+    home = base / "api-server-tools"
+    (home / "plugins").mkdir(parents=True)
+    for plugin in plugins:
+        (home / "plugins" / plugin.name).symlink_to(plugin)
+    (home / "config.yaml").write_text(wisp_config(names), encoding="utf-8")
+    run_env = {**env, "HERMES_HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def toolsets() -> set[str]:
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", API_SERVER_TOOLS_CODE], env=run_env,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError(" | ".join((r.stdout + r.stderr).strip().splitlines()[-6:]))
+        return set(json.loads(r.stdout.strip().splitlines()[-1]))
+
+    before = toolsets()
+    if "computer_use" in before:
+        ok("api server tools before", "computer_use already on (Hermes changed its default)")
+    else:
+        ok("api server tools before", f"{len(before)} toolsets, no computer_use")
+    r = subprocess.run([str(HERMES_BIN), "tools", "enable", "--platform", "api_server", "computer_use"],
+                       env=run_env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        fail("api server computer_use", f"exit {r.returncode}: " + " | ".join((r.stdout + r.stderr).strip().splitlines()[-6:]))
+        return
+    after = toolsets()
+    lost = sorted(before - after)
+    if "computer_use" not in after:
+        fail("api server computer_use", f"still off after the step: {sorted(after)}")
+    elif lost:
+        fail("api server computer_use", f"the step turned off {lost}")
+    else:
+        ok("api server computer_use", f"on, with the {len(before)} toolsets before")
+
+
 def check_old_chats(plugins: list[Path]) -> None:
     plugin = next((p for p in plugins if p.name == "wisp-chats"), None)
     if plugin is None:
@@ -837,6 +973,7 @@ def main() -> int:
     run_check("strangers", check_dm_read, home, env)  # after: it loads the plugins in a process of its own
     run_check("migration", check_migration, scratch, plugins, names, env)
     run_check("phone step", check_phone_step, scratch, env)
+    run_check("api server tools", check_api_server_tools, scratch, plugins, names, env)
     run_check("old chats", check_old_chats, plugins)
 
     failed = [r for r in RESULTS if r[0] == "FAIL"]

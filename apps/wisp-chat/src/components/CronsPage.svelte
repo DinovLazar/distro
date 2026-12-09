@@ -4,7 +4,8 @@
   // in a chat" link under it (D-4.03-1). Each job opens in place: run it
   // now, pause or resume it, delete it, and open the chats of its past
   // runs. When a run finishes, the taskbar dot goes green and a
-  // notification says so (D-4.03-2, the Wisp GNOME Shell extension).
+  // notification says so (D-4.03-2, the Wisp GNOME Shell extension). A job
+  // can send its result to a phone app too (D-4.03-8).
   import { onMount, tick } from "svelte";
   import { wispSlide } from "../lib/motion";
   import { asEngineError, type ChatSummary } from "../lib/engine";
@@ -15,11 +16,14 @@
     deleteJob,
     jobAction,
     jobRuns,
+    jobSendTo,
     jobStatus,
     listJobs,
+    phoneApps,
     whenText,
     WHEN_PICKS,
     type Job,
+    type PhoneApp,
   } from "../lib/harness";
   import Icon from "./Icon.svelte";
 
@@ -37,6 +41,10 @@
   let making = $state(false);
   let what = $state("");
   let when = $state("");
+  // Where the result goes besides this PC: a phone app's id, or null.
+  let sendTo = $state<string | null>(null);
+  // Phone apps that are set up, for "Also send it to".
+  let phones = $state<PhoneApp[]>([]);
   let saving = $state(false);
   let formError = $state("");
   // The field formError is about, marked invalid and tied to the message
@@ -62,8 +70,32 @@
     }
   }
 
+  async function loadPhones() {
+    try {
+      phones = (await phoneApps()).filter((p) => p.state !== "not-set-up");
+    } catch {
+      phones = [];
+    }
+  }
+
+  const appName = (id: string | null) => phones.find((p) => p.id === id)?.name ?? (id ? id[0].toUpperCase() + id.slice(1) : "");
+
+  async function changeSendTo(job: Job, to: string | null) {
+    busy = job.id;
+    problem = "";
+    try {
+      await jobSendTo(job.id, to);
+      await load();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      busy = null;
+    }
+  }
+
   onMount(() => {
     load();
+    loadPhones();
     // Keep "Next:" and "Running now" honest while the page is open.
     const t = setInterval(load, 20_000);
     return () => clearInterval(t);
@@ -80,6 +112,7 @@
   function cancelForm() {
     making = false;
     what = when = formError = "";
+    sendTo = null;
     badField = null;
   }
 
@@ -98,7 +131,7 @@
     formError = "";
     badField = null;
     try {
-      const job = await createJob("", what, when);
+      const job = await createJob("", what, when, sendTo);
       cancelForm();
       await load();
       openId = job.id;
@@ -225,6 +258,27 @@
           </button>
         {/each}
       </div>
+      {#if phones.length}
+        <div class="hp-field">
+          <span class="hp-label" id="{uid}-send">Send the result to</span>
+          <div class="hp-chips" role="group" aria-labelledby="{uid}-send">
+            <button type="button" class="hp-chip" class:on={sendTo === null} aria-pressed={sendTo === null} onclick={() => (sendTo = null)}>
+              Only this PC
+            </button>
+            {#each phones as phone (phone.id)}
+              <button
+                type="button"
+                class="hp-chip"
+                class:on={sendTo === phone.id}
+                aria-pressed={sendTo === phone.id}
+                onclick={() => (sendTo = phone.id)}
+              >
+                This PC and {phone.name}
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
       <!-- Always there while the form is open, so the message is read out
            when it appears (A11Y-15). -->
       <div id="{uid}-error" class="hp-live" role="alert">{#if formError}<p class="hp-note bad">{formError}</p>{/if}</div>
@@ -258,7 +312,7 @@
             <span class="state {dot(job)}" class:pulse={job.state === "running"}></span>
             <span class="hp-row-text">
               <span class="hp-name">{job.name}</span>
-              <span class="hp-sub">{whenText(job.when)}</span>
+              <span class="hp-sub">{whenText(job.when)}{job.send_to ? ` · also to ${appName(job.send_to)}` : ""}</span>
               {#if jobStatus(job)}<span class="hp-sub">{jobStatus(job)}</span>{/if}
             </span>
           </button>
@@ -273,6 +327,22 @@
                 </p>
               {/if}
               {#if job.last_error && job.last_status === "error"}<p class="hp-note bad">{job.last_error}</p>{/if}
+              {#if phones.length}
+                <label class="send">
+                  <span class="hp-sub">Send the result to</span>
+                  <select
+                    class="hp-input"
+                    value={job.send_to ?? ""}
+                    disabled={busy === job.id}
+                    onchange={(e) => changeSendTo(job, (e.currentTarget as HTMLSelectElement).value || null)}
+                  >
+                    <option value="">Only this PC</option>
+                    {#each phones as phone (phone.id)}
+                      <option value={phone.id}>This PC and {phone.name}</option>
+                    {/each}
+                  </select>
+                </label>
+              {/if}
               <div class="hp-actions start">
                 <button class="hp-btn small" disabled={busy === job.id || job.state === "running"} onclick={() => act(job, "run")}>
                   Run now
@@ -349,6 +419,7 @@
     overflow-y: auto;
   }
   .start { justify-content: flex-start; }
+  .send { display: flex; align-items: center; gap: 8px; }
   .grow { flex: 1; }
   h4 { font-size: 11.5px; font-weight: 600; color: var(--t3); letter-spacing: 0.02em; margin-top: 2px; }
   .run {

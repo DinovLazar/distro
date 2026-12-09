@@ -268,7 +268,7 @@ done
 #  - Never leave config.yaml unreadable: Hermes then falls back on its own
 #    settings and refuses every write. A step that adds YAML checks the
 #    result reads, as step 2 does (wisp-engine-migrate phone-default).
-WISP_DEFAULTS_LATEST=3
+WISP_DEFAULTS_LATEST=4
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/wisp"
 
 # Step 1: the defaults Wisp wrote before the steps existed, unchanged.
@@ -406,6 +406,21 @@ wisp_defaults_3() {
     "$HERMES_BIN" config set curator.enabled true </dev/null >/dev/null || failed=1
     [ "$failed" = 0 ] || echo "wisp: could not turn memory and learning on (Wisp's default step 3)" >&2
     return "$failed"
+}
+
+# Step 4: Will reads windows in Wisp's own chats too (D-2.06-5). The Wisp app
+# and the Super bar talk to Hermes through its API server, and Hermes leaves
+# computer_use (cua-driver reading a window's buttons, fields and text through
+# accessibility, D-2.06-3) out of that route's default tools, so Will had it
+# on Telegram and in crons but never in Wisp. Hermes's own `hermes tools
+# enable` adds it to the API server's list: the toolsets already on stay on,
+# and new plugins still turn up on their own (Hermes keeps a known list).
+# Safe to repeat: enabling a toolset that is on changes nothing.
+wisp_defaults_4() {
+    "$HERMES_BIN" tools enable --platform api_server computer_use </dev/null >/dev/null || {
+        echo "wisp: could not let Will read windows in Wisp's chats (computer_use on the API server)" >&2
+        return 1
+    }
 }
 
 defaults_done="$("$migrate" defaults --hermes-home "$HERMES_HOME" </dev/null || true)"

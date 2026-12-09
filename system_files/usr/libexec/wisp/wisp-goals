@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""A chat's goal and loop for the Wisp app (D-3.01-9).
+
+  wisp-goals status SESSION                 what is set in the chat
+  wisp-goals pause|resume|stop goal|loop SESSION
+
+Prints JSON: {"ok": true, "goal": {...} or null, "loop": {...} or null}, or
+{"ok": false, "error": "..."}.
+
+  goal: {"text", "status" (active, paused, done), "turns", "max_turns",
+         "reason" (why it paused, or the judge's last word)}
+  loop: {"prompt", "status" (active, paused, done), "every" ("10m", "" when
+         Will paces himself), "runs", "times", "until", "next_in" (seconds),
+         "reason"}
+
+The state is Hermes's own (hermes_cli.goals, hermes_cli.loops, kept in its
+chat database), so this runs with Hermes's Python. The wisp-goals Hermes
+plugin drives both in the engine; this only reads them and changes their
+status, as Hermes's /goal pause and /loop stop do. The plugin keeps them under
+the key "wisp:<session id>".
+"""
+
+import json
+import os
+import re
+import sys
+import time
+
+HERMES_ROOT = "/usr/lib/wisp/hermes"
+HERMES_PYTHON = HERMES_ROOT + "/.venv/bin/python"
+SESSION_ID = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
+
+
+def answer(ok: bool, **fields) -> int:
+    print(json.dumps({"ok": ok, **fields}, ensure_ascii=False))
+    return 0 if ok else 1
+
+
+def goal_view(state):
+    if state is None or state.status == "cleared":
+        return None
+    return {
+        "text": state.goal,
+        "status": state.status,
+        "turns": int(state.turns_used or 0),
+        "max_turns": int(state.max_turns or 0),
+        "reason": (state.paused_reason or state.last_reason or "") if state.status != "active" else "",
+    }
+
+
+def every_label(seconds: float) -> str:
+    s = int(seconds or 0)
+    if s <= 0:
+        return ""
+    h, rest = divmod(s, 3600)
+    m, sec = divmod(rest, 60)
+    return "".join(f"{v}{u}" for v, u in ((h, "h"), (m, "m"), (sec, "s")) if v)
+
+
+def loop_view(state):
+    if state is None or state.status == "cleared":
+        return None
+    return {
+        "prompt": state.prompt,
+        "status": state.status,
+        "every": every_label(state.interval_seconds) if state.mode == "interval" else "",
+        "runs": int(state.ticks_fired or 0),
+        "times": int(state.times or 0),
+        "until": state.until or "",
+        "next_in": max(0, int((state.next_due_at or 0) - time.time())) if state.status == "active" else None,
+        "reason": (state.paused_reason or state.last_stop_reason or "") if state.status != "active" else "",
+    }
+
+
+def main(argv: list[str]) -> int:
+    args = argv[1:]
+    if args[:1] == ["status"] and len(args) == 2:
+        action, kind, session_id = "status", "", args[1]
+    elif len(args) == 3 and args[0] in ("pause", "resume", "stop") and args[1] in ("goal", "loop"):
+        action, kind, session_id = args
+    else:
+        return answer(False, error="usage: wisp-goals status SESSION | pause|resume|stop goal|loop SESSION")
+    if not SESSION_ID.match(session_id):
+        return answer(False, error="That chat can't be found.")
+
+    try:
+        from hermes_cli.goals import GoalManager
+        from hermes_cli.loops import LoopManager
+    except ImportError:
+        if os.path.exists(HERMES_PYTHON) and os.path.realpath(sys.executable) != os.path.realpath(HERMES_PYTHON):
+            # Hermes's code sits beside its Python environment, not in it.
+            env = dict(os.environ)
+            env["PYTHONPATH"] = ":".join(p for p in (HERMES_ROOT, env.get("PYTHONPATH", "")) if p)
+            os.execve(HERMES_PYTHON, [HERMES_PYTHON, os.path.abspath(__file__), *argv[1:]], env)
+        return answer(False, error="Will's engine isn't installed")
+
+    try:
+        # The wisp-goals plugin keeps them under a key of its own, so Hermes's
+        # gateway leaves them to it (see the plugin's notes).
+        key = "wisp:" + session_id
+        goal, loop = GoalManager(key), LoopManager(key)
+        if kind == "goal":
+            if action == "pause":
+                goal.pause("you paused it")
+            elif action == "resume":
+                goal.resume()
+            else:
+                goal.clear()
+        elif kind == "loop":
+            if action == "pause":
+                loop.pause("you paused it")
+            elif action == "resume":
+                loop.resume()
+            else:
+                loop.clear()
+        goal.refresh()
+        loop.refresh()
+        return answer(True, goal=goal_view(goal.state), loop=loop_view(loop.state))
+    except Exception as e:  # noqa: BLE001 - a locked or missing database
+        return answer(False, error=f"Couldn't read the chat's goal: {type(e).__name__}")
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

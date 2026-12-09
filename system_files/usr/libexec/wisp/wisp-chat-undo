@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""Undo Will's last turn in a chat, for the Wisp app's Try again and Edit
+(D-3.01-8).
+
+  wisp-chat-undo SESSION
+
+Takes your last message in the chat and everything after it (Will's answer,
+the steps he ran) out of the chat, the way `/undo` does in Hermes's own
+terminal chat, and prints JSON:
+
+  {"ok": true, "text": "<the message that was taken out>", "undone": 1}
+  {"ok": false, "error": "<why, in words>"}
+
+Hermes's chat database keeps the rows, marked inactive, so nothing is lost
+on disk; Will no longer sees them, and the chat list and the app no longer
+show them. The app then sends the same text again (Try again) or puts it back
+in the message box (Edit).
+
+Hermes's API server, which the Wisp app talks to, has no undo of its own:
+"/undo" sent there is just text for Will. So this runs on Hermes's own
+persistence code, with Hermes's own Python, against the same database the
+engine uses (~/.hermes/state.db, or $HERMES_HOME), and marks the rows
+inactive one by one (messages.deactivate_message). The API server reads a
+chat's history from that database at the start of every run, so Will's next
+answer is written without them. The app only offers it once a run has
+ended, never while Will is still working in the chat.
+"""
+
+import json
+import os
+import re
+import sys
+
+HERMES_ROOT = "/usr/lib/wisp/hermes"
+HERMES_PYTHON = HERMES_ROOT + "/.venv/bin/python"
+SESSION_ID = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
+
+
+def answer(ok: bool, **fields) -> int:
+    print(json.dumps({"ok": ok, **fields}, ensure_ascii=False))
+    return 0 if ok else 1
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2 or not SESSION_ID.match(argv[1]):
+        return answer(False, error="usage: wisp-chat-undo SESSION")
+    session_id = argv[1]
+
+    try:
+        from persistence_assembly import open_persistence, profile_scope
+    except ImportError:
+        if os.path.exists(HERMES_PYTHON) and os.path.realpath(sys.executable) != os.path.realpath(HERMES_PYTHON):
+            # Only Hermes's own Python has Hermes's code; run this again with it.
+            # Hermes's code sits beside its Python environment, not in it.
+            env = dict(os.environ)
+            env["PYTHONPATH"] = ":".join(p for p in (HERMES_ROOT, env.get("PYTHONPATH", "")) if p)
+            os.execve(HERMES_PYTHON, [HERMES_PYTHON, os.path.abspath(__file__), *argv[1:]], env)
+        return answer(False, error="Will's engine isn't installed")
+
+    try:
+        with open_persistence(profile_scope()) as store:
+            rows = store.messages.read_transcript(session_id)
+            turn = last_turn(rows)
+            if turn is None:
+                return answer(False, error="There is nothing to undo in this chat.")
+            # Newest first, so a failure half way leaves a shorter answer,
+            # never Will's steps without the message that started them.
+            for row in reversed(turn):
+                store.messages.deactivate_message(session_id, row.id)
+    except Exception as e:  # a missing chat, a locked database
+        return answer(False, error=f"Couldn't undo: {type(e).__name__}")
+    return answer(True, text=as_text(turn[0].content), undone=1)
+
+
+def as_text(content) -> str:
+    """A message's words: plain text, or the text parts of a message with
+    pictures (the pictures themselves stay with the app)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = [p.get("text", "") if isinstance(p, dict) else str(p) for p in content]
+        return "\n".join(p for p in parts if p)
+    return ""
+
+
+def last_turn(rows):
+    """Your last message and every row after it, or None.
+
+    Hermes's own undo (messages.rewind_user_turn) counts only turns typed in
+    its terminal chat or a phone app: it stores what comes in through the API
+    server as "internal_notification" rows and refuses to rewind them. So the
+    turn is found here: the newest active row whose role is "user", and
+    everything after it.
+    """
+    active = [r for r in rows if getattr(r.visibility, "value", r.visibility) == "active"]
+    for i in range(len(active) - 1, -1, -1):
+        if active[i].role == "user":
+            return active[i:]
+    return None
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

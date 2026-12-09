@@ -1,0 +1,10 @@
+name: wisp-goals
+version: 0.1.0
+description: Goals and loops in Wisp's own chats (D-3.01-9). Will keeps working in a chat until a goal is met, judged after each answer, or repeats a task in the chat every so often, using Hermes's own goal and loop state.
+author: Wisp
+provides_hooks:
+  - pre_llm_call
+  - post_llm_call
+provides_tools:
+  - wisp_goal
+  - wisp_loop

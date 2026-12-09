@@ -30,6 +30,7 @@
   import IntroCard from "./components/IntroCard.svelte";
   import TaughtSkill from "./components/TaughtSkill.svelte";
   import UserMessage from "./components/UserMessage.svelte";
+  import AutomationBar from "./components/AutomationBar.svelte";
   import WillMessage from "./components/WillMessage.svelte";
   import { readApproval, type Approval } from "./lib/approval";
   import { OUTCOME } from "./components/ApprovalCard.svelte";
@@ -51,6 +52,9 @@
     sendMessage,
     runStatus,
     stopRun,
+    undoLastTurn,
+    chatAutomation,
+    type ChatAutomation,
     type Attachment,
     type ChatSummary,
     type EngineError,
@@ -797,6 +801,93 @@
     return id;
   }
 
+  // Try again and Edit (D-3.01-8): your last message and Will's answer
+  // leave the chat, in Hermes too, so Will no longer sees them. Then the
+  // message goes again (Try again) or back into the box with its files
+  // (Edit). Offered only once Will has finished in this chat.
+  let undoing = false;
+  async function undoLast(again: boolean) {
+    const id = chatId;
+    const at = turns.findLastIndex((t) => t.role === "user");
+    if (!id || at < 0 || current || opening || undoing || scheduled) return;
+    const mine = turns[at] as UserTurn;
+    undoing = true;
+    try {
+      await undoLastTurn(id);
+    } catch (e) {
+      problem(asEngineError(e).message);
+      return;
+    } finally {
+      undoing = false;
+    }
+    turns = turns.slice(0, at);
+    items = [...mine.items];
+    previews = { ...mine.previews };
+    if (again) {
+      deliver(mine.text).catch(() => {});
+    } else {
+      await tick();
+      composer?.setText(mine.text);
+      composer?.focus();
+    }
+  }
+  // Which messages offer them: your last one and Will's answer to it.
+  const canUndo = $derived(!!chatId && !current && !opening && !scheduled && !introStep);
+  const lastUserId = $derived(turns.findLast((t) => t.role === "user")?.id ?? -1);
+  const lastWillId = $derived(turns[turns.length - 1]?.role === "will" ? turns[turns.length - 1].id : -1);
+
+  // Goals and loops (D-3.01-9): what Will keeps at in this chat, shown above
+  // the message box. Read again while Will works (he may set one) and while
+  // one runs; the next step Will starts on his own is followed live, as when
+  // the chat is opened.
+  let auto = $state<ChatAutomation | null>(null);
+  let autoBusy = $state(false);
+  function refreshAuto() {
+    const id = chatId;
+    if (!id || scheduled) {
+      auto = null;
+      return;
+    }
+    chatAutomation(id)
+      .then((a) => {
+        if (chatId === id) auto = a.goal || a.loop ? a : null;
+      })
+      .catch(() => {});
+  }
+  const autoActive = () => auto?.goal?.status === "active" || auto?.loop?.status === "active";
+  $effect(() => {
+    const id = chatId;
+    untrack(refreshAuto);
+    if (!id) return;
+    const timer = setInterval(() => {
+      const active = autoActive();
+      if (active || current) refreshAuto();
+      if (active && !current && !opening) {
+        shellActiveRun(id)
+          .then((run) => {
+            if (run && chatId === id && !current && !opening) openChat(id, run);
+          })
+          .catch(() => {});
+      }
+    }, 4000);
+    return () => clearInterval(timer);
+  });
+  async function actOnAuto(action: "pause" | "resume" | "stop", kind: "goal" | "loop") {
+    const id = chatId;
+    if (!id) return;
+    autoBusy = true;
+    try {
+      const a = await chatAutomation(id, action, kind);
+      if (chatId === id) auto = a.goal || a.loop ? a : null;
+      const word = action === "stop" ? "stopped" : action === "pause" ? "paused" : "running again";
+      announce(`${kind === "goal" ? "Goal" : "Loop"} ${word}`);
+    } catch (e) {
+      problem(asEngineError(e).message);
+    } finally {
+      autoBusy = false;
+    }
+  }
+
   async function stop() {
     if (current?.runId) {
       try {
@@ -1039,9 +1130,20 @@
       {:else}
         {#each turns as turn (turn.id)}
           {#if turn.role === "user"}
-            <UserMessage {turn} fresh={turn.id >= liveFrom} />
+            <UserMessage
+              {turn}
+              fresh={turn.id >= liveFrom}
+              onEdit={canUndo && turn.id === lastUserId ? () => undoLast(false) : undefined}
+            />
           {:else}
-            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} onOpenChat={pick} />
+            <WillMessage
+              {turn}
+              onAnswer={answer}
+              fresh={turn.id >= liveFrom}
+              onNote={note}
+              onOpenChat={pick}
+              onRetry={canUndo && turn.id === lastWillId && lastUserId >= 0 ? () => undoLast(true) : undefined}
+            />
           {/if}
         {/each}
         {#if practicing && !current}
@@ -1102,6 +1204,10 @@
         </button>
       {/if}
     </div>
+  {/if}
+
+  {#if auto && chatId && !opening}
+    <AutomationBar {auto} busy={autoBusy} onAct={actOnAuto} />
   {/if}
 
   {#if engine !== "ready" && engine !== "checking" && turns.length > 0}

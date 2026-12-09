@@ -72,10 +72,10 @@ fn harness_against_stand_ins() {
 
         // --- Crons ---
         assert!(crons::list_jobs().await.unwrap().is_empty());
-        let err = crons::create_job("".into(), "Sum up my email".into(), "whenever".into()).await.err().unwrap();
+        let err = crons::create_job("".into(), "Sum up my email".into(), "whenever".into(), None).await.err().unwrap();
         assert!(format!("{err:?}").contains("Invalid schedule"), "{err:?}");
-        assert!(crons::create_job("".into(), "  ".into(), "every 1h".into()).await.is_err());
-        let job = crons::create_job("".into(), "Sum up my unread email and today's calendar please".into(), "every 1h".into())
+        assert!(crons::create_job("".into(), "  ".into(), "every 1h".into(), None).await.is_err());
+        let job = crons::create_job("".into(), "Sum up my unread email and today's calendar please".into(), "every 1h".into(), None)
             .await
             .unwrap();
         let v = serde_json::to_value(&job).unwrap();

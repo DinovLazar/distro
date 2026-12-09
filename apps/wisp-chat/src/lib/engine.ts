@@ -105,5 +105,37 @@ export const renameChat = (sessionId: string, title: string) => invoke<void>("re
 export const pinChat = (sessionId: string, pinned: boolean) => invoke<void>("pin_chat", { sessionId, pinned });
 /** Deletes the chat for good, and takes it out of its project. */
 export const deleteChat = (sessionId: string) => invoke<void>("delete_chat", { sessionId });
+/** Try again / Edit (D-3.01-8): take the last message and Will's answer out of the chat; gives back the message text. */
+export const undoLastTurn = (sessionId: string) => invoke<string>("undo_last_turn", { sessionId });
+
+/** A chat's goal (D-3.01-9): Will keeps going until a judge says it is met. */
+export interface ChatGoal {
+  text: string;
+  status: "active" | "paused" | "done";
+  turns: number;
+  max_turns: number;
+  reason: string;
+}
+/** A chat's loop (D-3.01-9): a task Will repeats in the chat. */
+export interface ChatLoop {
+  prompt: string;
+  status: "active" | "paused" | "done";
+  every: string; // "10m", "" when Will paces himself
+  runs: number;
+  times: number;
+  until: string;
+  next_in: number | null; // seconds
+  reason: string;
+}
+export interface ChatAutomation {
+  goal: ChatGoal | null;
+  loop: ChatLoop | null;
+}
+/** The chat's goal and loop; with an action, pause, resume or stop one first. */
+export const chatAutomation = (
+  sessionId: string,
+  action: "pause" | "resume" | "stop" | null = null,
+  kind: "goal" | "loop" | null = null,
+) => invoke<ChatAutomation>("chat_automation", { sessionId, action, kind });
 /** These chats, newest first, however old (a project's page). */
 export const chatsById = (ids: string[]) => invoke<ChatSummary[]>("chats_by_id", { ids });
