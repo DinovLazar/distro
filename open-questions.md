@@ -81,7 +81,7 @@ Options listed here are starting points to research when the question comes up, 
 | Q6 | Hypervisor on the Ubuntu PC | VirtualBox | — |
 | Q2 | Fedora release and variant | Fedora Silverblue 45 (image-based GNOME) | D-1.01-2 |
 | Q3 | How the image is built | Containerfile with the Universal Blue template, built on GitHub Actions | D-0.00-10 |
-| Q4 | Package manager | Flatpak for apps, rpm-ostree or the image recipe for system packages, Distrobox for dnf inside a container | D-0.00-10 |
+| Q4 | Package manager | Flatpak for apps, rpm-ostree or the image recipe for system packages, Distrobox for dnf inside a container; apt and pacman in the terminal go to Ubuntu 26.04 and Arch boxes (Distrobox), apps in the app grid | D-0.00-10, D-1.05-1 to 4 |
 | Q14 | Onboarding items 3 and 4 | Empty by accident; two parts for now, more may come during testing | — |
 | — | Which Hermes | Nous Research's Hermes Agent | — |
 | — | Base | Fedora | D-0.00-1 |

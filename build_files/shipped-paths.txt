@@ -74,6 +74,7 @@ user-unit wisp-update-ready.service
 user-unit wisp-update-ready.timer
 user-unit wisp-after-update.service
 user-unit wisp-extensions.service
+user-unit wisp-boxes.service
 # "Hey Will" (D-2.02-4): off by default, a user turns it on in Settings
 user-unit wisp-wake.service
 system-unit wisp-flatpak-apps.service
@@ -117,6 +118,7 @@ flatpak org.gnome.Mines
 flatpak io.gitlab.adhami3310.Impression
 flatpak org.gnome.FileRoller
 flatpak org.gnome.Firmware
+flatpak io.github.dvlv.boxbuddyrs
 
 # Boot screen, login screen and name (Phase 7.05, D-7.05-1 to 3): the Plymouth
 # theme plymouthd.conf names, the login picture GNOME Shell's theme points to,

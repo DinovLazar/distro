@@ -108,6 +108,16 @@ How it looks and what it has (Phase 5.02, the user, 2026-12-06; D-5.02-1 to 6):
 
 Still open: how the store reaches other distros (Q31).
 
+### apt and pacman (Phase 1.05, the user, 2026-12-09; D-1.05-1 to 4)
+
+Someone who doesn't know what Wisp is built on types what they know from Ubuntu or Arch, and it works:
+- **In the terminal:** `sudo apt install vlc`, `apt remove`, `apt upgrade`, `pacman -S btop`, `pacman -Syu`, and `yay` for the AUR, with or without `sudo`.
+- **Behind it:** an **Ubuntu 26.04 LTS** box and an **Arch** box (Distrobox containers sharing the home folder), each made the first time it's used, with a short progress message (a few minutes, needs the internet once). Wisp's own system never changes.
+- **Apps** installed this way appear in the app grid with **"(Ubuntu)"** or **"(Arch)"** after their name; their **commands** work in the terminal (never replacing Wisp's own). Removing the package takes both away.
+- **BoxBuddy** is preinstalled to see, open, upgrade and delete the boxes.
+- **Will** installs from Flathub first, then Fedora's packages, and only then from the boxes; when you ask him for apt or pacman by name, he uses them.
+- **Limits:** boxes hold apps and command-line tools, not drivers or system services; Ubuntu's Firefox, Chromium and Thunderbird are snaps that don't run in a box (use Flathub's).
+
 ## Part 5 — File management
 
 From the **first boot**, there are two folders:

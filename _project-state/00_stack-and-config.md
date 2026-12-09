@@ -528,3 +528,15 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Shortcuts | Ctrl+Alt+T: dconf `local` database, `/etc/dconf/db/local.d/01-wisp-shortcuts` (`ptyxis --new-window`); Super+E media-keys `home`; Super+V GPaste `show-history`; notification list `toggle-message-tray` Super+N / Super+M; GPaste `upload` off | D-7.04-15 |
 | Icons | Wisp and Wisp Store hicolor icons scaled to Yaru's size (about 220 of 256 px) | D-7.04-11 |
 | Tested against | Headless GNOME Shell 46 (Ubuntu 24.04, Ubuntu Dock = Dash to Dock) in the cloud: the Wisp menu, the dock's light and dark look with the new settings (renders in the project files `wisp-dock-v3/`); Fedora 45 packages, schemas and e.g.o pins read by a one-off GitHub Actions probe; not booted on GNOME 51 yet | |
+
+## 2026-12-09 · Phase 1.05 apt and pacman
+
+| What | Value | Decision |
+|---|---|---|
+| Distrobox | Fedora package `distrobox` (1.8.2.6 in Fedora 45 on 9 Dec 2026), podman from the Silverblue base | D-1.05-1 |
+| Ubuntu box | container `ubuntu`, image `docker.io/library/ubuntu:26.04` (Docker Hub official) | D-1.05-3 |
+| Arch box | container `arch`, image `docker.io/library/archlinux:latest`, made with `--additional-packages "git base-devel"`; yay and paru from the AUR (`yay-bin`, `paru-bin`) on first use | D-1.05-2 |
+| BoxBuddy | Flathub `io.github.dvlv.boxbuddyrs` (MIT), in `wisp.preinstall` | D-1.05-1 |
+| Exports | `distrobox-export --app <desktop file> --export-label "(Ubuntu)"` into `~/.local/share/applications/<box>-<file>`; `--bin <path> --export-path ~/.local/share/wisp/boxes/bin` (end of PATH) | D-1.05-2 |
+| State | `~/.local/share/wisp/boxes/<box>/state.json` (container id, what the box held when made, what it exported) | D-1.05-2 |
+| Tested against | `python3 -m unittest discover -s tests`: 491 OK (17 skipped), with fake podman and distrobox; box-state.sh against Ubuntu 24.04's real apt-mark and dpkg; the terminal names in bash. Real boxes only in the VM (the cloud can't reach the registries) | |

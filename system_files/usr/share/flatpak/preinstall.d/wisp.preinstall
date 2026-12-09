@@ -166,6 +166,12 @@ Branch=stable
 # Firmware: firmware updates
 Branch=stable
 
+# Ubuntu and Arch boxes for apt and pacman (D-1.05-1): an app to see,
+# open, update and delete them
+[Flatpak Preinstall io.github.dvlv.boxbuddyrs]
+# BoxBuddy: manage the Ubuntu and Arch boxes
+Branch=stable
+
 # Retired (GAP1-07): apps Wisp no longer picks. An entry moves here unchanged
 # instead of being deleted, so PCs that have the app keep it (it is still
 # installed like the others). When the first app is retired, the user picks

@@ -1,0 +1,16 @@
+# apt and pacman on Wisp (Phase 1.05, D-1.05-2): at every login, take away
+# the app-grid launchers and terminal commands of an Ubuntu or Arch box that
+# was deleted (in BoxBuddy, say). Only for people who have used a box.
+[Unit]
+Description=Wisp tidies apps from deleted Ubuntu and Arch boxes
+ConditionUser=!@system
+ConditionPathExists=%h/.local/share/wisp/boxes
+After=graphical-session-pre.target
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-box tidy
+
+[Install]
+WantedBy=graphical-session.target
