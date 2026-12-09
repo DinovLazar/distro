@@ -77,6 +77,8 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - apps/wisp-chat/src/lib/onboarding.test.ts — unit tests for the setup's pages, the time zone search and Meet Will's wording
 - system_files/usr/libexec/wisp/wisp-first-run — opens `wisp-chat --setup` at login until the setup is done; marks earlier users done (D-7.06-2)
 - system_files/etc/xdg/autostart/io.github.dinovlazar.WispFirstRun.desktop — starts wisp-first-run in GNOME at every login (D-7.06-2)
+- system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/awake.js — keeps the PC from idling and sleeping while any chat is working (D-7.04-13, `keep-awake-while-working`)
+- system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/badge.js — Will's badge on the Wisp icon in the dock: how many chats wait for an answer (D-7.04-11)
 - system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/autodark.js — automatic dark mode from sunset to sunrise while `auto-dark` is on (D-7.06-4)
 - system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/darkhours.js — autodark.js's time sums, with no GNOME imports so tests can run them
 - tests/test_wisp_onboarding.py — checks wisp-first-run, the autostart entry, the auto-dark key and autodark's time sums (Node)
@@ -124,6 +126,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/lib/tmpfiles.d/wisp-login.conf — the login picture's drop folder (1733) and /etc/wisp/login (D-7.05-2)
 - system_files/usr/share/wisp/login/ — login-screen.css (the rule added to GNOME Shell's theme) and wisp-login-logo.png (D-7.05-2)
 - system_files/etc/dconf/db/gdm.d/01-wisp-login — the login screen's logo setting (D-7.05-2)
+- system_files/etc/dconf/db/local.d/01-wisp-shortcuts — Ctrl+Alt+T opens a Terminal window, every user's default (D-7.04-15)
 - system_files/usr/share/plymouth/themes/wisp/ — the boot screen: wisp.plymouth (two-step) and 48 throbber frames (D-7.05-1)
 - system_files/usr/lib/bootc/kargs.d/10-wisp-boot-screen.toml — `rhgb quiet`, so the boot screen shows (D-7.05-1)
 - system_files/usr/share/wisp/branding/ — Wisp's lockup PNGs for Settings > About (D-7.05-3); system_files/usr/share/icons/hicolor/scalable/apps/wisp-logo-icon*.svg — os-release's LOGO icon
@@ -142,7 +145,9 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_go_back.py — tests for wisp-go-back (D-1.02-4, GAP1-12)
 - tests/test_wisp_extensions_setup.py — tests for wisp-extensions-setup (BLD-33)
 - tests/test_wisp_workshop_compat.py — wisp-workshop after a GNOME update: settings gone or changed, add-ons that may not run (GAP1-13)
-- system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the whole look), extension.js (empty), metadata.json, README.md
+- system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/ — the Ubuntu-style top bar (D-7.04-1): stylesheet.css (the bar's look and the dock's shape and tint), extension.js (starts the two parts below), metadata.json, README.md
+- system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/menu.js — the Wisp menu in the top-left corner (D-7.04-14), with wisp-mark-on-dark.svg as its button
+- system_files/usr/share/gnome-shell/extensions/wisp-topbar@dinovlazar.github.io/dock.js — the dock's look follows Light/Dark and switches Blur my Shell's dock blur (D-7.04-12, `dock-follows-style`)
 - system_files/usr/share/applications/io.github.dinovlazar.Wisp.desktop — the "Wisp" launcher for chat-view (Phase 3.01)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.Wisp.svg — its icon: Will's head, the "Mask" icon (copy of the Wisp-Flat icon, D-7.03-7, D-7.02-10)
 - system_files/usr/share/applications/io.github.dinovlazar.WispStore.desktop — the "Wisp Store" launcher (Phase 5.02, D-5.02-4); takes store links and .flatpakref files (Phase 5.03)
@@ -151,7 +156,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/etc/vconsole.conf — Wisp's default keyboard, KEYMAP=us; the installer's or the user's choice replaces it (D-1.04-3)
 - system_files/usr/share/icons/hicolor/scalable/apps/io.github.dinovlazar.WispStore.svg — its icon: a blue bag with the Prompt chevron (copy of the Wisp-Flat icon drawn in design/icons/src/theme.js, D-5.02-6)
 - system_files/usr/share/gnome-background-properties/wisp.xml — lists the Wisp wallpapers in Settings > Appearance (Glass and Ripple as light/dark pairs; names numbered so they come first, D-7.03-8, D-7.03-9)
-- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, sets which parts Blur my Shell blurs (D-7.01-1), and sets the Glass wallpaper as the default (D-7.03-8); turns on Burn My Windows and the magic lamp and adds the minimise button (D-7.04-3)
+- system_files/usr/share/glib-2.0/schemas/zz0-wisp.gschema.override — Wisp's GNOME defaults: turns on the spotlight, the top bar, the tray icons (AppIndicator) and Blur my Shell extensions, sets which parts Blur my Shell blurs (D-7.01-1), and sets the Glass wallpaper as the default (D-7.03-8); turns on Burn My Windows and the magic lamp and adds the minimise button (D-7.04-3); the dock (Dash to Dock) with its pinned apps and behaviour, the add-ons, and the small settings and shortcuts (D-7.04-10 to 15)
 - system_files/usr/share/glib-2.0/schemas/org.gnome.shell.extensions.wisp-spotlight.gschema.xml — the spotlight extension's settings: `answer-will`, the shortcut (Super+Y) that moves the keyboard to Will's question, on Deny (D-2.05-9)
 
 ## design/ (brand, Phase 7.02)

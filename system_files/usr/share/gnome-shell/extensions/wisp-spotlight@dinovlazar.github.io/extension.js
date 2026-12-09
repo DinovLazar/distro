@@ -29,6 +29,8 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ApprovalPopups} from './approvals.js';
 import {AutoDark} from './autodark.js';
+import {KeepAwake} from './awake.js';
+import {WillBadge} from './badge.js';
 import {CronWatch} from './crons.js';
 import {DesktopControl} from './desktop.js';
 import {Chat, ChatState, Dots} from './dots.js';
@@ -868,6 +870,12 @@ export default class WispSpotlightExtension extends Extension {
         this._dots = new Dots(this.dir);
         this._dots.onChatClicked = chat => this._showChat(chat);
         this._dots.onShowAll = () => this._openHarness();
+        // Will's badge on the Wisp icon in the dock, and the PC staying awake
+        // while Will works (D-7.04-11, D-7.04-13).
+        this._badge = new WillBadge();
+        this._keepAwake = new KeepAwake();
+        this._dots.onChange = () => this._syncWork();
+        this._syncWork();
         // The widget's "safety rules are off" row opens the Wisp app,
         // which shows how to turn them back on (D-4.03-7).
         this._dots.widget.onSafety = () => this._openHarness();
@@ -934,8 +942,20 @@ export default class WispSpotlightExtension extends Extension {
         return this._enabled && gen === this._gen;
     }
 
+    _syncWork() {
+        const chats = this._dots?.chats ?? [];
+        if (this._badge)
+            this._badge.count = chats.filter(c => c.state === ChatState.NEEDS_YOU).length;
+        if (this._keepAwake)
+            this._keepAwake.busy = chats.some(c => c.state === ChatState.WORKING);
+    }
+
     // Also tidies up after an enable() that failed half way (EXT-27).
     disable() {
+        this._keepAwake?.destroy();
+        this._keepAwake = null;
+        this._badge?.destroy();
+        this._badge = null;
         this._autoDark?.destroy();
         this._autoDark = null;
         this._desktop?.destroy();

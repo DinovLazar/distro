@@ -1245,3 +1245,45 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Context:** The user asked for a demo allow/deny popup that tells you to press Allow.
 - **Decision:** When Will asks how careful he should be, the Wisp app asks the extension for a practice question first: a real allow/deny popup under the dots (Deny and Allow, "Only practice: nothing changes, whatever you press"), the chat's dot turns yellow, and a hint beside it says Will asks before risky steps and to press Allow. The chat says to look at the top right, with Skip. Once it is answered (or skipped, or the extension isn't there) Careful, Balanced and Free show. It happens in every Meet Will, also when started again from Settings.
 - **Consequences:** link.js `Practice` and `PracticeAnswer`; the popup ignores "quiet" (a chat on screen asks in the app) for practice questions only; a practice question never reaches Hermes and never sends a notification.
+
+### D-7.04-10 · 2026-12-09 · The dock: a floating dock at the bottom (Q30)
+- **Status:** Accepted (user picked "B")
+- **Context:** Q30 left the dock for later (D-7.04-1). Shown, rendered in GNOME Shell with Wisp's top bar, wallpaper and dots: A, an Ubuntu-style dock on the left, always visible; B, a rounded dock floating above the bottom edge that slides away when a window needs the room (Claude's recommendation); C, a bottom dock hidden until the pointer pushes the bottom edge. Docks that zoom icons on hover (Dash2Dock Animated, Dhruva Dock) had no GNOME 51 version that was ready.
+- **Decision:** B, built on Dash to Dock (Fedora package `gnome-shell-extension-dash-to-dock`, the extension Ubuntu's dock comes from). Pinned apps: Wisp, Firefox, Files, Terminal, Text Editor, LibreOffice Writer, Wisp Store, Calculator, Settings.
+- **Alternatives considered:** A, C.
+- **Consequences:** Answers Q30. The dock's own Super shortcuts are off, so one tap of Super stays Wisp's Super bar (D-2.02-1). Will's dots stay in the top bar. Options page: https://claude.ai/artifact/UyRnt5SQ8LT3rUTYdbxucs, renders in the project files `wisp-dock-v1/`.
+
+### D-7.04-11 · 2026-12-09 · How the dock behaves
+- **Status:** Accepted (user, round 2: "h2, Z2, R1, K2, X1 to X5")
+- **Context:** Shown (renders in `wisp-dock-v2/`, page https://claude.ai/artifact/EjHLJsan1k4MuNGJUDHHDo): when it hides H1 any window touching it (Claude's recommendation) / H2 only maximised windows / H3 never; size 40, 48 (rec) or 56 px; running marks dots (rec), dashes, underline and tile; click K1 switch or spread, K2 switch then minimise (rec), K3 new window; extras X1 trash, X2 drives, X3 Will's badge, X4 unread counts, X5 scroll to flip windows, X6 a dock on every screen.
+- **Decision:** H2: the dock stays over smaller windows and hides only for a maximised one. 48 px icons, and the icons should look evenly sized (the user saw some very small and some very big). Dots under running apps. A click switches to the app and a second click minimises it, several windows show as previews; Shift-click opens a new window. Trash, USB sticks and disks while plugged in, Will's badge (a red number on the Wisp icon while Will waits for an answer), unread counts from other apps' notifications, and the scroll wheel stepping through an app's windows. One dock, on the main screen only.
+- **Alternatives considered:** H1, H3; 40 and 56 px; dashes, underline; K1, K3; X6.
+- **Consequences:** (Claude, technical) Dash to Dock settings in `zz0-wisp.gschema.override`. Even sizes: Wisp's own icons (the Wisp app, Wisp Store) are redrawn to Yaru's size and padding, since the dock gives every icon the same box and only the drawings differ. Will's badge is sent by the Wisp spotlight extension (`badge.js`) as a Unity launcher entry, which Dash to Dock shows.
+
+### D-7.04-12 · 2026-12-09 · The dock's look: dark glass in Dark mode, frosted glass in Light mode
+- **Status:** Accepted (user: "L1 standard for dark mode with L3 for light mode")
+- **Context:** Shown: L1 dark glass, L2 light glass, L3 frosted glass through Blur my Shell (Claude's recommendation), L4 light in Light mode and dark in Dark mode.
+- **Decision:** In Dark mode the dock is dark glass with no blur; in Light mode it is frosted: tinted glass that blurs what is behind it.
+- **Alternatives considered:** L2, L4, L3 in both modes.
+- **Consequences:** Widens D-7.01-1: Blur my Shell now also blurs the dock, in Light mode only. (Claude, technical) The Wisp top bar extension (`dock.js`) follows GNOME's style and switches Blur my Shell's dock blur; a Wisp setting `dock-follows-style` turns that off for people who set the blur themselves.
+
+### D-7.04-13 · 2026-12-09 · Desktop add-ons
+- **Status:** Accepted (user, rounds 1 and 2)
+- **Context:** Shown with Claude's calls: E1 Caffeine (rec), E2 Tiling Assistant (rec), E3 GSConnect, E4 clipboard history, E5 A-to-Z app grid, E6 desktop icons (Claude: skip), E7 Wisp menu (rec), E8 rounded corners on every app (rec), E9 weather by the clock, E10 Bluetooth battery, E11 Caps Lock indicator, E12 daily wallpaper, E13 emoji picker, E14 Just Perfection, E15 system stats (Claude: skip).
+- **Decision:** E1 Caffeine, turned on by itself only while Will is working and off again when he is idle, with its coffee cup for keeping the PC awake by hand as long as you like; E2 Tiling Assistant; E3 GSConnect installed but off; E4 clipboard history (GPaste); E5 app grid A to Z; E6 desktop icons; E7 the Wisp menu (D-7.04-14); E8 rounded corners on every app; E10 Bluetooth battery levels; E11 Caps Lock and Num Lock indicator; E14 Just Perfection installed but off.
+- **Alternatives considered:** E9, E12, E13, E15.
+- **Consequences:** Fedora packages where Fedora has them (Caffeine, GSConnect, GPaste, Just Perfection), the rest from extensions.gnome.org, pinned by version and sha256 in `build.sh` like the window effects (D-7.04-5). (Claude, technical) "While Will works" is the Wisp extension asking GNOME's session manager not to idle or suspend while any chat dot is working (`awake.js` in the spotlight extension, Wisp setting `keep-awake-while-working`), so Caffeine's own switch stays the user's; Caffeine's own full-screen trigger is off by default.
+
+### D-7.04-14 · 2026-12-09 · A Wisp menu in the top-left corner
+- **Status:** Accepted (user picked E7)
+- **Context:** Like the Apple menu: one place for the basics, and the brand in the bar.
+- **Decision:** The Wisp mark sits before the workspace dots and opens a menu: About this PC, Settings, Wisp Store, Terminal, Lock, Restart, Shut down.
+- **Alternatives considered:** None shown.
+- **Consequences:** (Claude, technical) Built into `wisp-topbar@dinovlazar.github.io`, which gains JavaScript. Lock, Restart and Shut down use GNOME's own actions, so they ask as GNOME does.
+
+### D-7.04-15 · 2026-12-09 · Small settings changes
+- **Status:** Accepted (user picked S1 to S7)
+- **Context:** Defaults GNOME leaves off that Ubuntu or macOS users expect; Claude recommended S1 to S7, S8 and S9 were optional.
+- **Decision:** S1 tap to click; S2 battery percentage; S3 weekday in the clock; S4 new windows open in the middle; S5 folders before files in Files and in Open and Save windows; S6 Ctrl+Alt+T opens the Terminal and Super+E the home folder; S7 Super+V opens the clipboard history (E4), and GNOME's notification list moves to Super+N.
+- **Alternatives considered:** S8 Night Light at night, S9 hot corner off.
+- **Consequences:** (Claude, technical) Defaults in `zz0-wisp.gschema.override`, plus a dconf default for the two custom shortcuts, so each can still be changed in Settings.

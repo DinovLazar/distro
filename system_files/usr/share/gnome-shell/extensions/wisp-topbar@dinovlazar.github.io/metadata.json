@@ -1,8 +1,8 @@
 {
   "uuid": "wisp-topbar@dinovlazar.github.io",
   "name": "Wisp Top Bar",
-  "description": "Ubuntu-style top bar for Wisp: slimmer, solid black, Inter, round pill buttons.",
+  "description": "Ubuntu-style top bar for Wisp: slimmer, solid black, Inter, round pill buttons, the Wisp menu, and the dock's look in light and dark.",
   "shell-version": ["51"],
   "url": "https://github.com/DinovLazar/distro",
-  "version-name": "0.1"
+  "version-name": "0.2"
 }

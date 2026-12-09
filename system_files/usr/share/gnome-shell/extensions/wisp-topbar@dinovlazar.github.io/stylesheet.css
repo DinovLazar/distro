@@ -67,3 +67,39 @@
 #panel .clock-display {
   font-weight: 600;
 }
+
+/* The Wisp menu (D-7.04-14): the Wisp mark first in the bar, before the
+ * workspace dots. */
+#panel .wisp-menu-button {
+  -natural-hpadding: 10px;
+  -minimum-hpadding: 8px;
+}
+
+#panel .wisp-menu-mark {
+  icon-size: 16px;
+}
+
+/* The dock (Dash to Dock, D-7.04-10 to 12): a floating bar at the bottom
+ * with round ends and a gap under it. Dash to Dock's own theme is off
+ * (apply-custom-theme false), so these rules set the shape; !important
+ * because GNOME's theme loads first and wins ties.
+ * Light style: frosted glass, Blur my Shell blurs what is behind it and
+ * this tint keeps the icons readable on any wallpaper (L3). */
+#dashtodockContainer.bottom #dash {
+  margin-bottom: 10px !important;
+}
+
+#dashtodockContainer #dash .dash-background {
+  background-color: rgba(23, 26, 33, 0.42) !important;
+  border: 1px solid rgba(255, 255, 255, 0.18) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Dark style: Wisp's dark glass, the standard solid dock (L1).
+ * dock.js adds .wisp-dock-dark in Dark style. */
+.wisp-dock-dark #dashtodockContainer #dash .dash-background {
+  background-color: rgba(23, 26, 33, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
