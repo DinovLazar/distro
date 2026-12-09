@@ -198,3 +198,12 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - completions/Audit-Followups-Completion.md — the four follow-ups left by the review of the A to F merges: Phone chat's step 2 and its Hermes check, the Updates part of Settings for screen readers and the keyboard, and the store's skill installer (CHB-17)
 - system_files/usr/libexec/wisp/wisp-chat-undo — takes the last message and Will's answer out of a chat in Hermes's database, for Try again and Edit in the Wisp app (D-3.01-8)
 - tests/test_wisp_chat_undo.py — tests for wisp-chat-undo against a stand-in chat store
+- system_files/usr/share/wisp/hermes-plugins/wisp-goals/ — Hermes Agent plugin for goals and loops in Wisp's chats (D-3.01-9): plugin.yaml, __init__.py (tools wisp_goal and wisp_loop, the next goal turn, the loop watcher), README.md
+- system_files/usr/libexec/wisp/wisp-goals — a chat's goal and loop for the Wisp app's bar: status, pause, resume, stop (D-3.01-9)
+- system_files/usr/share/gnome-shell/extensions/wisp-spotlight@dinovlazar.github.io/autoruns.js, autorunlist.js — dots and questions for runs Will starts himself (goal turns, loop runs, Hey Will), from auto-runs.json (D-3.01-9)
+- apps/wisp-chat/src/components/AutomationBar.svelte — the goal and loop bar above the message box (D-3.01-9)
+- tests/test_wisp_goals.py — tests for the wisp-goals plugin, its helper, the auto-run list and the autonomy rules for goals and loops
+- system_files/usr/libexec/wisp/wisp-wake — "Hey Will": listens for the wake phrase, records what you say, turns it into words on the PC and starts a chat; `check` says whether it can run (D-2.02-4)
+- system_files/usr/lib/systemd/user/wisp-wake.service — runs wisp-wake while "Hey Will" is on; not enabled by default (D-2.02-4)
+- apps/wisp-chat/src-tauri/src/wake.rs — the "Hey Will" switch and phrase in Settings: wake.json and the unit (D-2.02-4)
+- tests/test_wisp_wake.py — tests for wisp-wake, its unit and the baked-in model

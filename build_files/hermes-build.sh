@@ -32,8 +32,16 @@ python3() { if command -v python3.14 >/dev/null; then command python3.14 "$@"; e
 # (D-2.01-1); voice = speech-to-text on the PC (D-3.01-2); messaging = phone
 # chat through Telegram, Discord, Slack and the like (D-4.01-2); documents =
 # reading Office files and PDFs; computer-use = the MCP client Hermes talks to
-# cua-driver with (Will reading windows, D-2.06-3).
-EXTRAS=(all anthropic voice messaging documents computer-use)
+# cua-driver with (Will reading windows, D-2.06-3); wake-sherpa = the keyword
+# spotter "Hey Will" listens with (D-2.02-4).
+EXTRAS=(all anthropic voice messaging documents computer-use wake-sherpa)
+
+# The keyword model "Hey Will" uses (sherpa-onnx KWS zipformer, gigaspeech
+# 3.3M, the one Hermes itself downloads on first use). Baked in, pinned by
+# hash, so the PC never downloads it.
+WAKE_MODEL=sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01
+WAKE_MODEL_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$WAKE_MODEL.tar.bz2"
+WAKE_MODEL_SHA256=f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a
 
 git clone --quiet --depth 1 --branch "$TAG" https://github.com/NousResearch/hermes-agent.git "$ROOT"
 cd "$ROOT"
@@ -107,6 +115,14 @@ stamp = json.loads(path.read_text())
 stamp["pmRuntime"] = str(Path(sys.argv[1]) / "pm-runtime")
 path.write_text(json.dumps(stamp) + "\n")
 PY
+
+# "Hey Will"'s keyword model, next to the engine (wisp-wake reads it there)
+mkdir -p "$ROOT/wake-models"
+curl --fail --silent --show-error --location --retry 3 -o /tmp/wake-model.tar.bz2 "$WAKE_MODEL_URL"
+echo "$WAKE_MODEL_SHA256  /tmp/wake-model.tar.bz2" | sha256sum --check --quiet
+tar -xjf /tmp/wake-model.tar.bz2 -C "$ROOT/wake-models" --no-same-owner "$WAKE_MODEL"
+rm -f /tmp/wake-model.tar.bz2
+test -f "$ROOT/wake-models/$WAKE_MODEL/tokens.txt"
 
 # Marker that this Hermes came from an immutable image: `hermes update` then
 # refuses and says the image updates it. Copied into the image's /etc.

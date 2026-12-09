@@ -62,6 +62,8 @@ user-unit wisp-update-ready.service
 user-unit wisp-update-ready.timer
 user-unit wisp-after-update.service
 user-unit wisp-extensions.service
+# "Hey Will" (D-2.02-4): off by default, a user turns it on in Settings
+user-unit wisp-wake.service
 system-unit wisp-flatpak-apps.service
 
 # Preinstalled apps (wisp.preinstall). Retiring one moves it to the Retired

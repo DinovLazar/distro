@@ -1,0 +1,23 @@
+# "Hey Will" (D-2.02-4): listens on the microphone, on this PC only, for the
+# wake phrase, then records what you say next, turns it into words locally
+# and starts a chat with Will. Off by default: not enabled for anyone. The
+# Wisp app's Settings enables it (systemctl --user enable --now) and turns it
+# off again (disable --now); ~/.config/wisp/wake.json holds the phrase.
+[Unit]
+Description=Hey Will, Wisp's wake word
+# It hands what you say to Will's engine.
+Wants=wisp-engine.service
+After=wisp-engine.service pipewire.service
+ConditionUser=!@system
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecCondition=/usr/bin/test %U -ge 1000 -a %U -lt 60000
+ExecStart=/usr/libexec/wisp/wisp-wake
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

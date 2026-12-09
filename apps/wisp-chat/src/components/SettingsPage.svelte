@@ -56,6 +56,9 @@
     pictureModels,
     usePictureMaker,
     setPicturesOn,
+    getWake,
+    setWake,
+    type Wake,
     HELPERS_AT_ONCE,
     HELPER_STEPS,
     type Brain,
@@ -89,6 +92,11 @@
   let makesProjects = $state(true);
   let projectsBusy = $state(false);
   let projectsRoot = $state("~/Projects");
+  // "Hey Will" (D-2.02-4).
+  let wake = $state<Wake | null>(null);
+  let wakeBusy = $state(false);
+  let wakePhrase = $state("");
+  let wakeNote = $state("");
   let servers = $state<McpServer[] | null>(null);
   let search = $state<WebSearch | null>(null);
   let savingModel = $state(false);
@@ -146,6 +154,7 @@
   onMount(() => {
     willMakesProjects().then((on) => (makesProjects = on)).catch(() => {});
     projectsFolder().then((r) => (projectsRoot = r)).catch(() => {});
+    getWake().then((w) => ((wake = w), (wakePhrase = w.phrase))).catch(() => {});
     loadMain();
   });
 
@@ -158,6 +167,20 @@
       problem = String(e);
     } finally {
       projectsBusy = false;
+    }
+  }
+
+  async function changeWake(on: boolean, phrase: string | null = null) {
+    wakeBusy = true;
+    wakeNote = "";
+    try {
+      wake = await setWake(on, phrase);
+      wakePhrase = wake.phrase;
+      wakeNote = wake.note;
+    } catch (e) {
+      wakeNote = asEngineError(e).message;
+    } finally {
+      wakeBusy = false;
     }
   }
   onDestroy(() => (stopped = true));
@@ -1182,6 +1205,40 @@
         <span class="hp-switch"><Switch on={makesProjects} busy={projectsBusy} label="Will makes a project for new work" onChange={flipProjects} /></span>
       </div>
 
+      <h3 class="hp-section">Hey Will</h3>
+      <div class="hp-row">
+        <span class="hp-row-text">
+          <span class="hp-name">Start a chat by saying “{wake?.phrase ?? "hey will"}”</span>
+          <span class="hp-sub">
+            {#if wake?.on}
+              Say it, then what you want. The microphone listens for the phrase on this computer only; what you say next becomes text here too.
+            {:else}
+              Off. When on, the microphone listens for the phrase on this computer only. Nothing is recorded before it hears it.
+            {/if}
+          </span>
+        </span>
+        <span class="hp-switch"><Switch on={wake?.on ?? false} busy={wakeBusy || !wake} label="Start a chat by saying Hey Will" onChange={(on) => changeWake(on)} /></span>
+      </div>
+      {#if wake?.on}
+        <form
+          class="hp-field pad wake"
+          transition:wispSlide
+          onsubmit={(e) => {
+            e.preventDefault();
+            changeWake(true, wakePhrase);
+          }}
+        >
+          <label class="hp-label" for="{uid}-wake">Wake phrase</label>
+          <div class="hp-actions">
+            <input id="{uid}-wake" class="hp-input" bind:value={wakePhrase} maxlength="40" autocomplete="off" spellcheck="false" placeholder="hey will" />
+            <button type="submit" class="hp-btn small" disabled={wakeBusy || !wakePhrase.trim() || wakePhrase.trim().toLowerCase() === wake.phrase}>{wakeBusy ? "Saving…" : "Save"}</button>
+          </div>
+        </form>
+      {/if}
+      {#if wakeNote}
+        <p class="hp-sub pad" role="status">{wakeNote}</p>
+      {/if}
+
       <h3 class="hp-section">What Will can use</h3>
       <button class="hp-row click nav" onclick={() => go("apps", "Apps and services")}>
         <span class="hp-row-text">
@@ -1330,6 +1387,8 @@
   .code-card { align-items: center; text-align: center; }
   .code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 22px; font-weight: 600; letter-spacing: 0.12em; }
   .code-card .hp-actions { align-self: stretch; justify-content: center; }
+  .wake .hp-actions { justify-content: stretch; }
+  .wake .hp-input { flex: 1; }
   .get { margin-right: auto; }
   .start { justify-content: flex-start; }
   .row-actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }

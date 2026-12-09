@@ -42,6 +42,7 @@ mod taught;
 mod updates;
 mod usage;
 mod voice;
+mod wake;
 
 #[cfg(test)]
 mod harness_tests;
@@ -251,6 +252,8 @@ pub fn run() {
             brain::picture_models,
             brain::use_picture_maker,
             brain::set_pictures_on,
+            wake::wake,
+            wake::set_wake,
             settings::mcp_servers,
             settings::set_mcp_enabled,
             settings::remove_mcp,

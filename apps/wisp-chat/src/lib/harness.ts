@@ -554,6 +554,18 @@ export const usePictureMaker = (makerId: string, key: string | null, model: stri
   invoke<void>("use_picture_maker", { makerId, key, model });
 export const setPicturesOn = (on: boolean) => invoke<void>("set_pictures_on", { on });
 
+/** "Hey Will" (D-2.02-4): start a chat by voice. Off by default. */
+export interface Wake {
+  on: boolean;
+  phrase: string;
+  /** The listener is running now. */
+  running: boolean;
+  /** Something to say, like "No microphone found.". */
+  note: string;
+}
+export const getWake = () => invoke<Wake>("wake");
+export const setWake = (on: boolean, phrase: string | null = null) => invoke<Wake>("set_wake", { on, phrase });
+
 /** Helper choices on the Settings page. */
 export const HELPERS_AT_ONCE = [1, 3, 5, 10];
 export const HELPER_STEPS = [

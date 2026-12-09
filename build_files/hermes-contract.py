@@ -423,6 +423,7 @@ def check_imports(plugins: list[Path]) -> None:
         fail("speech.transcription.transcriber.transcribe_audio", "no source= parameter (voice.rs, wisp-recording)")
     check_undo()
     check_goals()
+    check_wake()
 
 
 def check_goals() -> None:
@@ -449,6 +450,37 @@ def check_goals() -> None:
         fail("wisp-goals", "Hermes's goals or loops changed: " + ", ".join(gone))
     else:
         ok("wisp-goals", "GoalManager, LoopManager, LoopState")
+
+
+def check_wake() -> None:
+    """wisp-wake ("Hey Will", D-2.02-4) builds Hermes's sherpa keyword spotter
+    with the baked-in model and runs Hermes's listener; it turns speech into
+    words with the same local transcriber as voice messages."""
+    try:
+        from speech.wake_word import listener as ww
+        from speech.wake_word import engines
+        from speech.transcription import transcriber as t
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-wake", f"cannot import Hermes's wake word or transcriber ({exc})")
+        return
+    gone = [n for n in ("_build_engine", "WakeWordDetector", "_PROVIDERS") if not hasattr(ww, n)]
+    gone += [f"WakeWordDetector.{n}" for n in ("start", "pause", "resume", "stop")
+             if not hasattr(getattr(ww, "WakeWordDetector", None), n)]
+    if getattr(ww, "_PROVIDERS", {}).get("sherpa", ("",))[0] != "_SherpaKwsEngine" or not hasattr(engines, "_SherpaKwsEngine"):
+        gone.append("the sherpa engine")
+    gone += [n for n in ("_load_stt_config", "_get_provider", "transcribe_audio") if not hasattr(t, n)]
+    try:
+        import sherpa_onnx  # noqa: F401  # the wake-sherpa extra
+    except Exception:  # noqa: BLE001
+        gone.append("sherpa_onnx (the wake-sherpa extra)")
+    # hermes-build.sh puts the model next to Hermes's code (wisp-wake's MODEL_DIR)
+    model = Path(ww.__file__).resolve().parents[2] / "wake-models"
+    if not any(model.glob("*/tokens.txt")):
+        gone.append(f"the keyword model in {model}")
+    if gone:
+        fail("wisp-wake", "Hermes's wake word changed: " + ", ".join(gone))
+    else:
+        ok("wisp-wake", "listener, sherpa engine, local transcriber")
 
 
 def check_undo() -> None:
