@@ -1,0 +1,61 @@
+#!/bin/bash
+# Wisp's installer: bootc with its /var/tmp on the disk Wisp goes to
+# (D-7.05-5). setup.sh moves Fedora's bootc to
+# /usr/libexec/wisp-installer/bootc-real and puts this in /usr/bin/bootc.
+#
+# Why: Anaconda runs `bootc install to-filesystem <target>`. While it
+# copies Wisp out of the ISO's container storage, containers/image writes
+# each layer to a file in /var/tmp first (and ignores TMPDIR). On the live
+# installer /var/tmp is the RAM-backed root, 776 MB with 4 GB of RAM, and
+# Wisp's biggest layer is 3.2 GB, so the install stopped with "write
+# /var/tmp/container_images_...: no space left on device" (9 Dec 2026).
+#
+# What: for that one command only, a private mount namespace gets a
+# directory on the target's root filesystem as /var/tmp. The directory is
+# bind-mounted onto itself, so bootc's empty-root check
+# (require_empty_rootdir) sees a mount point and skips it. Afterwards it
+# is removed. Every other bootc command goes straight to bootc.
+
+set -uo pipefail
+
+REAL=/usr/libexec/wisp-installer/bootc-real
+
+if [ "${1-}" != install ] || [ "${2-}" != to-filesystem ] || [ $# -lt 3 ]; then
+    exec "$REAL" "$@"
+fi
+
+target="${!#}"
+case "$target" in
+    /*) ;;
+    *) exec "$REAL" "$@" ;;
+esac
+if [ ! -d "$target" ] || ! mountpoint -q "$target"; then
+    exec "$REAL" "$@"
+fi
+
+scratch="${target%/}/.wisp-install-tmp"
+rm -rf "$scratch"
+if ! mkdir -m 0700 "$scratch"; then
+    echo "wisp-installer: could not make $scratch, using the installer's /var/tmp" >&2
+    exec "$REAL" "$@"
+fi
+
+status=0
+unshare --mount --propagation private -- /bin/sh -c '
+    scratch="$1"; shift
+    mount --bind "$scratch" "$scratch" && mount --bind "$scratch" /var/tmp || exit 1
+    exec "$@"
+' wisp-bootc "$scratch" "$REAL" "$@" || status=$?
+
+# bootc leaves the target read-only when it finishes, so the directory may
+# need a short read-write remount to go.
+if [ -e "$scratch" ] && ! rm -rf "$scratch" 2>/dev/null; then
+    if mount -o remount,rw "$target"; then
+        rm -rf "$scratch" || echo "wisp-installer: could not remove $scratch" >&2
+        mount -o remount,ro "$target" || true
+    else
+        echo "wisp-installer: could not remove $scratch (target is read-only)" >&2
+    fi
+fi
+
+exit "$status"

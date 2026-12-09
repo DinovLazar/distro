@@ -128,6 +128,26 @@ ks=/usr/share/anaconda/interactive-defaults.ks
 grep -q '^bootc --source-imgref containers-storage:ghcr.io/dinovlazar/distro:stable ' "$ks"
 grep -q 'enforce-container-sigpolicy' "$ks"
 
+# --- bootc gets its /var/tmp on the target disk (D-7.05-5) -----------------
+# containers/image stages each layer of Wisp in /var/tmp while bootc copies
+# it out of the ISO, and on the live installer /var/tmp is in RAM (776 MB
+# with 4 GB). The wrapper gives `bootc install to-filesystem` a directory on
+# the disk Wisp goes to instead; every other bootc command passes straight
+# through.
+mkdir -p /usr/libexec/wisp-installer
+test -x /usr/libexec/wisp-installer/bootc
+if [ ! -e /usr/libexec/wisp-installer/bootc-real ]; then
+    mv /usr/bin/bootc /usr/libexec/wisp-installer/bootc-real
+fi
+install -m 0755 /usr/libexec/wisp-installer/bootc /usr/bin/bootc
+rm -f /usr/libexec/wisp-installer/bootc
+/usr/libexec/wisp-installer/bootc-real --version
+bootc --version
+grep -q 'wisp-install-tmp' /usr/bin/bootc
+for tool in unshare mountpoint mount; do
+    command -v "$tool" >/dev/null
+done
+
 # --- The installer's initramfs ---------------------------------------------
 # With Anaconda's dracut module and dmsquash-live, which boots the ISO's
 # squashfs. dracut needs /root to exist (on bootc it points into /var).
