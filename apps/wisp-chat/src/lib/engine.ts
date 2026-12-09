@@ -36,6 +36,10 @@ export type Launch = {
   setup: boolean;
   /** `--intro`: Meet Will (D-7.06-6). */
   intro: boolean;
+  /** With `--intro`, from the desktop tour (D-7.06-8): the chat id whose
+   *  dot already shows, and the first message typed in the Super bar. */
+  intro_chat: string | null;
+  hello: string | null;
 };
 export const launch = () => invoke<Launch>("launch");
 export const newChatId = () => invoke<string>("new_chat_id");

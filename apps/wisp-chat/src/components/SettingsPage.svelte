@@ -52,7 +52,7 @@
   import Switch from "./Switch.svelte";
   import { projectsFolder, setWillMakesProjects, willMakesProjects } from "../lib/projects";
   import UpdatesSection from "./UpdatesSection.svelte";
-  import { openOnboarding } from "../lib/onboarding";
+  import { openOnboarding, startTour } from "../lib/onboarding";
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
@@ -372,6 +372,12 @@
     } catch (e) {
       problem = asEngineError(e).message;
     }
+  }
+
+  // The desktop tour (D-7.06-8) runs on the desktop, in the shell.
+  async function tourAgain() {
+    const started = await startTour(true).catch(() => false);
+    if (!started) problem = "The tour needs Wisp’s desktop add-on, which isn’t running.";
   }
 
   async function removeClaudePlan() {
@@ -969,7 +975,14 @@
       <button class="hp-row click nav" onclick={() => again("setup")}>
         <span class="hp-row-text">
           <span class="hp-name">Set up Wisp again</span>
-          <span class="hp-sub">The first-run setup: look, AI provider and the Super key</span>
+          <span class="hp-sub">The first-run setup: Wi‑Fi, time zone, look and AI provider</span>
+        </span>
+        <span class="go"><Icon name="next" size={12} /></span>
+      </button>
+      <button class="hp-row click nav" onclick={tourAgain}>
+        <span class="hp-row-text">
+          <span class="hp-name">Take the desktop tour</span>
+          <span class="hp-sub">The Super key, the Wisp bar and where your chats live, ending with Meet Will</span>
         </span>
         <span class="go"><Icon name="next" size={12} /></span>
       </button>

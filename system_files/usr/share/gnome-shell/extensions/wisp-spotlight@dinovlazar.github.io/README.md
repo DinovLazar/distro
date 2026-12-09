@@ -132,6 +132,12 @@ The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). 
 
 While Will works, the PC doesn't dim, lock or go to sleep by itself (D-7.04-13): `awake.js` asks GNOME's session manager to hold off while any chat's dot is white, and lets go when none is. Caffeine's coffee cup in the top bar stays the user's own switch for keeping the PC awake for as long as they like. `keep-awake-while-working` turns Wisp's part off. The same dots give Will's badge on the Wisp icon in the dock (`badge.js`): how many chats wait for your answer.
 
+## Desktop tour after setup (Phase 7.06)
+
+The setup's Ready page has "Show me around" (D-7.06-8). The Wisp app calls `StartTour(will)` on the link and closes, and `tour.js` walks the user through the real desktop with coach-mark hints: a "Press the Super key" card in the middle, then the bar opens with "Hi Will! Let’s get to know each other." typed in and a hint to press Enter (Escape brings the card back), then Enter flies the message into a dot and opens `wisp-chat --intro --intro-chat <id> --hello=<text>` in that chat, with a hint under the dots. With `will` false (no AI yet) the tour is the card and the bar only. Nothing is stored; Settings > Getting started runs it again.
+
+Meet Will asks `Practice(session)` before "how careful should I be?" (D-7.06-9): a real allow/deny popup under the dots with Deny and Allow, a "Practice" footer and the tour's hint beside it. It never reaches Hermes, never sends a notification and shows even while the chat is open in the app; the app reads the answer with `PracticeAnswer(session)` ("waiting", "allow", "deny" or "gone").
+
 ## Files
 
 | File | What it does |
@@ -145,6 +151,7 @@ While Will works, the PC doesn't dim, lock or go to sleep by itself (D-7.04-13):
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
+| `tour.js` | The desktop tour after setup and the hint beside Meet Will's practice question (Phase 7.06) |
 | `autodark.js`, `darkhours.js` | Automatic dark mode from sunset to sunrise (Phase 7.06); `darkhours.js` is the plain time sums |
 | `badge.js` | Will's badge: a red number on the Wisp icon in the dock while chats wait for an answer, sent as a Unity launcher entry that Dash to Dock shows (D-7.04-11) |
 | `awake.js` | Keeps the PC from dimming and sleeping while any chat is working, through GNOME's session manager, while `keep-awake-while-working` is on (D-7.04-13) |

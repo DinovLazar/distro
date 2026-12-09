@@ -7,7 +7,7 @@ import { aboutLine, findZones, firstJobs, setupPages, usesLine, type Zone } from
 
 describe("setupPages", () => {
   it("skips Wi-Fi and Time zone when they are fine", () => {
-    expect(setupPages({ online: true, wifi: true, timezone_needed: false })).toEqual(["welcome", "look", "ai", "try", "ready"]);
+    expect(setupPages({ online: true, wifi: true, timezone_needed: false })).toEqual(["welcome", "look", "ai", "ready"]);
   });
   it("shows Wi-Fi only offline with Wi-Fi hardware", () => {
     expect(setupPages({ online: false, wifi: true, timezone_needed: false })).toContain("wifi");

@@ -2,8 +2,9 @@
   // Wisp's first-run setup (Phase 7.06, D-7.06-2 to 5): full screen, at the
   // first login, before the desktop. The installer already asked for the
   // language, keyboard, disk and account, so this starts at Welcome. Wi-Fi
-  // and Time zone show only when needed; then Look, Connect AI, Try the
-  // Super key and Ready, which leads into Meet Will (App's intro).
+  // and Time zone show only when needed; then Look, Connect AI and Ready,
+  // which leads to the desktop tour (the shell's tour.js, D-7.06-8): press
+  // Super, press Enter, and Meet Will opens (App's intro).
   import { getCurrentWindow, LogicalSize } from "@tauri-apps/api/window";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount, tick } from "svelte";
@@ -25,6 +26,7 @@
     setLook,
     setTimeZone,
     setupPages,
+    startTour,
     STEP_NAMES,
     timeZones,
     wifiConnect,
@@ -90,9 +92,6 @@
   let signIn = $state<{ session_id: string; code: string; url: string } | null>(null);
   let leaving = false;
   const key = $derived(KEYS.find((k) => k.id === keyId)!);
-
-  // --- Try it ---
-  let tried = $state(false);
 
   // --- Ready ---
   let aiSkipped = $state(false);
@@ -261,18 +260,20 @@
     go(pages.indexOf("ready"));
   }
 
-  // --- Try it: the Super bar takes the keyboard, so this window loses it ---
-  $effect(() => {
-    if (page !== "try" || tried) return;
-    let un: (() => void) | undefined;
-    win.onFocusChanged((e) => {
-      if (!e.payload) {
-        tried = true;
-        announce("That’s the Super bar. Press Escape to close it.");
-      }
-    }).then((u) => (un = u));
-    return () => un?.();
-  });
+  // "Show me around": the shell runs the tour on the desktop and this
+  // window closes; Meet Will opens from the Super bar. Without the shell's
+  // extension (or with the screen locked) it falls back to Meet Will here.
+  async function tour() {
+    leaving = true;
+    await markDone("setup").catch(() => {});
+    const started = await startTour(!aiSkipped).catch(() => false);
+    if (started) {
+      onDone(false);
+      return;
+    }
+    leaving = false;
+    await finish(!aiSkipped);
+  }
 
   async function finish(meetWill: boolean) {
     leaving = true;
@@ -344,8 +345,7 @@
         <div class="chips">
           <span class="chip"><b>1</b> Choose your look</span>
           <span class="chip"><b>2</b> Connect your AI</span>
-          <span class="chip"><b>3</b> Try the Super key</span>
-          <span class="hint">then meet Will, your AI</span>
+          <span class="hint">then a quick tour and Will, your AI</span>
         </div>
       {:else if page === "wifi"}
         <h1 class="h1" tabindex="-1" bind:this={heading}>Connect to the internet</h1>
@@ -479,31 +479,16 @@
           <span class="i" aria-hidden="true">i</span>
           <span><b>Have Claude Pro or Max?</b> Anthropic doesn’t let other apps use Claude plans, so Will needs a Claude API key, which is billed separately. You can still use your plan in Anthropic’s own Claude Code.</span>
         </p>
-      {:else if page === "try"}
-        <h1 class="h1" tabindex="-1" bind:this={heading}>{tried ? "That’s it!" : "Try the Super key"}</h1>
-        {#if tried}
-          <p class="sub">Whatever you asked is now a chat with Will: its dot is in the top bar. Press <kbd>Escape</kbd> to close the bar.</p>
-        {:else}
-          <p class="sub">Press <kbd>Super</kbd> once, anywhere. Type an app, a file, or just ask Will.</p>
-        {/if}
-        <div class="bar-demo" class:done={tried} aria-hidden="true">
-          <div class="bar-in"><img src={mark} alt="" /><span>what’s the weather<span class="ghost"> like tomorrow</span></span></div>
-          <div class="bar-row"><span class="tile"></span><span>Weather</span><span class="hint">App</span></div>
-          <div class="bar-row sel"><img class="tile" src={avatar} alt="" /><span><b>Ask Will</b> <span class="hint">“what’s the weather like tomorrow”</span></span><kbd>Enter</kbd></div>
-        </div>
-        <div class="tips">
-          <span>Tap <kbd>Super</kbd> for this bar</span><span>Tap it twice for the overview</span><span><kbd>Super</kbd> + <kbd>A</kbd> for all apps</span>
-        </div>
       {:else if page === "ready"}
         <img class="big-mark mid" src={mark} alt="" />
         <h1 class="h1 xl" tabindex="-1" bind:this={heading}>You’re all set</h1>
         {#if aiSkipped}
-          <p class="sub">Will stays off until you connect an AI. Press <kbd>Super</kbd>, or open Wisp’s Settings, whenever you’re ready.</p>
-          <button class="btn pri big" onclick={() => finish(false)}>Go to the desktop</button>
+          <p class="sub">Will stays off until you connect an AI in Wisp’s Settings. Next, a quick look at the Super key.</p>
+          <button class="btn pri big" onclick={tour}>Show me around</button>
         {:else}
-          <p class="sub">Last thing: Will would like to say hello and learn how you like to work.</p>
-          <button class="btn pri big will" onclick={() => finish(true)}><img src={avatar} alt="" />Meet Will</button>
-          <p class="hint">Or later: open Wisp’s Settings and choose “Meet Will”.</p>
+          <p class="sub">Next, a quick look around your desktop: the Super key, your chats, and then Will says hello.</p>
+          <button class="btn pri big will" onclick={tour}><img src={avatar} alt="" />Show me around</button>
+          <p class="hint">You can take the tour or meet Will again any time in Wisp’s Settings.</p>
         {/if}
       {/if}
     </main>
@@ -524,11 +509,12 @@
       {:else if page === "ai"}
         {#if !connected}<button class="btn ghost" onclick={skipAi}>Skip AI setup for now</button>{/if}
         <button class="btn pri" disabled={!connected} onclick={next}>Continue <Icon name="next" size={12} /></button>
-      {:else if page === "try"}
-        {#if !tried}<button class="btn ghost" onclick={next}>Skip</button>{/if}
-        <button class="btn pri" onclick={next}>Continue <Icon name="next" size={12} /></button>
       {:else if page === "ready"}
-        {#if !aiSkipped}<button class="btn ghost" onclick={() => finish(false)}>Go to the desktop</button>{/if}
+        {#if aiSkipped}
+          <button class="btn ghost" onclick={() => finish(false)}>Skip the tour</button>
+        {:else}
+          <button class="btn ghost" onclick={() => finish(true)}>Skip the tour and meet Will</button>
+        {/if}
       {:else if page !== "welcome"}
         <button class="btn pri" onclick={next}>Continue <Icon name="next" size={12} /></button>
       {/if}
@@ -685,18 +671,6 @@
   .info b { color: var(--wisp-text); }
   .i { width: 20px; height: 20px; border-radius: 50%; background: var(--wisp-surface); display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--wisp-text); flex: none; }
 
-  kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 26px; padding: 0 8px; border-radius: 7px; background: var(--wisp-surface); box-shadow: 0 1px 0 #d9d8d2, 0 0 0 1px var(--wisp-border); font-size: 12px; font-weight: 600; vertical-align: 1px; }
-  .bar-demo { margin-top: 34px; width: min(720px, 100%); background: var(--wisp-surface); border-radius: 20px; box-shadow: var(--wisp-shadow-window); overflow: hidden; padding-bottom: 8px; transition: opacity 0.2s; }
-  .bar-demo.done { opacity: 0.5; }
-  .bar-in { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 62px; border-bottom: 1px solid var(--wisp-border); font-size: 19px; margin-bottom: 8px; }
-  .bar-in img { width: 22px; }
-  .ghost { color: var(--wisp-dot-gray); }
-  .bar-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 0 8px; border-radius: 12px; }
-  .bar-row > span:nth-child(2) { flex: 1; }
-  .bar-row.sel { background: rgba(79, 107, 255, 0.08); }
-  .tile { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, #8ab4f8, #4f6bff); }
-  img.tile { background: #fff; box-shadow: 0 0 0 1px var(--wisp-border); }
-  .tips { display: flex; gap: 28px; margin-top: 30px; font-size: 13px; color: var(--wisp-text-tertiary); align-items: center; }
 
   @media (max-height: 760px) {
     .big-mark { width: 96px; height: 96px; }
