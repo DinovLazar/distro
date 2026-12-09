@@ -99,6 +99,12 @@ struct Launch {
     setup: bool,
     /// `--intro`: Meet Will, the introduction chat (D-7.06-6).
     intro: bool,
+    /// `--intro-chat <id>`: with `--intro`, the chat id to use, from the
+    /// desktop tour, whose dot already shows (D-7.06-8).
+    intro_chat: Option<String>,
+    /// `--hello <text>`: with `--intro`, the first message, typed in the
+    /// Super bar during the tour.
+    hello: Option<String>,
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {
@@ -122,7 +128,14 @@ fn launch() -> Launch {
         recording: flag_value(&args, "--recording"),
         setup: args.iter().any(|a| a == "--setup"),
         intro: args.iter().any(|a| a == "--intro"),
+        intro_chat: flag_value(&args, "--intro-chat").filter(|v| valid_chat_id(v)),
+        hello: flag_value(&args, "--hello").map(|v| v.chars().take(500).collect()),
     }
+}
+
+/// A chat id from the shell: letters, digits, `-` and `_` only.
+fn valid_chat_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// A fresh chat id. Hermes keeps each chat under this id, so every Wisp
@@ -304,6 +317,9 @@ pub fn run() {
             link::shell_active_run,
             link::shell_focus_chat,
             link::shell_states,
+            link::shell_start_tour,
+            link::shell_practice,
+            link::shell_practice_answer,
             link::shell_extend,
             voice::voice_start,
             voice::voice_stop,

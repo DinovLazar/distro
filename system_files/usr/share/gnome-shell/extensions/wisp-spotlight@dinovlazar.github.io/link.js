@@ -30,6 +30,14 @@
 //                                  5.02, D-5.01-5): a new chat with Will in
 //                                  the background, with its own dot, the
 //                                  same as a prompt from the Super bar
+//   StartTour(will) -> bool        the desktop tour after setup (tour.js,
+//                                  D-7.06-8); `will` false when no AI is
+//                                  connected yet. False if it can't start
+//                                  (the screen is locked)
+//   Practice(session) -> bool      Meet Will's practice question (D-7.06-9):
+//                                  an allow/deny popup that changes nothing
+//   PracticeAnswer(session) -> s   "waiting", "allow", "deny" or "gone"
+//                                  (none, or it went unanswered)
 //
 // Who may call (EXT-V01, SEC-13): these methods start Will's chats, record
 // the screen and microphone and move windows, so only Wisp's own programs
@@ -110,6 +118,18 @@ const IFACE = `
       <arg type="s" direction="in" name="prompt"/>
       <arg type="b" direction="out" name="started"/>
     </method>
+    <method name="StartTour">
+      <arg type="b" direction="in" name="will"/>
+      <arg type="b" direction="out" name="started"/>
+    </method>
+    <method name="Practice">
+      <arg type="s" direction="in" name="session"/>
+      <arg type="b" direction="out" name="shown"/>
+    </method>
+    <method name="PracticeAnswer">
+      <arg type="s" direction="in" name="session"/>
+      <arg type="s" direction="out" name="answer"/>
+    </method>
   </interface>
 </node>`;
 
@@ -128,7 +148,8 @@ export class ChatLink {
     /**
      * @param {object} host - the extension: onAppStarted(session, run, title),
      *   onViewingChanged(), activeRun(session), states(), recorder,
-     *   askInBackground(prompt)
+     *   askInBackground(prompt), tour, startPractice(session),
+     *   practiceAnswer(session)
      */
     constructor(host) {
         this._host = host;
@@ -213,6 +234,18 @@ export class ChatLink {
                 return false;
             return this._host.askInBackground(text);
         });
+    }
+
+    StartTourAsync([will], invocation) {
+        this._serve(invocation, 'StartTour', '(b)', () => this._host.tour?.start(will) ?? false);
+    }
+
+    PracticeAsync([session], invocation) {
+        this._serve(invocation, 'Practice', '(b)', () => !!session && this._host.startPractice(session));
+    }
+
+    PracticeAnswerAsync([session], invocation) {
+        this._serve(invocation, 'PracticeAnswer', '(s)', () => this._host.practiceAnswer(session));
     }
 
     ExtendAsync([_pid, on, side, cssWidth], invocation) {
@@ -344,6 +377,12 @@ export class ChatLink {
             return true;
         }
         return this._launch(['--recording', id]);
+    }
+
+    // The desktop tour's Enter (D-7.06-8): Meet Will in a new window, in
+    // this chat, starting with the message from the bar.
+    openIntro(session, hello) {
+        return this._launch(['--intro', '--intro-chat', session, `--hello=${hello}`]);
     }
 
     windowForPid(pid) {

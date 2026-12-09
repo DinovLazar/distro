@@ -303,3 +303,64 @@
 .wisp-approval-footer {
   color: #959AA6 !important;
 }
+
+.wisp-tour-hint,
+.wisp-tour-card {
+  color: #ECEEF3 !important;
+  background-color: #171A21 !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6) !important;
+}
+
+.wisp-tour-arrow {
+  background-color: #171A21 !important;
+}
+
+.wisp-tour-step {
+  color: #9AA8FF !important;
+  background-color: #23283C !important;
+}
+
+.wisp-tour-body {
+  color: #A3A7B3 !important;
+}
+
+.wisp-tour-count {
+  color: #959AA6 !important;
+}
+
+.wisp-tour-primary {
+  color: #FFFFFF !important;
+  background-color: #3D55E6 !important;
+}
+
+.wisp-tour-primary:hover,
+.wisp-tour-primary:focus {
+  background-color: #3347C7 !important;
+}
+
+.wisp-tour-link {
+  color: #959AA6 !important;
+}
+
+.wisp-tour-link:hover,
+.wisp-tour-link:focus {
+  color: #ECEEF3 !important;
+}
+
+.wisp-tour-button:focus {
+  box-shadow: inset 0 0 0 2px #7D90FF !important;
+}
+
+.wisp-tour-key {
+  background-color: #171A21 !important;
+  border: 1px solid #2A2E38 !important;
+  box-shadow: 0 0 0 12px rgba(125, 144, 255, 0.12) !important;
+}
+
+.wisp-tour-pane {
+  background-color: #ECEEF3 !important;
+}
+
+.wisp-tour-key-name {
+  color: #A3A7B3 !important;
+}

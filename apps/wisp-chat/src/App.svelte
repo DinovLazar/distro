@@ -73,7 +73,9 @@
     LEVELS,
     markDone,
     onboardingStart,
+    practiceAnswer,
     setIntroChat,
+    startPractice,
     usesLine,
     type IntroStep,
   } from "./lib/onboarding";
@@ -572,7 +574,13 @@
   // and Will, told what to say next, reacts and asks the next question.
   // If Will can't answer, Wisp asks in its own words, so it never sticks.
   let introWanted = false;
+  // From the desktop tour (D-7.06-8): the chat whose dot already shows, and
+  // the first message the user sent from the Super bar.
+  let introFrom: { chat: string | null; hello: string | null } = { chat: null, hello: null };
   let introOn = $state(false); // the chat on screen is Meet Will
+  // Will's practice question under the dots is showing (D-7.06-9).
+  let practicing = $state(false);
+  let practiceSkipped = false;
   let introStep = $state<IntroStep | "jobs" | null>(null);
   let introName = $state("");
   let introUses = $state<string[]>([]);
@@ -588,11 +596,14 @@
     const texts = await introTexts(introName).catch(() => null);
     introFallbacks = texts?.fallbacks ?? {};
     newChat();
-    chatId = await newChatId();
+    chatId = introFrom.chat ?? (await newChatId());
     setIntroChat(chatId).catch(() => {});
     title = "Meet Will";
     introOn = true;
     liveFrom = nextId;
+    const hello = introFrom.hello?.trim();
+    introFrom = { chat: null, hello: null };
+    if (hello) turns.push({ id: nextId++, role: "user", text: hello, items: [], previews: {} });
     turns.push({
       id: nextId++,
       role: "will",
@@ -622,8 +633,36 @@
         turns.push({ id: nextId++, role: "will", parts: [{ kind: "text", text: words }], breakNext: false, status: "done", activity: null });
       }
     }
+    if (next === "careful") {
+      practiceFirst();
+      return;
+    }
     introStep = next;
     if (next === "jobs") markDone("intro").catch(() => {});
+    scrollDown(true);
+  }
+
+  // Before "how careful should I be?" (D-7.06-9): a practice question drops
+  // down under the taskbar dots, the way Will's real ones do, and the
+  // choices show once it is answered. Without the Wisp extension they show
+  // at once.
+  async function practiceFirst() {
+    const id = chatId;
+    const shown = id ? await startPractice(id).catch(() => false) : false;
+    if (shown && id) {
+      practicing = true;
+      practiceSkipped = false;
+      announce("A practice question from Will is at the top right of your screen. Press Allow.");
+      await scrollDown(true);
+      while (introOn && chatId === id && !practiceSkipped) {
+        await new Promise((r) => setTimeout(r, 500));
+        const answer = await practiceAnswer(id).catch(() => "gone");
+        if (answer !== "waiting") break;
+      }
+      practicing = false;
+    }
+    if (!introOn || chatId !== id) return;
+    introStep = "careful";
     scrollDown(true);
   }
 
@@ -914,7 +953,10 @@
         setExtended(true);
       }
       if (start.chat) pendingStart = { chat: start.chat, run: start.run };
-      if (intro || start.intro) introWanted = true;
+      if (intro || start.intro) {
+        introWanted = true;
+        introFrom = { chat: start.intro_chat ?? null, hello: start.hello ?? null };
+      }
       launched = true;
       await whenReady();
       await tick(); // the box is back on once the chat has opened
@@ -1104,6 +1146,13 @@
             />
           {/if}
         {/each}
+        {#if practicing && !current}
+          <div class="practice-note" role="status">
+            <span class="practice-arrow" aria-hidden="true">↗</span>
+            <span><b>Look at the top right of your screen.</b> That’s how Will asks before risky steps. This one is only practice: press Allow.</span>
+            <button class="practice-skip" onclick={() => (practiceSkipped = true)}>Skip</button>
+          </div>
+        {/if}
         {#if introStep && !current}
           <IntroCard
             step={introStep}
@@ -1387,6 +1436,35 @@
   @keyframes shimmer { 50% { opacity: 0.55; } }
   @media (prefers-reduced-motion: reduce) { .ghost span { animation: none; } }
   /* Back to the newest message, when you have scrolled away from it. */
+  .practice-note {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0 4px 52px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: var(--wisp-surface-sunken);
+    color: var(--wisp-text-secondary);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .practice-note b { color: var(--wisp-text); }
+  .practice-arrow { font-size: 20px; color: var(--wisp-accent-text); flex: none; }
+  .practice-skip {
+    flex: none;
+    margin-left: auto;
+    border: 0;
+    background: none;
+    color: var(--wisp-text-tertiary);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 8px;
+  }
+  .practice-skip:hover { color: var(--wisp-text); }
+  .practice-skip:focus-visible { outline: 2px solid var(--wisp-focus-ring); outline-offset: 2px; }
+
   .jump {
     position: absolute;
     left: 50%;

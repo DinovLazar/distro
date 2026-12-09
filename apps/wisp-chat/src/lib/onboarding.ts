@@ -34,20 +34,28 @@ export const introSaveStyle = (style: string, ownWords: string, name: string) =>
   invoke<void>("intro_save_style", { style, ownWords, name });
 export const introSaveAbout = (name: string, about: string) => invoke<void>("intro_save_about", { name, about });
 export const introSaveUses = (uses: string[], ownWords: string) => invoke<void>("intro_save_uses", { uses, ownWords });
+/** The desktop tour after setup (the shell's tour.js, D-7.06-8); `will`
+ *  false when no AI is connected. False without the Wisp extension. */
+export const startTour = (will: boolean) => invoke<boolean>("shell_start_tour", { will });
+/** Meet Will's practice question under the dots (D-7.06-9). */
+export const startPractice = (session: string) => invoke<boolean>("shell_practice", { session });
+export type PracticeAnswer = "waiting" | "allow" | "deny" | "gone";
+export const practiceAnswer = (session: string) => invoke<PracticeAnswer>("shell_practice_answer", { session });
 export const introTexts = (name: string) =>
   invoke<{ greeting: string; fallbacks: Record<IntroStep, string> }>("intro_texts", { name });
 
 // --- Part 1: which pages ---------------------------------------------------
 
-export type Page = "welcome" | "wifi" | "timezone" | "look" | "ai" | "try" | "ready";
+export type Page = "welcome" | "wifi" | "timezone" | "look" | "ai" | "ready";
 
 /** The pages, in order (D-7.06-3, Standard): Wi-Fi only when offline with
- *  Wi-Fi hardware, Time zone only when it was never set. */
+ *  Wi-Fi hardware, Time zone only when it was never set. "Try the Super
+ *  key" became the desktop tour after Ready (D-7.06-8). */
 export function setupPages(start: Pick<Start, "online" | "wifi" | "timezone_needed">): Page[] {
   const pages: Page[] = ["welcome"];
   if (!start.online && start.wifi) pages.push("wifi");
   if (start.timezone_needed) pages.push("timezone");
-  pages.push("look", "ai", "try", "ready");
+  pages.push("look", "ai", "ready");
   return pages;
 }
 
@@ -58,7 +66,6 @@ export const STEP_NAMES: Partial<Record<Page, string>> = {
   timezone: "Time zone",
   look: "Look",
   ai: "Connect AI",
-  try: "Try it",
 };
 
 /** Zones whose city, region or id start a word with what was typed. */

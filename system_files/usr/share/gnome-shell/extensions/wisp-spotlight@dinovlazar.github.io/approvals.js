@@ -122,6 +122,9 @@ export class ApprovalRequest {
         // Newer Hermes runs name a request prompt_id and want its generation back.
         this.requestId = event.request_id ?? event.prompt_id ?? null;
         this.generation = Number.isInteger(event.execution_generation) ? event.execution_generation : null;
+        // Meet Will's practice question (D-7.06-9): made by the extension,
+        // never by Will, and its answer goes nowhere.
+        this.practice = event.practice === true;
         let description = (event.description ?? '').trim();
         const choices = Array.isArray(event.choices) ? event.choices : ['once', 'deny'];
 
@@ -138,12 +141,14 @@ export class ApprovalRequest {
             this.detail = (event.command ?? '').trim();
         }
 
-        this.alwaysAsks = !tag || tag[1] !== 'ask';
+        this.alwaysAsks = !this.practice && (!tag || tag[1] !== 'ask');
         const category = tag?.[1] === 'always' ? tag[2] ?? '' : '';
         this.note = this.alwaysAsks
             ? ALWAYS_NOTES[category] ?? 'This always asks, whatever level you picked.'
             : '';
         this.canAlwaysAllow = !this.alwaysAsks && choices.includes('always');
+        if (this.practice)
+            this.note = 'Real questions show here what Will wants to run or change.';
 
         const timeout = Number(event.timeout_s) || DEFAULT_TIMEOUT_S;
         this.expiresAt = GLib.get_monotonic_time() + timeout * GLib.USEC_PER_SEC;
@@ -397,7 +402,7 @@ export class ApprovalPopups {
             this._sync();
         // A notification says it too, with Answer (D-2.05-9). A question in
         // a chat open in the Wisp app is shown and said by the app instead.
-        if (!Main.sessionMode.isLocked && !this.quiet?.(chat))
+        if (!Main.sessionMode.isLocked && !this.quiet?.(chat) && !request.practice)
             this._notifyQuestion(request);
         return request;
     }
@@ -408,8 +413,9 @@ export class ApprovalPopups {
             this._drop(r);
     }
 
+    // A practice question stays until it is answered (extension.js).
     removeChat(chat) {
-        for (const r of this._queue.filter(q => q.chat === chat))
+        for (const r of this._queue.filter(q => q.chat === chat && !q.practice))
             this._drop(r);
     }
 
@@ -646,7 +652,9 @@ export class ApprovalPopups {
 
     _updateFooter() {
         const r = this._current;
-        if (r)
+        if (r?.practice)
+            this._footer.text = 'Only practice: nothing changes, whatever you press';
+        else if (r)
             this._footer.text = `No answer in ${formatLeft(r.secondsLeft)} counts as a no`;
     }
 

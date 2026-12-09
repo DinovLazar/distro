@@ -94,3 +94,24 @@ pub async fn shell_recording_state() -> Option<String> {
 pub async fn shell_stop_recording() -> bool {
     call("StopRecording", &()).await.unwrap_or(false)
 }
+
+/// The desktop tour after setup (D-7.06-8): the shell walks the user
+/// through Super, the bar and the dots, and Meet Will opens from the bar.
+/// `will` is false when no AI is connected. False without the extension.
+#[tauri::command]
+pub async fn shell_start_tour(will: bool) -> bool {
+    call("StartTour", &(will,)).await.unwrap_or(false)
+}
+
+/// Meet Will's practice question (D-7.06-9): an allow/deny popup under the
+/// dots, in this chat, that changes nothing. False without the extension.
+#[tauri::command]
+pub async fn shell_practice(session: String) -> bool {
+    call("Practice", &(session,)).await.unwrap_or(false)
+}
+
+/// "waiting", "allow", "deny" or "gone" for the practice question.
+#[tauri::command]
+pub async fn shell_practice_answer(session: String) -> String {
+    call("PracticeAnswer", &(session,)).await.unwrap_or_else(|| "gone".to_string())
+}
