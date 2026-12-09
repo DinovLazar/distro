@@ -130,6 +130,12 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 
 The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). Automatic turns on `auto-dark` in this extension's settings, and `autodark.js` makes GNOME's style dark from sunset to sunrise, using the sun's times GNOME's Night Light knows (Settings > Displays > Night Light on "Sunset to Sunrise"), else Night Light's own hours, else 20:00 to 6:00. It switches only when the hours turn, so a choice made in between holds until the next turn. Picking Light or Dark in GNOME's Settings, or the quick settings' Dark Style button, turns automatic off.
 
+## Desktop tour after setup (Phase 7.06)
+
+The setup's Ready page has "Show me around" (D-7.06-8). The Wisp app calls `StartTour(will)` on the link and closes, and `tour.js` walks the user through the real desktop with coach-mark hints: a "Press the Super key" card in the middle, then the bar opens with "Hi Will! Let’s get to know each other." typed in and a hint to press Enter (Escape brings the card back), then Enter flies the message into a dot and opens `wisp-chat --intro --intro-chat <id> --hello=<text>` in that chat, with a hint under the dots. With `will` false (no AI yet) the tour is the card and the bar only. Nothing is stored; Settings > Getting started runs it again.
+
+Meet Will asks `Practice(session)` before "how careful should I be?" (D-7.06-9): a real allow/deny popup under the dots with Deny and Allow, a "Practice" footer and the tour's hint beside it. It never reaches Hermes, never sends a notification and shows even while the chat is open in the app; the app reads the answer with `PracticeAnswer(session)` ("waiting", "allow", "deny" or "gone").
+
 ## Files
 
 | File | What it does |
@@ -143,6 +149,7 @@ The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). 
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
+| `tour.js` | The desktop tour after setup and the hint beside Meet Will's practice question (Phase 7.06) |
 | `autodark.js`, `darkhours.js` | Automatic dark mode from sunset to sunrise (Phase 7.06); `darkhours.js` is the plain time sums |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |

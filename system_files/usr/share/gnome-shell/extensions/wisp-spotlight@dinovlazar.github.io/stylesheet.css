@@ -750,3 +750,137 @@
 .wisp-rec-switch:hover {
   background-color: rgba(52, 54, 60, 0.88);
 }
+
+/* The desktop tour after setup (tour.js, D-7.06-8): coach-mark hints that
+   point at the Super bar, the dots and Meet Will's practice question.
+   Sizes in pt (A11Y), colours from the Paper palette so the theme
+   stylesheets remap them (design/tokens/shell_themes.py). */
+.wisp-tour-hint,
+.wisp-tour-card {
+  font-family: "Inter", "Cantarell", sans-serif;
+  color: #111214;
+  background-color: #FFFFFF;
+  border-radius: 18px;
+  box-shadow: 0 16px 40px rgba(17, 18, 20, 0.24);
+  padding: 16px 18px 16px;
+  spacing: 6px;
+}
+
+.wisp-tour-card {
+  border-radius: 24px;
+  padding: 30px 32px 20px;
+  spacing: 8px;
+}
+
+.wisp-tour-arrow {
+  background-color: #FFFFFF;
+  border-radius: 3px;
+}
+
+.wisp-tour-step {
+  font-size: 9pt;
+  font-weight: 600;
+  color: #3D55E6;
+  background-color: #EEF1FF;
+  border-radius: 999px;
+  padding: 2px 9px;
+  margin-bottom: 4px;
+}
+
+.wisp-tour-title {
+  font-size: 13.5pt;
+  font-weight: 700;
+}
+
+.wisp-tour-big {
+  font-size: 19.5pt;
+  text-align: center;
+  margin-top: 14px;
+}
+
+.wisp-tour-body {
+  font-size: 10.5pt;
+  color: #5C5E66;
+}
+
+.wisp-tour-centered {
+  text-align: center;
+}
+
+.wisp-tour-count {
+  font-size: 9.75pt;
+  color: #6B6E76;
+  margin-top: 10px;
+}
+
+.wisp-tour-buttons {
+  margin-top: 8px;
+  spacing: 8px;
+}
+
+.wisp-tour-button {
+  font-size: 10pt;
+  font-weight: 600;
+  border-radius: 10px;
+  padding: 7px 14px;
+}
+
+.wisp-tour-primary {
+  color: #FFFFFF;
+  background-color: #3D55E6;
+}
+
+.wisp-tour-primary:hover,
+.wisp-tour-primary:focus {
+  background-color: #3347C7;
+}
+
+.wisp-tour-link {
+  color: #6B6E76;
+  padding-left: 0;
+}
+
+.wisp-tour-link:hover,
+.wisp-tour-link:focus {
+  color: #111214;
+}
+
+.wisp-tour-button:focus {
+  box-shadow: inset 0 0 0 2px #3D55E6;
+}
+
+/* The Super key: a keycap with the four-square window symbol. */
+.wisp-tour-key {
+  width: 112px;
+  height: 104px;
+  background-color: #FFFFFF;
+  border: 1px solid #E4E3DE;
+  border-bottom-width: 6px;
+  border-radius: 20px;
+  box-shadow: 0 0 0 12px rgba(79, 107, 255, 0.12);
+  padding-top: 24px;
+  spacing: 8px;
+}
+
+.wisp-tour-glyph {
+  spacing: 3px;
+}
+
+.wisp-tour-pane {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  background-color: #111214;
+}
+
+.wisp-tour-key-name {
+  font-size: 10.5pt;
+  font-weight: 600;
+  color: #5C5E66;
+}
+
+/* The dots, while the tour points at them. */
+.wisp-dots-button.wisp-tour-target {
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 2px #7D90FF;
+}
