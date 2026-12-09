@@ -187,6 +187,7 @@ pub fn run() {
             engine::pin_chat,
             engine::delete_chat,
             engine::undo_last_turn,
+            engine::chat_automation,
             engine::chats_by_id,
             projects::list_projects,
             projects::create_project,

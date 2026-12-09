@@ -825,6 +825,52 @@ fn undo_answer(stdout: &str) -> Result<String, EngineError> {
     Err(EngineError::Failed(why.to_string()))
 }
 
+fn goals_bin() -> PathBuf {
+    std::env::var_os("WISP_GOALS_BIN")
+        .filter(|_| cfg!(debug_assertions))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/usr/libexec/wisp/wisp-goals"))
+}
+
+/// Goals and loops (D-3.01-9): the chat's goal and loop, as
+/// `/usr/libexec/wisp/wisp-goals` reads them from Hermes (`{goal, loop}`,
+/// each null when there is none). With `action` ("pause", "resume" or
+/// "stop") and `kind` ("goal" or "loop") it changes that one first.
+#[tauri::command]
+pub async fn chat_automation(session_id: String, action: Option<String>, kind: Option<String>) -> Result<Value, EngineError> {
+    check_id(&session_id)?;
+    let mut args: Vec<String> = Vec::new();
+    match (action.as_deref(), kind.as_deref()) {
+        (None, _) => args.extend(["status".to_string(), session_id]),
+        (Some(a @ ("pause" | "resume" | "stop")), Some(k @ ("goal" | "loop"))) => {
+            args.extend([a.to_string(), k.to_string(), session_id])
+        }
+        _ => return Err(EngineError::failed("That can’t be done to a goal.")),
+    }
+    let mut cmd = tokio::process::Command::new(goals_bin());
+    cmd.args(&args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .kill_on_drop(true);
+    let out = tokio::time::timeout(Duration::from_secs(20), cmd.output())
+        .await
+        .map_err(|_| EngineError::failed("Reading the chat’s goal took too long."))?
+        .map_err(|e| EngineError::Failed(format!("Couldn't read the chat's goal ({e}).")))?;
+    automation_answer(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn automation_answer(stdout: &str) -> Result<Value, EngineError> {
+    let line = stdout.lines().rev().find(|l| l.trim_start().starts_with('{')).unwrap_or("");
+    let v: Value = serde_json::from_str(line).unwrap_or(Value::Null);
+    if v.get("ok").and_then(Value::as_bool) == Some(true) {
+        return Ok(json!({"goal": v.get("goal").cloned().unwrap_or(Value::Null),
+                         "loop": v.get("loop").cloned().unwrap_or(Value::Null)}));
+    }
+    let why = v.get("error").and_then(Value::as_str).unwrap_or("Couldn't read the chat's goal.");
+    Err(EngineError::Failed(why.to_string()))
+}
+
 /// The chats with these ids, for a project's page: they may be older than
 /// any page of the chat list. Chats Hermes no longer has are left out.
 #[tauri::command]
@@ -852,6 +898,15 @@ pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineErr
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn automation_answers() {
+        let v = automation_answer("{\"ok\": true, \"goal\": {\"text\": \"x\"}, \"loop\": null}").unwrap();
+        assert_eq!(v["goal"]["text"], "x");
+        assert!(v["loop"].is_null());
+        assert!(automation_answer("{\"ok\": false, \"error\": \"nope\"}").is_err());
+        assert!(automation_answer("").is_err());
+    }
 
     #[test]
     fn undo_answers() {

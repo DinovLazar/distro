@@ -107,6 +107,9 @@ EXTRA_NAMES = {
     # wisp-chat-undo (Try again / Edit, D-3.01-8)
     "persistence_assembly": ["open_persistence", "profile_scope"],
     "persistence.conversation.messages": ["MessageRepository", "TranscriptRow"],
+    # wisp-goals plugin and helper (goals and loops, D-3.01-9)
+    "hermes_cli.goals": ["GoalManager"],
+    "hermes_cli.loops": ["LoopManager", "list_active_loops", "goal_blocks_loop_tick", "parse_interval_token"],
 }
 
 # (h) What wisp-engine-setup writes into config.yaml.
@@ -419,6 +422,33 @@ def check_imports(plugins: list[Path]) -> None:
     else:
         fail("speech.transcription.transcriber.transcribe_audio", "no source= parameter (voice.rs, wisp-recording)")
     check_undo()
+    check_goals()
+
+
+def check_goals() -> None:
+    """The wisp-goals plugin and helper drive Hermes's own goal and loop state."""
+    try:
+        from hermes_cli.goals import GoalManager
+        from hermes_cli.loops import LoopManager
+        from session_rules.automation import LoopState
+    except Exception as exc:  # noqa: BLE001
+        fail("wisp-goals", f"cannot import Hermes's goals and loops ({exc})")
+        return
+    gone = [f"GoalManager.{n}" for n in ("set", "pause", "resume", "clear", "is_active", "evaluate_after_turn",
+                                         "status_line", "state", "refresh") if not hasattr(GoalManager, n)]
+    gone += [f"LoopManager.{n}" for n in ("set", "pause", "resume", "clear", "is_due", "fire_tick", "abandon_tick",
+                                          "complete_tick", "status_line", "state", "refresh")
+             if not hasattr(LoopManager, n)]
+    fields = set(getattr(LoopState, "__dataclass_fields__", {}))
+    gone += [f"LoopState.{n}" for n in ("prompt", "status", "mode", "interval_seconds", "times", "until",
+                                        "ticks_fired", "next_due_at", "last_fired_at", "awaiting_response",
+                                        "paused_reason", "last_stop_reason", "route") if n not in fields]
+    if "user_initiated" not in inspect.signature(GoalManager.evaluate_after_turn).parameters:
+        gone.append("evaluate_after_turn(user_initiated=)")
+    if gone:
+        fail("wisp-goals", "Hermes's goals or loops changed: " + ", ".join(gone))
+    else:
+        ok("wisp-goals", "GoalManager, LoopManager, LoopState")
 
 
 def check_undo() -> None:
