@@ -278,15 +278,24 @@ def roll(path: Path, history: Path, today: date, keep_days: int = KEEP_DAYS) -> 
     return True
 
 
-def for_prompt(text: str, limit: int) -> str:
-    """The days and lines without the header and chat marks, newest first,
-    cut at whole lines to fit limit."""
+def chat_ref(line: str) -> str:
+    """A line as Will reads it: its chat mark, if any, as a plain
+    ``[chat: <id>]`` at the end, so he can open that chat to see the details
+    (session_search, Phase 6.04, D-6.04-1)."""
+    chat = chat_of(line)
+    line = CHAT_RE.sub("", line).rstrip()
+    return f"{line} [chat: {chat}]" if chat else line
+
+
+def for_prompt(text: str, limit: int, chats: bool = False) -> str:
+    """The days and lines without the header, newest first, cut at whole
+    lines to fit limit. Chat marks go, or with ``chats`` become ``[chat: id]``."""
     doc = Doc.parse(text)
     out: list[str] = []
     size = 0
     for d, lines in doc.days:
         block = [day_heading(d).replace("## ", "", 1) + ":"]
-        block += [CHAT_RE.sub("", line).rstrip() for line in lines
+        block += [chat_ref(line) if chats else CHAT_RE.sub("", line).rstrip() for line in lines
                   if line.strip() and not line.lstrip().startswith("<!--")]
         for line in block:
             if size + len(line) + 1 > limit:

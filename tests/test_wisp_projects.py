@@ -218,6 +218,28 @@ class WillFolder(Sandbox):
         self.assertIn("make", text)
         self.assertNotIn("more", text, "no recent work while memory is off")
 
+    def test_the_projects_other_chats(self):
+        # Phase 6.04 (D-6.04-1): Will hears that the project has other chats
+        # and which chat each recent line came from.
+        self.plugin.wisp_project({"action": "start", "name": "Site"}, session_id="chat-1")
+        folder = self.home / "Projects/Site"
+        with mock.patch.object(self.plugin, "memory_on", return_value=True):
+            self.assertNotIn("other chat", self.told(), "no other chats yet")
+        path = self.plugin.store_path()
+        data = json.loads(path.read_text())
+        data["projects"][0]["chats"] = ["chat-0", "chat-1"]
+        path.write_text(json.dumps(data))
+        (folder / ".will/Current.md").write_text(
+            "# What was done\n\n## Tuesday 8 December 2026\n\n- 10:00 · added a page. <!-- chat:chat-0 -->\n"
+            "<!-- a comment of the user's -->\n")
+        with mock.patch.object(self.plugin, "memory_on", return_value=True):
+            self.plugin._told.clear()
+            text = self.told()
+        self.assertIn("This project has 1 other chat.", text)
+        self.assertIn("wisp_chats", text)
+        self.assertIn("added a page. [chat: chat-0]", text)
+        self.assertNotIn("a comment of the user's", text)
+
 
 class Notes(Sandbox):
     def told(self, session_id="chat-1"):

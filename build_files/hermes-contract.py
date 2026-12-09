@@ -51,6 +51,11 @@ keep it in step with the code, and walk it at every bump.
     ignore; a config Hermes can't read (a key twice, a list, two documents)
     or one the key can't be added to (a flow-style top level) is left as it
     is and the step fails, so it runs again at the next start.
+(k) Old chats (D-6.04-2): with chats in Hermes's store, the wisp-chats
+    plugin lists every one of them a page at a time (SessionQuery ordered by
+    last activity, SessionWindow with an offset, each entry's session,
+    preview and last_active), keeps to phone chats, and Hermes's
+    session_search reads one whole by its session_id.
 
 Usage: hermes-contract.py --plugins /usr/share/wisp/hermes-plugins
 Needs HERMES_HOME set to a missing or empty folder; it never touches a real one.
@@ -62,6 +67,7 @@ import argparse
 import ast
 import fcntl
 import importlib
+import importlib.util
 import inspect
 import json
 import os
@@ -740,6 +746,47 @@ def check_phone_step(base: Path, env: dict) -> None:
                        "refused": "nothing written; the step runs again"}[want])
 
 
+# (k) ------------------------------------------------------------------------
+
+def check_old_chats(plugins: list[Path]) -> None:
+    plugin = next((p for p in plugins if p.name == "wisp-chats"), None)
+    if plugin is None:
+        skip("old chats", "no wisp-chats plugin")
+        return
+    from persistence.conversation.messages import NewMessage
+    from persistence.conversation.sessions import NewSession
+    from persistence_assembly import open_persistence, profile_scope
+    store = open_persistence(profile_scope(), eager=True)
+    sources = ["api_server"] * 12 + ["telegram", "cron"]
+    for i, source in enumerate(sources):
+        sid = f"wisp-contract-{i:02d}"
+        store.sessions.create(NewSession(session_id=sid, source=source))
+        store.messages.append(sid, NewMessage(role="user", content=f"Contract chat number {i}"))
+        store.messages.append(sid, NewMessage(role="assistant", content="Noted."))
+    spec = importlib.util.spec_from_file_location("wisp_chats_contract", plugin / "__init__.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    page = json.loads(module.wisp_chats({"limit": 5, "offset": 10}))
+    ids = sorted(c.get("session_id") for c in page.get("chats", []))
+    if page.get("ok") and page.get("total") == 14 and len(ids) == 4 and page.get("next_offset") is None \
+            and all(c.get("messages") == 2 and c.get("first_message", "").startswith("Contract chat")
+                    for c in page["chats"]):
+        ok("old chats list", "14 chats, page 11-14 with titles, counts and first messages")
+    else:
+        fail("old chats list", f"wisp_chats gave {json.dumps(page)[:400]}")
+    phone = json.loads(module.wisp_chats({"source": "phone"}))
+    if [c.get("session_id") for c in phone.get("chats", [])] == ["wisp-contract-12"]:
+        ok("old chats phone", "keeps to phone chats")
+    else:
+        fail("old chats phone", f"wisp_chats source=phone gave {json.dumps(phone)[:300]}")
+    from tools.session_search_tool import session_search
+    read = json.loads(session_search(session_id="wisp-contract-03"))
+    if read.get("mode") == "read" and "Contract chat number 3" in json.dumps(read):
+        ok("old chats read", "session_search reads a chat whole by session_id")
+    else:
+        fail("old chats read", f"session_search(session_id=...) gave {json.dumps(read)[:300]}")
+
+
 # ----------------------------------------------------------------------------
 
 def main() -> int:
@@ -790,6 +837,7 @@ def main() -> int:
     run_check("strangers", check_dm_read, home, env)  # after: it loads the plugins in a process of its own
     run_check("migration", check_migration, scratch, plugins, names, env)
     run_check("phone step", check_phone_step, scratch, env)
+    run_check("old chats", check_old_chats, plugins)
 
     failed = [r for r in RESULTS if r[0] == "FAIL"]
     if failed:
