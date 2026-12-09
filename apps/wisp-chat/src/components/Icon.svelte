@@ -29,6 +29,10 @@
     <path d="M8 3v10M3.5 8.5 8 13l4.5-4.5" />
   {:else if name === "copy"}
     <rect x="5" y="5" width="9" height="9" rx="2" /><path d="M11 5V3.5A1.5 1.5 0 0 0 9.5 2h-6A1.5 1.5 0 0 0 2 3.5v6A1.5 1.5 0 0 0 3.5 11H5" />
+  {:else if name === "retry"}
+    <path d="M13 8a5 5 0 1 1-1.5-3.5" /><path d="M13 2.5v3h-3" />
+  {:else if name === "edit"}
+    <path d="M10.5 2.5l3 3L6 13H3v-3z" />
   {:else if name === "chevron"}
     <path d="M4 6l4 4 4-4" />
   {:else if name === "minimize"}

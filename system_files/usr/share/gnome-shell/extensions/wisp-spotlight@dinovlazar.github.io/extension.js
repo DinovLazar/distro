@@ -29,6 +29,7 @@ import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 import {ApprovalPopups} from './approvals.js';
 import {AutoDark} from './autodark.js';
+import {AutoRunWatch} from './autoruns.js';
 import {KeepAwake} from './awake.js';
 import {WillBadge} from './badge.js';
 import {CronWatch} from './crons.js';
@@ -909,6 +910,9 @@ export default class WispSpotlightExtension extends Extension {
             onStarted: row => this._onCronStarted(row),
             onFinished: (row, outcome) => this._onCronFinished(row, outcome).catch(logError),
         });
+        // The next step of a goal or a loop's run, started by Will himself
+        // (D-3.01-9), gets a dot like a run from the Wisp app.
+        this._autoRuns = new AutoRunWatch((session, run, title) => this.onAppStarted(session, run, title));
         this._lastTap = 0;
         // Sticky, Slow and Bounce Keys change what a Super tap does (D-2.02-3).
         this._a11yKeyboard = new Gio.Settings({schema_id: 'org.gnome.desktop.a11y.keyboard'});
@@ -972,6 +976,8 @@ export default class WispSpotlightExtension extends Extension {
         this.recorder = null;
         this._crons?.destroy();
         this._crons = null;
+        this._autoRuns?.destroy();
+        this._autoRuns = null;
         this._notices?.destroy();
         this._notices = null;
         this._superKey?.destroy();

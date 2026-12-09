@@ -3,7 +3,10 @@
   // holds Will's default model and effort and how careful Will is
   // (D-2.01-4); "AI providers" and "Apps and services" open as sub-pages.
   // "Web search" (Phase 2.06) opens as a sub-page too: free with no
-  // sign-up (D-2.06-1), or a key for one search service.
+  // sign-up (D-2.06-1), or a key for one search service. A backup model
+  // and helper settings sit under the model, and "Pictures" opens as a
+  // sub-page: who makes pictures for Will, with which key and model
+  // (D-4.04-9, `brain.rs`).
   // Providers are every way D-2.01-1 allows: an API key for Claude,
   // OpenAI, Gemini or OpenRouter, Sign in with ChatGPT and a local model.
   // Claude plans can't be used by other apps (Anthropic's rules, checked
@@ -46,6 +49,21 @@
     type McpServer,
     type Providers,
     type WebSearch,
+    getBrain,
+    setBackupModel,
+    setHelpers,
+    getPictures,
+    pictureModels,
+    usePictureMaker,
+    setPicturesOn,
+    getWake,
+    setWake,
+    type Wake,
+    HELPERS_AT_ONCE,
+    HELPER_STEPS,
+    type Brain,
+    type Pictures,
+    type PictureModels,
   } from "../lib/harness";
   import { EFFORTS, modelOptions, prettyModel, type ModelOptions } from "../lib/models";
   import Icon from "./Icon.svelte";
@@ -56,7 +74,7 @@
 
   let { onSub }: { onSub: (title: string | null) => void } = $props();
 
-  type Sub = null | "providers" | "apps" | "add-app" | "search";
+  type Sub = null | "providers" | "apps" | "add-app" | "search" | "pictures";
   let sub = $state<Sub>(null);
   let problem = $state("");
   // field: the form a problem is about, marked invalid and tied to the
@@ -74,9 +92,22 @@
   let makesProjects = $state(true);
   let projectsBusy = $state(false);
   let projectsRoot = $state("~/Projects");
+  // "Hey Will" (D-2.02-4).
+  let wake = $state<Wake | null>(null);
+  let wakeBusy = $state(false);
+  let wakePhrase = $state("");
+  let wakeNote = $state("");
   let servers = $state<McpServer[] | null>(null);
   let search = $state<WebSearch | null>(null);
   let savingModel = $state(false);
+  // Backup model and helpers (D-4.04-9).
+  let brain = $state<Brain | null>(null);
+  let savingBrain = $state(false);
+  // Pictures sub-page (D-4.04-9).
+  let pictures = $state<Pictures | null>(null);
+  let pickMaker = $state<string | null>(null);
+  let makerModels = $state<PictureModels | null>(null);
+  let pickModelId = $state("");
   let expensive = $state<{ provider: string; model: string; message: string } | null>(null);
 
   // Providers sub-page
@@ -108,7 +139,9 @@
   const modelValue = $derived(current ? `${current.provider}\u0000${current.model}` : "");
 
   async function loadMain() {
-    const [p, o, c, l, s, w] = await Promise.allSettled([getProviders(), modelOptions(), getDefaultModel(), autonomyLevel(), mcpServers(), getWebSearch()]);
+    const [p, o, c, l, s, w, b, pic] = await Promise.allSettled([getProviders(), modelOptions(), getDefaultModel(), autonomyLevel(), mcpServers(), getWebSearch(), getBrain(), getPictures()]);
+    if (b.status === "fulfilled") brain = b.value;
+    if (pic.status === "fulfilled") pictures = pic.value;
     if (p.status === "fulfilled") providers = p.value;
     else problem = asEngineError(p.reason).message;
     if (o.status === "fulfilled") options = o.value;
@@ -121,6 +154,7 @@
   onMount(() => {
     willMakesProjects().then((on) => (makesProjects = on)).catch(() => {});
     projectsFolder().then((r) => (projectsRoot = r)).catch(() => {});
+    getWake().then((w) => ((wake = w), (wakePhrase = w.phrase))).catch(() => {});
     loadMain();
   });
 
@@ -133,6 +167,20 @@
       problem = String(e);
     } finally {
       projectsBusy = false;
+    }
+  }
+
+  async function changeWake(on: boolean, phrase: string | null = null) {
+    wakeBusy = true;
+    wakeNote = "";
+    try {
+      wake = await setWake(on, phrase);
+      wakePhrase = wake.phrase;
+      wakeNote = wake.note;
+    } catch (e) {
+      wakeNote = asEngineError(e).message;
+    } finally {
+      wakeBusy = false;
     }
   }
   onDestroy(() => (stopped = true));
@@ -165,6 +213,94 @@
       return true;
     }
     return false;
+  }
+
+  // --- Backup model and helpers (D-4.04-9) ---
+  const backupValue = $derived(brain?.backup ? `${brain.backup.provider}\u0000${brain.backup.model}` : "");
+  const helperValue = $derived(brain?.helpers.model ? `${brain.helpers.provider}\u0000${brain.helpers.model}` : "");
+
+  async function pickBackup(value: string) {
+    const [provider, model] = value ? value.split("\u0000") : ["", ""];
+    savingBrain = true;
+    try {
+      await setBackupModel(provider, model);
+      brain = await getBrain();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      savingBrain = false;
+    }
+  }
+
+  async function changeHelpers(change: Partial<Brain["helpers"]>) {
+    if (!brain) return;
+    const next = { ...brain.helpers, ...change };
+    savingBrain = true;
+    try {
+      await setHelpers(next);
+      brain = await getBrain();
+    } catch (e) {
+      problem = asEngineError(e).message;
+    } finally {
+      savingBrain = false;
+    }
+  }
+
+  // --- Pictures (D-4.04-9) ---
+  const activeMaker = $derived(pictures?.makers.find((m) => m.active) ?? null);
+
+  async function openMaker(id: string) {
+    note = null;
+    keyValue = "";
+    pickMaker = pickMaker === id ? null : id;
+    makerModels = null;
+    pickModelId = "";
+    if (!pickMaker) return;
+    try {
+      makerModels = await pictureModels(id);
+      const maker = pictures?.makers.find((m) => m.id === id);
+      pickModelId = (maker?.active && pictures?.model) || makerModels.default || makerModels.models[0]?.id || "";
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    }
+  }
+
+  async function useMaker(id: string) {
+    const maker = pictures?.makers.find((m) => m.id === id);
+    if (!maker) return;
+    if (maker.status === "needs_auth") {
+      note = { tone: "bad", text: "Sign in with ChatGPT under AI providers first." };
+      return;
+    }
+    if (maker.key && !maker.key_set && !keyValue.trim()) {
+      note = { tone: "bad", text: "Paste the key first.", field: "picture-key" };
+      return;
+    }
+    busy = id;
+    note = null;
+    try {
+      await usePictureMaker(id, keyValue.trim() || null, pickModelId || null);
+      keyValue = "";
+      pictures = await getPictures();
+      pickMaker = null;
+      note = { tone: "good", text: `Will makes pictures with ${maker.name} now. Ask him for one in any chat.` };
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message, field: "picture-key" };
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function flipPictures(on: boolean) {
+    busy = "pictures";
+    try {
+      await setPicturesOn(on);
+      pictures = await getPictures();
+    } catch (e) {
+      note = { tone: "bad", text: asEngineError(e).message };
+    } finally {
+      busy = null;
+    }
   }
 
   // --- Model ---
@@ -503,7 +639,74 @@
   <div class="hp-live" role="status">{#if note && note.tone !== "bad"}<p class="hp-note {note.tone}">{note.text}</p>{/if}</div>
 {/snippet}
 
-{#if sub === "search"}
+{#if sub === "pictures"}
+  <div class="hp">
+    <p class="hp-intro">Will can draw pictures when you ask: a logo, an illustration, a photo-like scene, or a change to a picture you give him. Pick who makes them. Each picture costs a little on that service.</p>
+    {@render notes()}
+    {#if activeMaker}
+      <div class="hp-row">
+        <span class="hp-row-text">
+          <span class="hp-name">Will makes pictures</span>
+          <span class="hp-sub">{pictures?.on ? `With ${activeMaker.name}${pictures.model ? ` · ${pictures.model}` : ""}` : "Off. Your choice below is kept."}</span>
+        </span>
+        <span class="hp-switch"><Switch on={pictures?.on ?? false} busy={busy === "pictures"} label="Will makes pictures" onChange={flipPictures} /></span>
+      </div>
+    {/if}
+    <h3 class="hp-section">Who makes them</h3>
+    <div class="hp-list">
+      {#each pictures?.makers ?? [] as m (m.id)}
+        <div class="hp-row prov" class:open={pickMaker === m.id}>
+          <button class="maker" onclick={() => openMaker(m.id)} aria-expanded={pickMaker === m.id}>
+            <span class="hp-row-text">
+              <span class="hp-name">{m.name}{m.active ? " · in use" : ""}</span>
+              <span class="hp-sub">{m.about}</span>
+              {#if m.status === "needs_auth"}<span class="hp-sub">Sign in with ChatGPT under AI providers first.</span>{/if}
+            </span>
+          </button>
+        </div>
+        {#if pickMaker === m.id}
+          <div class="hp-card" transition:wispSlide>
+            {#if m.key}
+              <label class="hp-field">
+                <span class="hp-label">{m.key_set ? "Key saved. Paste a new one to change it" : "Key"}</span>
+                <input
+                  class="hp-input"
+                  type="password"
+                  bind:value={keyValue}
+                  placeholder={m.key_set ? "Leave empty to keep it" : "Paste the key"}
+                  autocomplete="off"
+                  spellcheck="false"
+                  aria-invalid={note?.field === "picture-key"}
+                  aria-describedby={note?.field === "picture-key" ? `${uid}-alert` : undefined}
+                  oninput={() => edited("picture-key")}
+                />
+              </label>
+              {#if m.key_url}<button class="hp-link" onclick={() => openUrl(m.key_url!).catch(() => {})}>Get a key</button>{/if}
+            {/if}
+            {#if makerModels === null}
+              <div class="hp-loading"><span class="hp-spin"></span>Looking for models…</div>
+            {:else if makerModels.models.length}
+              <label class="hp-field">
+                <span class="hp-label">Model</span>
+                <select class="hp-input" bind:value={pickModelId}>
+                  {#each makerModels.models as model (model.id)}
+                    <option value={model.id}>{model.name}{model.id === makerModels.default ? " (default)" : ""}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+            <div class="hp-actions">
+              <button class="hp-btn small" onclick={() => (pickMaker = null)}>Cancel</button>
+              <button class="hp-btn small blue" disabled={busy === m.id || m.status === "needs_auth"} onclick={() => useMaker(m.id)}>
+                {busy === m.id ? "Saving…" : m.active ? "Save" : "Use this"}
+              </button>
+            </div>
+          </div>
+        {/if}
+      {/each}
+    </div>
+  </div>
+{:else if sub === "search"}
   <div class="hp">
     <p class="hp-intro">Will searches the web and reads pages for free, with no sign-up, through the free plans of Exa, Parallel, Firecrawl and Keenable. For steadier searching, add a key for one of these services.</p>
     {@render notes()}
@@ -886,6 +1089,91 @@
         </div>
       </div>
 
+      <label class="hp-field pad">
+        <span class="hp-label">Backup model</span>
+        <select class="hp-input" value={backupValue} disabled={savingBrain || !brain || !options?.providers.length} onchange={(e) => pickBackup((e.target as HTMLSelectElement).value)}>
+          <option value="">None</option>
+          {#if brain?.backup && !options?.providers.some((p) => p.slug === brain!.backup!.provider && p.models.some((m) => m.id === brain!.backup!.model))}
+            <option value={backupValue}>{prettyModel(brain.backup.model)}</option>
+          {/if}
+          {#each options?.providers ?? [] as p (p.slug)}
+            <optgroup label={p.name}>
+              {#each p.models as m (m.id)}
+                <option value={`${p.slug}\u0000${m.id}`}>{prettyModel(m.id)}</option>
+              {/each}
+            </optgroup>
+          {/each}
+        </select>
+        <span class="hp-sub">If Will’s model fails (out of credit, down or too busy), he answers with this one and goes back next time.</span>
+      </label>
+
+      <h3 class="hp-section" id="{uid}-helpers">Helpers</h3>
+      <p class="hp-sub pad">For big jobs Will can hand parts to helpers that work at the same time. Their steps follow the same safety rules as Will’s.</p>
+      <label class="hp-field pad">
+        <span class="hp-label">Model for helpers</span>
+        <select class="hp-input" value={helperValue} disabled={savingBrain || !brain} onchange={(e) => {
+          const [provider, model] = (e.target as HTMLSelectElement).value ? (e.target as HTMLSelectElement).value.split("\u0000") : ["", ""];
+          changeHelpers({ provider, model });
+        }}>
+          <option value="">Same as Will</option>
+          {#if brain?.helpers.model && !options?.providers.some((p) => p.slug === brain!.helpers.provider && p.models.some((m) => m.id === brain!.helpers.model))}
+            <option value={helperValue}>{prettyModel(brain.helpers.model)}</option>
+          {/if}
+          {#each options?.providers ?? [] as p (p.slug)}
+            <optgroup label={p.name}>
+              {#each p.models as m (m.id)}
+                <option value={`${p.slug}\u0000${m.id}`}>{prettyModel(m.id)}</option>
+              {/each}
+            </optgroup>
+          {/each}
+        </select>
+      </label>
+      <div class="hp-field pad">
+        <span class="hp-label" id="{uid}-helper-effort">How long helpers think</span>
+        <div class="seg" role="radiogroup" aria-labelledby="{uid}-helper-effort">
+          {#each [{ value: "", label: "Same as Will" }, ...EFFORTS.filter((e) => e.value).map((e) => ({ value: e.value ?? "", label: e.label }))] as e, i (e.label)}
+            {@const on = (brain?.helpers.effort ?? "") === e.value}
+            <button
+              role="radio"
+              aria-checked={on}
+              tabindex={on || (!brain && i === 0) ? 0 : -1}
+              class:on
+              disabled={savingBrain || !brain}
+              onclick={() => changeHelpers({ effort: e.value })}
+              onkeydown={(ev) => radioKeys(ev, (n) => changeHelpers({ effort: n === 0 ? "" : (EFFORTS.filter((x) => x.value)[n - 1].value ?? "") }))}>{e.label}</button
+            >
+          {/each}
+        </div>
+      </div>
+      <div class="hp-field pad">
+        <span class="hp-label" id="{uid}-helper-count">Helpers at once</span>
+        <div class="seg" role="radiogroup" aria-labelledby="{uid}-helper-count">
+          {#each HELPERS_AT_ONCE as n, i (n)}
+            {@const on = brain?.helpers.at_once === n}
+            <button
+              role="radio"
+              aria-checked={on}
+              tabindex={on || (!HELPERS_AT_ONCE.includes(brain?.helpers.at_once ?? 0) && i === 0) ? 0 : -1}
+              class:on
+              disabled={savingBrain || !brain}
+              onclick={() => changeHelpers({ at_once: n })}
+              onkeydown={(ev) => radioKeys(ev, (k) => changeHelpers({ at_once: HELPERS_AT_ONCE[k] }))}>{n}</button
+            >
+          {/each}
+        </div>
+      </div>
+      <label class="hp-field pad">
+        <span class="hp-label">Most steps for each helper</span>
+        <select class="hp-input" value={String(brain?.helpers.steps ?? 250)} disabled={savingBrain || !brain} onchange={(e) => changeHelpers({ steps: Number((e.target as HTMLSelectElement).value) })}>
+          {#if brain && !HELPER_STEPS.some((s) => s.value === brain!.helpers.steps)}
+            <option value={String(brain.helpers.steps)}>{brain.helpers.steps}</option>
+          {/if}
+          {#each HELPER_STEPS as st (st.value)}
+            <option value={String(st.value)}>{st.label}</option>
+          {/each}
+        </select>
+      </label>
+
       <h3 class="hp-section" id="{uid}-level">How careful Will is</h3>
       <div class="levels" role="radiogroup" aria-labelledby="{uid}-level">
         {#each LEVELS as l, i (l.id)}
@@ -923,11 +1211,52 @@
         <span class="hp-switch"><Switch on={makesProjects} busy={projectsBusy} label="Will makes a project for new work" onChange={flipProjects} /></span>
       </div>
 
+      <h3 class="hp-section">Hey Will</h3>
+      <div class="hp-row">
+        <span class="hp-row-text">
+          <span class="hp-name">Start a chat by saying “{wake?.phrase ?? "hey will"}”</span>
+          <span class="hp-sub">
+            {#if wake?.on}
+              Say it, then what you want. The microphone listens for the phrase on this computer only; what you say next becomes text here too.
+            {:else}
+              Off. When on, the microphone listens for the phrase on this computer only. Nothing is recorded before it hears it.
+            {/if}
+          </span>
+        </span>
+        <span class="hp-switch"><Switch on={wake?.on ?? false} busy={wakeBusy || !wake} label="Start a chat by saying Hey Will" onChange={(on) => changeWake(on)} /></span>
+      </div>
+      {#if wake?.on}
+        <form
+          class="hp-field pad wake"
+          transition:wispSlide
+          onsubmit={(e) => {
+            e.preventDefault();
+            changeWake(true, wakePhrase);
+          }}
+        >
+          <label class="hp-label" for="{uid}-wake">Wake phrase</label>
+          <div class="hp-actions">
+            <input id="{uid}-wake" class="hp-input" bind:value={wakePhrase} maxlength="40" autocomplete="off" spellcheck="false" placeholder="hey will" />
+            <button type="submit" class="hp-btn small" disabled={wakeBusy || !wakePhrase.trim() || wakePhrase.trim().toLowerCase() === wake.phrase}>{wakeBusy ? "Saving…" : "Save"}</button>
+          </div>
+        </form>
+      {/if}
+      {#if wakeNote}
+        <p class="hp-sub pad" role="status">{wakeNote}</p>
+      {/if}
+
       <h3 class="hp-section">What Will can use</h3>
       <button class="hp-row click nav" onclick={() => go("apps", "Apps and services")}>
         <span class="hp-row-text">
           <span class="hp-name">Apps and services</span>
           <span class="hp-sub">{servers?.length ? `${servers.filter((s) => s.enabled).length} on, through MCP` : "Connect apps through MCP"}</span>
+        </span>
+        <span class="go"><Icon name="next" size={12} /></span>
+      </button>
+      <button class="hp-row click nav" onclick={() => go("pictures", "Pictures")}>
+        <span class="hp-row-text">
+          <span class="hp-name">Pictures</span>
+          <span class="hp-sub">{pictures?.on && activeMaker ? `With ${activeMaker.name}` : "Off: pick who makes pictures for Will"}</span>
         </span>
         <span class="go"><Icon name="next" size={12} /></span>
       </button>
@@ -1008,6 +1337,7 @@
   .go { color: var(--t3); display: grid; place-items: center; }
   .pad { padding: 0 4px; }
   .prov { align-items: center; }
+  .maker { flex: 1; min-width: 0; display: flex; text-align: left; }
   .prov .hp-btn { flex: none; }
   .mono { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   select.hp-input { appearance: none; cursor: pointer; padding-right: 26px; background-image: linear-gradient(45deg, transparent 50%, var(--wisp-text-tertiary) 50%), linear-gradient(135deg, var(--wisp-text-tertiary) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
@@ -1070,6 +1400,8 @@
   .code-card { align-items: center; text-align: center; }
   .code { font-family: var(--wisp-font-mono, "JetBrains Mono", monospace); font-size: 22px; font-weight: 600; letter-spacing: 0.12em; }
   .code-card .hp-actions { align-self: stretch; justify-content: center; }
+  .wake .hp-actions { justify-content: stretch; }
+  .wake .hp-input { flex: 1; }
   .get { margin-right: auto; }
   .start { justify-content: flex-start; }
   .row-actions { display: flex; gap: 2px; margin: 2px 0 0 -8px; }

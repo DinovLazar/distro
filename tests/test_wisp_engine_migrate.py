@@ -595,7 +595,7 @@ class SetupSteps(engine_setup.Env):
     def test_the_default_steps_run_once_and_are_recorded(self):
         for _ in range(2):
             self.setup()
-        self.assertEqual(self.wisp_defaults(), 3)
+        self.assertEqual(self.wisp_defaults(), 4)
         self.assertEqual(len(stdin_calls(self.home)), 1)
         config = self.config()
         for line in ("memory_enabled: false", "creation_nudge_interval: 0", "curator:", "native_wayland: true",
@@ -610,7 +610,7 @@ class SetupSteps(engine_setup.Env):
         self.assertIsNone(self.wisp_defaults())
         (self.home / "cua-fails").unlink()
         self.setup()
-        self.assertEqual(self.wisp_defaults(), 3)
+        self.assertEqual(self.wisp_defaults(), 4)
         self.assertEqual(len(stdin_calls(self.home)), 2)
         self.assertEqual(self.config().count("memory_enabled: false"), 1)
 
@@ -630,16 +630,16 @@ class SetupSteps(engine_setup.Env):
         # turns memory and learning on once, on purpose, and nothing else.
         self.assertEqual([c for c in self.hermes_calls() if c.startswith("config set")], STEP3_CALLS)
         self.assertEqual(stdin_calls(self.home), [])  # its own marker said done
-        self.assertEqual(self.wisp_defaults(), 3)
+        self.assertEqual(self.wisp_defaults(), 4)
 
     def test_recorded_steps_are_not_run_again(self):
         # A newer Wisp already ran its steps here (then the user went back).
         (self.home / ".hermes").mkdir()
         (self.home / ".hermes/config.yaml").write_text("approvals:\n  mode: manual\nplugins:\n  enabled: []\n")
-        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 4}))
+        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 5}))
         self.setup()
         self.assertNotIn("memory:", self.config())
-        self.assertEqual(self.wisp_defaults(), 4)
+        self.assertEqual(self.wisp_defaults(), 5)
 
     def test_a_config_deleted_to_reset_gets_the_defaults_again(self):
         # GAP1-06: memory, the learning loop and the curator stay off in a
@@ -650,7 +650,7 @@ class SetupSteps(engine_setup.Env):
         config = self.config()
         for line in ("memory_enabled: false", "creation_nudge_interval: 0", "curator:", "native_wayland: true"):
             self.assertEqual(config.count(line), 1, line)
-        self.assertEqual(self.wisp_defaults(), 3)
+        self.assertEqual(self.wisp_defaults(), 4)
         self.assertEqual(len(stdin_calls(self.home)), 2, "the computer-use rules go into the new file too")
 
     def test_a_reset_whose_step_fails_runs_it_at_the_next_start(self):
@@ -661,7 +661,7 @@ class SetupSteps(engine_setup.Env):
         self.assertEqual(self.wisp_defaults(), 0)
         (self.home / "cua-fails").unlink()
         self.setup()
-        self.assertEqual(self.wisp_defaults(), 3)
+        self.assertEqual(self.wisp_defaults(), 4)
         self.assertEqual(self.config().count("memory_enabled: false"), 1)
 
     def test_a_new_plugin_is_enabled_once(self):

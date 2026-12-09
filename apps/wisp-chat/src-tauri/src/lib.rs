@@ -23,6 +23,7 @@
 mod activity;
 mod appearance;
 mod backend;
+mod brain;
 mod crons;
 mod engine;
 mod hermes;
@@ -41,6 +42,7 @@ mod taught;
 mod updates;
 mod usage;
 mod voice;
+mod wake;
 
 #[cfg(test)]
 mod harness_tests;
@@ -198,6 +200,8 @@ pub fn run() {
             engine::rename_chat,
             engine::pin_chat,
             engine::delete_chat,
+            engine::undo_last_turn,
+            engine::chat_automation,
             engine::chats_by_id,
             projects::list_projects,
             projects::create_project,
@@ -212,6 +216,7 @@ pub fn run() {
             crons::list_jobs,
             crons::create_job,
             crons::job_action,
+            crons::job_send_to,
             crons::delete_job,
             crons::job_runs,
             skills::list_skills,
@@ -253,6 +258,15 @@ pub fn run() {
             settings::default_model,
             settings::set_default_model,
             settings::set_default_effort,
+            brain::brain,
+            brain::set_backup_model,
+            brain::set_helpers,
+            brain::pictures,
+            brain::picture_models,
+            brain::use_picture_maker,
+            brain::set_pictures_on,
+            wake::wake,
+            wake::set_wake,
             settings::mcp_servers,
             settings::set_mcp_enabled,
             settings::remove_mcp,

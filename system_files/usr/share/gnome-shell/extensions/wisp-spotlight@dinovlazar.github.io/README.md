@@ -62,6 +62,10 @@ Clicking it opens the Wisp app, which shows the fix. A missing or unreadable fil
 
 Will's scheduled jobs (crons, made in the Wisp app's Crons page) run on their own. `crons.js` looks at Hermes's chats from cron runs every 30 seconds (`/api/sessions?source=cron`; Hermes has no event stream for them): a run gets a white dot while Will works, and when it finishes the dot goes **green** and a **notification** ("Scheduled job done: <name>", with the start of Will's answer) pops up; clicking it opens the chat in the Wisp app (D-4.03-2). A run without an answer gets a red dot and a "had a problem" notification; a run whose check saw nothing new just drops its dot. Runs that ended before the shell started are left alone.
 
+## Runs Will starts himself (goals, loops, Hey Will)
+
+A chat with a goal gets its next turn from Will himself, a loop runs again on its timer, and "Hey Will" starts a chat by voice (D-3.01-9, D-2.02-4). Whatever starts one of those runs adds it to `/run/user/<uid>/wisp/auto-runs.json` (`{"version": 1, "runs": [{session, run, title, at}]}`, the newest 30). `autoruns.js` watches the file (and looks again every 10 seconds) and treats each new run like a chat sent from the Super bar: a white dot while Will works, his questions pop up, green when done. Runs from before the shell started are left alone; `autorunlist.js` is the plain list sums.
+
 ## Skill recording (Phase 4.07)
 
 `recorder.js` records a job for Will to learn (D-4.07-1 to 4, D-4.07-6). It starts from the Wisp app's Skills page (`StartRecording` on the D-Bus object above) or from the Super bar, whose "Record a skill" row shows for the full words "record" or "teach" (D-4.07-6), after a 3-second count. It comes after any app matches, and Enter picks it only when the whole command is typed ("record a skill" or "teach will"); a mouse resting where the row appears does not pick it either. While a recording runs, the same words, or "stop recording", give a "Stop recording" row. While it runs a red button with the time sits left of the dots; its menu has Stop and check, Pause, the microphone switch and "Throw this recording away".
@@ -149,6 +153,7 @@ Meet Will asks `Practice(session)` before "how careful should I be?" (D-7.06-9):
 | `link.js` | Linked chats: D-Bus link with the Wisp app, opens chats there |
 | `callers.js` | Who is calling: the program behind a D-Bus call, for `link.js` and `desktop.js` |
 | `crons.js` | Scheduled jobs: dots and notifications for cron runs (Phase 4.03) |
+| `autoruns.js`, `autorunlist.js` | Dots for runs Will starts himself: goal turns, loop runs and Hey Will (D-3.01-9) |
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
 | `tour.js` | The desktop tour after setup and the hint beside Meet Will's practice question (Phase 7.06) |

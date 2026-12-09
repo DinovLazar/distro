@@ -31,6 +31,9 @@ echo "$*" >> "$HOME/hermes-calls.log"
 if [ "$1 $2" = "config get" ]; then
     cat "$HOME/approvals-mode" 2>/dev/null || echo manual
 fi
+if [ "$1 $2" = "tools enable" ]; then
+    [ -e "$HOME/tools-fail" ] && exit 1
+fi
 if [ "$1 $2" = "plugins enable" ]; then
     [ -e "$HOME/enable-fails" ] && exit 1
     echo "# enabled: $3" >> "${HERMES_HOME:-$HOME/.hermes}/config.yaml"
@@ -346,7 +349,7 @@ class PhoneGate(Env):
             "\n\n# Strangers who message Will on a phone app get no answer and no pairing\n"
             "# code: only the people on the app's allow list can talk to him.\n"
             "unauthorized_dm_behavior: ignore\n"))
-        self.assertEqual(self.steps_done(), 3)
+        self.assertEqual(self.steps_done(), 4)
 
     def test_an_unreadable_config_is_left_as_it_is_and_tried_again(self):
         # Hermes refuses a key twice; adding a line would not fix that, and
@@ -374,7 +377,7 @@ class PhoneGate(Env):
             self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(re.findall(r"^unauthorized_dm_behavior:.*$", self.config(), re.M),
                          ["unauthorized_dm_behavior: ignore"])
-        self.assertEqual(self.steps_done(), 3)
+        self.assertEqual(self.steps_done(), 4)
 
     def test_no_engine_python_writes_nothing_and_runs_again(self):
         (self.home / ".hermes").mkdir()
@@ -391,7 +394,7 @@ class PhoneGate(Env):
         r = self.setup()
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("unauthorized_dm_behavior: ignore", self.config())
-        self.assertEqual(self.steps_done(), 3)
+        self.assertEqual(self.steps_done(), 4)
 
     def test_memory_and_learning_are_turned_on_once(self):
         # Default step 3 (D-6.03-4): on in every account, once; after that
@@ -406,7 +409,36 @@ class PhoneGate(Env):
             r = self.setup()
             self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual([c for c in self.hermes_calls() if c.startswith("config set")], wanted)
+        self.assertEqual(self.steps_done(), 4)
+
+    def test_window_reading_is_turned_on_in_wisps_chats_once(self):
+        # Default step 4 (D-2.06-5): computer_use on the API server's tools,
+        # through Hermes's own `hermes tools enable`, once per account.
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n")
+        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 3}))
+        for _ in range(2):
+            r = self.setup()
+            self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([c for c in self.hermes_calls() if c.startswith("tools ")],
+                         ["tools enable --platform api_server computer_use"])
+        self.assertEqual(self.steps_done(), 4)
+
+    def test_a_failed_window_reading_step_runs_again(self):
+        (self.home / ".hermes").mkdir()
+        (self.home / ".hermes/config.yaml").write_text(
+            "approvals:\n  mode: manual\nplugins:\n  enabled: [wisp-autonomy]\n")
+        (self.home / ".hermes/.wisp-engine-stamp.json").write_text(json.dumps({"version": 1, "wisp_defaults": 3}))
+        (self.home / "tools-fail").touch()
+        r = self.setup()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("could not let Will read windows", r.stderr)
         self.assertEqual(self.steps_done(), 3)
+        (self.home / "tools-fail").unlink()
+        r = self.setup()
+        self.assertEqual(self.steps_done(), 4)
+        self.assertEqual(len([c for c in self.hermes_calls() if c.startswith("tools enable")]), 2)
 
     def test_an_allow_all_value_is_kept_and_logged(self):
         self.write_env("API_SERVER_ENABLED=true\nGATEWAY_ALLOW_ALL_USERS=true\n")

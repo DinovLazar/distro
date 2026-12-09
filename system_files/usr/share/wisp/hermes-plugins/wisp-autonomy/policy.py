@@ -1126,6 +1126,18 @@ def _classify(name: str, args: dict, settings: Settings, cwds=None) -> Verdict |
             ctx = _Ctx(settings)
             return _path_verdict(ctx, cwds, [_tool_word(folder)], f"Make the project “{title}” in {folder}", "write_file")
         return Verdict("careful", "files", "Make a project", f"“{title}” in ~/Projects", "projects")
+    if name in ("wisp_goal", "wisp_loop"):
+        # Goals and loops (D-3.01-9): Will keeps working on his own, each of
+        # his steps still asking as usual. A goal asks on Careful only; a loop
+        # repeats work on a timer like a cron job, so it asks like one.
+        action = str(args.get("action") or "").strip().lower()
+        what = " ".join(str(args.get("goal") or args.get("prompt") or "").split())[:200]
+        if name == "wisp_goal" and action == "set":
+            return Verdict("careful", "settings", "Keep working until a goal is met", what)
+        if name == "wisp_loop" and action == "start":
+            every = " ".join(str(args.get("every") or "").split())[:20]
+            return Verdict("ask", "settings", "Repeat a task in this chat" + (f" every {every}" if every else ""), what)
+        return None
     if name == "wisp_build_undo":
         return Verdict("always", "build", "Undo a change Will made to Wisp", str(args.get("id", "")))
     if name in ("memory", "skill_manage"):
