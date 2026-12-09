@@ -11,6 +11,15 @@
   auto-dark: the first-run setup's "Automatic" Look (D-7.06-4). autodark.js
   makes GNOME dark from sunset to sunrise while it is on; picking Light or
   Dark in GNOME's Settings turns it off.
+
+  keep-awake-while-working: the PC doesn't go idle or suspend while Will is
+  working on something (D-7.04-13). awake.js asks GNOME's session manager.
+  Caffeine's coffee cup still keeps it awake by hand.
+
+  dock-follows-style: the dock is dark glass in Dark mode and frosted glass
+  in Light mode (D-7.04-12). The Wisp top bar extension (dock.js) switches
+  Blur my Shell's dock blur with GNOME's style while this is on; turn it off
+  to set the dock's blur yourself in Blur my Shell.
 -->
 <schemalist>
   <schema id="org.gnome.shell.extensions.wisp-spotlight" path="/org/gnome/shell/extensions/wisp-spotlight/">
@@ -23,6 +32,16 @@
       <default>false</default>
       <summary>Dark at night</summary>
       <description>Makes GNOME’s style dark from sunset to sunrise (Night Light’s times) and light in the day. Picking Light or Dark in Settings turns it off.</description>
+    </key>
+    <key name="keep-awake-while-working" type="b">
+      <default>true</default>
+      <summary>Stay awake while Will works</summary>
+      <description>Keeps the screen on and the PC from suspending while Will is working on something, and lets it sleep again when he is done.</description>
+    </key>
+    <key name="dock-follows-style" type="b">
+      <default>true</default>
+      <summary>Dock follows light and dark</summary>
+      <description>Dark glass in Dark mode, frosted glass in Light mode. Turn off to choose the dock’s blur yourself in Blur my Shell.</description>
     </key>
   </schema>
 </schemalist>

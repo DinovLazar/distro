@@ -51,6 +51,18 @@ extension appindicatorsupport@rgcjonas.gmail.com
 extension blur-my-shell@aunetx
 extension burn-my-windows@schneegans.github.com
 extension compiz-alike-magic-lamp-effect@hermes83.github.com
+extension dash-to-dock@micxgx.gmail.com
+extension caffeine@patapon.info
+extension GPaste@gnome-shell-extensions.gnome.org
+extension tiling-assistant@leleat-on-github
+extension AlphabeticalAppGrid@stuarthayhurst
+extension ding@rastersoft.com
+extension rounded-window-corners@fxgn
+extension Bluetooth-Battery-Meter@maniacx.github.com
+extension lockkeys@vaina.lt
+# Installed but off (D-7.04-13): users may turn them on
+extension gsconnect@andyholmes.github.io
+extension just-perfection-desktop@just-perfection
 
 # Units Wisp starts for every user, and the one for the whole system
 user-unit wisp-engine.service

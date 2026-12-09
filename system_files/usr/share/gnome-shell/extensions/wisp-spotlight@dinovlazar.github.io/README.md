@@ -134,6 +134,8 @@ Font sizes in `stylesheet.css` are in pt, so the spotlight, the dots' widget and
 
 The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). Automatic turns on `auto-dark` in this extension's settings, and `autodark.js` makes GNOME's style dark from sunset to sunrise, using the sun's times GNOME's Night Light knows (Settings > Displays > Night Light on "Sunset to Sunrise"), else Night Light's own hours, else 20:00 to 6:00. It switches only when the hours turn, so a choice made in between holds until the next turn. Picking Light or Dark in GNOME's Settings, or the quick settings' Dark Style button, turns automatic off.
 
+While Will works, the PC doesn't dim, lock or go to sleep by itself (D-7.04-13): `awake.js` asks GNOME's session manager to hold off while any chat's dot is white, and lets go when none is. Caffeine's coffee cup in the top bar stays the user's own switch for keeping the PC awake for as long as they like. `keep-awake-while-working` turns Wisp's part off. The same dots give Will's badge on the Wisp icon in the dock (`badge.js`): how many chats wait for your answer.
+
 ## Files
 
 | File | What it does |
@@ -149,6 +151,8 @@ The first-run setup's Look page offers Light, Dark or **Automatic** (D-7.06-4). 
 | `recorder.js` | Skill recording: the recorder and its red button (Phase 4.07) |
 | `desktop.js` | Will's eyes and hands: screenshots, clicks, typing and the "Will is using your computer" glow (Phase 2.06) |
 | `autodark.js`, `darkhours.js` | Automatic dark mode from sunset to sunrise (Phase 7.06); `darkhours.js` is the plain time sums |
+| `badge.js` | Will's badge: a red number on the Wisp icon in the dock while chats wait for an answer, sent as a Unity launcher entry that Dash to Dock shows (D-7.04-11) |
+| `awake.js` | Keeps the PC from dimming and sleeping while any chat is working, through GNOME's session manager, while `keep-awake-while-working` is on (D-7.04-13) |
 | `search.js` | App search (GNOME's app index) and file search (Files' search provider) |
 | `engine.js` | Talks to Will's engine: Hermes Agent's local API server |
 | `stylesheet.css` | The look, from `design/tokens` |

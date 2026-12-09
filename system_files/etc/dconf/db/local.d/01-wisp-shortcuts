@@ -1,0 +1,12 @@
+# Ctrl+Alt+T opens a new Terminal window (D-7.04-15, S6), like Ubuntu.
+# GNOME keeps custom shortcuts in dconf paths that a gschema override can't
+# reach, so this is a system default in the "local" database (dconf update in
+# build.sh). It shows in Settings > Keyboard > Custom Shortcuts, where it can
+# be changed or removed.
+[org/gnome/settings-daemon/plugins/media-keys]
+custom-keybindings=['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/wisp-terminal/']
+
+[org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/wisp-terminal]
+name='Terminal'
+command='ptyxis --new-window'
+binding='<Control><Alt>t'
