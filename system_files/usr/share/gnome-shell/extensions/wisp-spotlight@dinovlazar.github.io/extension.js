@@ -38,6 +38,7 @@ import {Engine, runtimePath} from './engine.js';
 import {ChatLink} from './link.js';
 import {Recorder, inputMethodFieldsMissing} from './recorder.js';
 import {Searcher} from './search.js';
+import {HELLO, Tour} from './tour.js';
 
 // Wisp's themes other than the default choice, "follow" (D-7.04-7).
 const WISP_THEMES = ['paper', 'night', 'forest', 'dusk'];
@@ -383,6 +384,14 @@ class Spotlight {
         }
         this._entry.grab_key_focus();
 
+        // The desktop tour after setup (tour.js): its hint, and the first
+        // message for Will already typed in.
+        const hello = this._ext.tour?.barOpened(this._bar);
+        if (hello) {
+            this._entry.text = hello;
+            this._entry.clutter_text.set_cursor_position(-1);
+        }
+
         // The dimmed backdrop fades in while the bar drops a little into
         // place and grows to full size, like GNOME's own popovers.
         this._closing = false;
@@ -408,6 +417,7 @@ class Spotlight {
     close(animate = true) {
         if (!this.isOpen)
             return;
+        this._ext.tour?.barClosed();
         this._cancelEnterWait();
         this._cancelFileSearch();
         this._cancelAnnounce();
@@ -802,6 +812,9 @@ class Spotlight {
             const query = this._entry.text.trim();
             if (!query)
                 return Clutter.EVENT_STOP;
+            // The tour's "press Enter to meet Will": whatever row is picked.
+            if (this._ext.tour?.takeEnter(query, this._entry))
+                return Clutter.EVENT_STOP;
             if (ctrl)
                 this._ext.sendToWill(query, this._entry);
             else if (this._filesPending && !this._picked && !this._hasInstantMatch())
@@ -883,11 +896,13 @@ export default class WispSpotlightExtension extends Extension {
                     Main.notify('Recording saved', 'Open the Wisp app’s Skills page to check it and teach Will.');
             },
         });
-        // A chat open in front of the user asks inside the Wisp app instead.
-        this._approvals.quiet = chat => this._link?.isViewing(chat.sessionId) ?? false;
+        // A chat open in front of the user asks inside the Wisp app instead,
+        // except Meet Will's practice question, which is about the popup.
+        this._approvals.quiet = chat => !chat.practicing && (this._link?.isViewing(chat.sessionId) ?? false);
         // The widget opens in the same spot: the popup steps aside meanwhile.
         this._menuId = this._dots.button.menu.connect('open-state-changed',
             (_menu, open) => this._approvals?.hold(open));
+        this.tour = new Tour(this);
         this._spotlight = new Spotlight(this);
         // Runs of scheduled jobs get dots and a notification (D-4.03-2).
         this._crons = new CronWatch(this._engine, {
@@ -964,6 +979,9 @@ export default class WispSpotlightExtension extends Extension {
         this._a11yKeyboard = null;
         this._spotlight?.destroy();
         this._spotlight = null;
+        this.tour?.destroy();
+        this.tour = null;
+        this._practice = null;
         this._approvals?.destroy();
         this._approvals = null;
         this._link?.destroy();
@@ -1025,6 +1043,9 @@ export default class WispSpotlightExtension extends Extension {
     // The prompt flies from the bar into its dot's slot in the top bar's
     // right corner, and the dot lights up where it lands.
     async sendToWill(prompt, fromActor) {
+        // The tour waits for this message: it opens Meet Will instead.
+        if (this.tour?.takeEnter(prompt, fromActor))
+            return;
         const [sx, sy] = fromActor.get_transformed_position();
         const [sw, sh] = fromActor.get_transformed_size();
         this._spotlight.close(false);
@@ -1058,6 +1079,115 @@ export default class WispSpotlightExtension extends Extension {
                 this._dots?.reveal(chat);
             },
         });
+    }
+
+    // The tour's Enter (tour.js, D-7.06-8): the message flies into a dot
+    // like any prompt, but no run starts here. Meet Will opens in the Wisp
+    // app in the same chat, with the message as its first line; Will's own
+    // runs there then move the dot (onAppStarted). `onLanded` runs once the
+    // dot shows.
+    async meetWill(prompt, fromActor, onLanded) {
+        const [sx, sy] = fromActor.get_transformed_position();
+        const [sw, sh] = fromActor.get_transformed_size();
+        this._spotlight.close(false);
+
+        const chat = this._dots.add(new Chat(prompt || HELLO, newSessionId()));
+        chat.title = 'Meet Will';
+        chat.waitingForApp = true; // white until the app shows it, then seen
+        if (!this._link?.openIntro(chat.sessionId, prompt || HELLO)) {
+            chat.waitingForApp = false;
+            chat.error = 'The Wisp app is not installed.';
+            this._setState(chat, ChatState.FAILED);
+        }
+
+        const spark = new St.Label({style_class: 'wisp-flying-prompt', text: prompt});
+        spark.clutter_text.ellipsize = 3;
+        Main.uiGroup.add_child(spark);
+        spark.set_position(sx, sy);
+        spark.set_size(sw, sh);
+        const gen = this._gen;
+        const target = await this._dots.target(chat);
+        if (!this._live(gen) || !target) {
+            spark.destroy();
+            if (this._live(gen))
+                onLanded?.();
+            return;
+        }
+        const [tx, ty] = target;
+        const s = scaleFactor();
+        spark.clutter_text.ease({opacity: 0, duration: FLY_MS / 2});
+        spark.ease({
+            x: tx - 4 * s, y: ty - 4 * s, width: 8 * s, height: 8 * s,
+            duration: FLY_MS,
+            mode: Clutter.AnimationMode.EASE_IN_OUT_CUBIC,
+            onComplete: () => {
+                spark.destroy();
+                this._dots?.reveal(chat);
+                onLanded?.();
+            },
+        });
+    }
+
+    get dotsButton() {
+        return this._dots?.button ?? null;
+    }
+
+    // Meet Will's practice question (D-7.06-9), asked for by the Wisp app
+    // when Will asks how careful he should be: a real popup under the dots,
+    // in that chat, with the tour's hint beside it. Its answer goes nowhere:
+    // the app reads it back with practiceAnswer() and then shows Will's
+    // Careful, Balanced and Free.
+    startPractice(session) {
+        if (!this._enabled || !this._dots || !this._approvals || Main.sessionMode.isLocked)
+            return false;
+        if (this._practice?.answer === 'waiting' && this._practice.chat.sessionId === session)
+            return true;
+        this._endPractice('gone');
+        let chat = this._dots.chats.find(c => c.sessionId === session);
+        if (!chat) {
+            chat = this._dots.add(new Chat('Meet Will', session));
+            this._setState(chat, ChatState.SEEN);
+            this._dots.reveal(chat);
+        }
+        chat.practicing = true;
+        const id = `wisp-practice-${GLib.get_monotonic_time()}`;
+        const request = this._approvals.add(chat, {
+            practice: true,
+            request_id: id,
+            choices: ['once', 'deny'],
+            description: 'Show you how I ask\n[wisp-ask]',
+        });
+        if (!request) {
+            chat.practicing = false;
+            return false;
+        }
+        this._practice = {chat, request, before: chat.state, answer: 'waiting'};
+        this._setState(chat, ChatState.NEEDS_YOU);
+        this.tour?.practiceShown(this._approvals.actor);
+        return true;
+    }
+
+    practiceAnswer(session) {
+        const p = this._practice;
+        return p && p.chat.sessionId === session ? p.answer : 'gone';
+    }
+
+    // The practice question is over: answered ('allow' or 'deny'), or gone
+    // (a new run in its chat, or it timed out). The dot goes back to what it
+    // was.
+    _endPractice(answer) {
+        const p = this._practice;
+        if (!p || p.answer !== 'waiting')
+            return;
+        p.answer = answer;
+        p.chat.practicing = false;
+        this._approvals?.resolve(p.chat, p.request.requestId);
+        if (p.chat.state === ChatState.NEEDS_YOU && !this._approvals?.pending(p.chat))
+            this._setState(p.chat, p.before === ChatState.NEEDS_YOU ? ChatState.WORKING : p.before);
+        if (answer === 'gone')
+            this.tour?.practiceGone();
+        else
+            this.tour?.practiceAnswered(answer);
     }
 
     // The Wisp Store's Send to agent (Phase 5.02, D-5.01-5): a new chat in
@@ -1188,6 +1318,10 @@ export default class WispSpotlightExtension extends Extension {
     // keeps the question and says so: Will is still waiting, so the chat
     // stays yellow and the user can answer again (EXT-08, UX-05).
     async _answerApproval(request, choice) {
+        if (request.practice) {
+            this._endPractice(choice === 'deny' ? 'deny' : 'allow');
+            return;
+        }
         const chat = request.chat;
         const gen = this._gen;
         // true: taken; false: the question had already gone (timed out, or
@@ -1202,6 +1336,9 @@ export default class WispSpotlightExtension extends Extension {
 
     // Back to white once nothing is waiting for the user.
     _afterApproval(chat) {
+        if (this._practice?.chat === chat && this._practice.answer === 'waiting' &&
+            !this._approvals?.pending(chat))
+            this._endPractice('gone'); // it timed out
         if (chat.state === ChatState.NEEDS_YOU && !this._approvals?.pending(chat))
             this._setState(chat, ChatState.WORKING);
     }
@@ -1217,6 +1354,9 @@ export default class WispSpotlightExtension extends Extension {
         if (chat?.runId === runId)
             return;
         if (chat) {
+            if (this._practice?.chat === chat)
+                this._endPractice('gone');
+            chat.waitingForApp = false;
             this._approvals?.removeChat(chat);
             chat.startedAt = GLib.get_monotonic_time();
             chat.finishedAt = 0;
@@ -1239,6 +1379,11 @@ export default class WispSpotlightExtension extends Extension {
             const done = chat.state === ChatState.READY || chat.state === ChatState.FAILED;
             if (done && this._link.isViewing(chat.sessionId))
                 this._setState(chat, ChatState.SEEN);
+            // The tour's Meet Will chat is on screen: its white dot goes gray.
+            if (chat.waitingForApp && this._link.isViewing(chat.sessionId)) {
+                chat.waitingForApp = false;
+                this._setState(chat, ChatState.SEEN);
+            }
         }
         this._approvals?.recheck();
     }

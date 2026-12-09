@@ -17,7 +17,7 @@ import re
 
 # Parts of the extension that take the theme: the Super bar, the chat widget
 # and Will's allow/deny questions.
-THEMED = re.compile(r"^\.wisp-(spotlight|entry|results|row|footer|ghost|flying-prompt|widget|approval)\b")
+THEMED = re.compile(r"^\.wisp-(spotlight|entry|results|row|footer|ghost|flying-prompt|widget|approval|tour)\b")
 # Inside those, the widget's own status dots keep their colours.
 UNTHEMED = re.compile(r"\.wisp-widget-dot-")
 
