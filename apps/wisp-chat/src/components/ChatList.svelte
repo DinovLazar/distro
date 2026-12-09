@@ -8,6 +8,7 @@
   // chats stay on top, and a chat in a project shows the project's name.
   // With `only`, the list is one project's chats (its page in the panel).
   import { onMount, tick, untrack } from "svelte";
+  import { forgetChatName } from "../lib/chatlinks";
   import { asEngineError, chatsById, deleteChat, listChats, pinChat, renameChat, type ChatSummary } from "../lib/engine";
   import { shellStates, type DotState } from "../lib/link";
   import { chatName, chatPreview, sourceLabel, whenLabel } from "../lib/chats";
@@ -213,6 +214,7 @@
     chat.title = title;
     try {
       await renameChat(chat.id, title);
+      forgetChatName(chat.id);
       onChanged();
     } catch (e) {
       chat.title = before;
@@ -248,6 +250,7 @@
     menu = null;
     try {
       await deleteChat(chat.id);
+      forgetChatName(chat.id);
       chats = chats.filter((c) => c.id !== chat.id);
       refocus(chat.id, "open", at); // gone: the next chat takes focus
       onDeleted(chat.id);

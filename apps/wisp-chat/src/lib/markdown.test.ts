@@ -3,7 +3,7 @@
 // form or load anything. Run with `npm test`.
 import DOMPurify from "dompurify";
 import { describe, expect, test } from "vitest";
-import { keepSafeAttributes, markdownToHtml, PURIFY, renderMarkdown } from "./markdown";
+import { chatLinkId, keepSafeAttributes, markdownToHtml, PURIFY, renderMarkdown, sessionLinkId } from "./markdown";
 
 const HOSTILE: Record<string, string> = {
   style: "Some text first.\n\n<style>.deny::after { content: 'Allow once' } .deny { background: blue }</style>",
@@ -281,5 +281,47 @@ describe("renderMarkdown", () => {
     expect(html).toMatch(/<a href="https:\/\/example\.com\/" title="https:\/\/example\.com\/">ok<\/a>/);
     expect(html).not.toMatch(/javascript:|href="\/x"/);
     expect(html).toMatch(/<input[^>]*type="checkbox"/);
+  });
+});
+
+// Will's links to old chats (Phase 6.04, D-6.04-1).
+describe("chat links", () => {
+  test("a bare reference becomes a link to the chat, profile or not", () => {
+    const html = markdownToHtml("See @session:default/20261209_141002_ab12cd. And @session:wisp-1765-0a1b: done.");
+    expect(html).toContain('<a href="#wisp-chat:20261209_141002_ab12cd">@session:default/20261209_141002_ab12cd</a>.');
+    expect(html).toContain('<a href="#wisp-chat:wisp-1765-0a1b">@session:wisp-1765-0a1b</a>: done.');
+  });
+
+  test("a link Will named keeps his words", () => {
+    const html = markdownToHtml("Read [the garden chat](@session:default/abc_1).");
+    expect(html).toContain('<a href="#wisp-chat:abc_1">the garden chat</a>');
+  });
+
+  test("code stays code, and odd ids are no link", () => {
+    expect(markdownToHtml("`@session:default/abc`")).not.toContain("<a");
+    expect(markdownToHtml("@session:<script>")).not.toContain("wisp-chat");
+    expect(markdownToHtml('@session:a"onclick=x')).not.toContain('"onclick');
+  });
+
+  test("sessionLinkId and chatLinkId read only plain ids", () => {
+    expect(sessionLinkId("@session:default/abc")).toBe("abc");
+    expect(sessionLinkId("@session:abc.")).toBeNull();
+    expect(sessionLinkId("@session:abc def")).toBeNull();
+    expect(chatLinkId("#wisp-chat:abc-1")).toBe("abc-1");
+    expect(chatLinkId("#wisp-chat:a/b")).toBeNull();
+    expect(chatLinkId("https://x.example/#wisp-chat:a")).toBeNull();
+  });
+
+  test("the hook keeps a chat link and says what it does", () => {
+    const a = document.createElement("a");
+    a.setAttribute("href", "#wisp-chat:abc_1");
+    a.setAttribute("title", "words the answer chose");
+    keepSafeAttributes(a);
+    expect(a.getAttribute("href")).toBe("#wisp-chat:abc_1");
+    expect(a.getAttribute("title")).toBe("Open this chat");
+    const other = document.createElement("a");
+    other.setAttribute("href", "#elsewhere");
+    keepSafeAttributes(other);
+    expect(other.hasAttribute("href")).toBe(false);
   });
 });

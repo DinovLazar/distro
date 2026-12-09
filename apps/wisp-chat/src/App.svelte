@@ -999,7 +999,7 @@
           {#if turn.role === "user"}
             <UserMessage {turn} fresh={turn.id >= liveFrom} />
           {:else}
-            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} />
+            <WillMessage {turn} onAnswer={answer} fresh={turn.id >= liveFrom} onNote={note} onOpenChat={pick} />
           {/if}
         {/each}
         {#if introStep && !current}

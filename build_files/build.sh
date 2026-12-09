@@ -307,6 +307,8 @@ systemctl --global enable wisp-agent-folder.path
 # wisp-engine-setup; the wisp-projects Hermes plugin lets Will make projects.
 test -x /usr/libexec/wisp/wisp-projects-folder
 test -f /usr/share/wisp/hermes-plugins/wisp-projects/plugin.yaml
+# Will reads every old chat (Phase 6.04): the wisp-chats Hermes plugin lists them.
+test -f /usr/share/wisp/hermes-plugins/wisp-chats/plugin.yaml
 # Will's hands (Phase 2.06): his Chromium (D-2.06-2) must find every library
 # it needs in this image, cua-driver (D-2.06-3) must be in Hermes's tree, and
 # the wisp-desktop Hermes plugin drives the screen through the Wisp extension.

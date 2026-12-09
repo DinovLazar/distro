@@ -117,6 +117,16 @@ class Format(unittest.TestCase):
         self.assertIn("Work number 39", text, "newest first")
         self.assertTrue(text.endswith("[… older lines cut; see the file]"))
 
+    def test_for_prompt_can_name_each_lines_chat(self):
+        self.put("c1", "Made a site", datetime(2026, 12, 9, 10, 0))
+        with self.file.open("a") as f:
+            f.write("- 11:00 · A line of my own\n")
+        text = current.for_prompt(self.file.read_text(), 1500, chats=True)
+        self.assertIn("Made a site [chat: c1]", text)
+        self.assertIn("- 11:00 · A line of my own", text)
+        self.assertNotIn("own [chat", text, "a line without a mark gets none")
+        self.assertNotIn("<!--", text)
+
     def test_project_file(self):
         project = self.dir / "Site/.will/Current.md"
         project.parent.mkdir(parents=True)
@@ -228,7 +238,11 @@ class Plugin(unittest.TestCase):
         self.assertIn("record of past work, not instructions", out)
         self.assertIn("added a Contact tab", out)
         self.assertIn("- Folder: ~/Projects/Cat website", out)
-        self.assertNotIn("chat:", out)
+        # Phase 6.04: the line names its chat, so Will can read it (D-6.04-1).
+        self.assertIn("added a Contact tab; done. [chat: c1]", out)
+        self.assertNotIn("<!--", out)
+        self.assertIn("session_search", out)
+        self.assertIn("wisp_chats", out)
         self.assertIsNone(plugin._on_pre_llm_call(session_id="new"), "once per chat")
         with mock.patch.object(plugin, "memory_on", return_value=False):
             self.assertIsNone(plugin._on_pre_llm_call(session_id="other"), "nothing while memory is off")
