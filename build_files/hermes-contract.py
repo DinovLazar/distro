@@ -52,6 +52,12 @@ keep it in step with the code, and walk it at every bump.
     or one the key can't be added to (a flow-style top level) is left as it
     is and the step fails, so it runs again at the next start.
 
+(k) wisp-engine-setup's default step 4 (D-2.06-5): `hermes tools enable
+    --platform api_server computer_use` works, and afterwards the API
+    server's tools (what the Wisp app and the Super bar get) are the ones
+    before plus computer_use: nothing Will had is lost, Wisp's plugins
+    included.
+
 Usage: hermes-contract.py --plugins /usr/share/wisp/hermes-plugins
 Needs HERMES_HOME set to a missing or empty folder; it never touches a real one.
 """
@@ -740,6 +746,53 @@ def check_phone_step(base: Path, env: dict) -> None:
                        "refused": "nothing written; the step runs again"}[want])
 
 
+# (k) ------------------------------------------------------------------------
+
+API_SERVER_TOOLS_CODE = """
+import json
+from hermes_cli.plugins import discover_plugins
+discover_plugins()
+from hermes_cli.config import load_config
+from tools.toolsets import _get_platform_tools
+print(json.dumps(sorted(_get_platform_tools(load_config(), "api_server"))))
+"""
+
+
+def check_api_server_tools(base: Path, plugins: list[Path], names: list[str], env: dict) -> None:
+    home = base / "api-server-tools"
+    (home / "plugins").mkdir(parents=True)
+    for plugin in plugins:
+        (home / "plugins" / plugin.name).symlink_to(plugin)
+    (home / "config.yaml").write_text(wisp_config(names), encoding="utf-8")
+    run_env = {**env, "HERMES_HOME": str(home), "PYTHONDONTWRITEBYTECODE": "1"}
+
+    def toolsets() -> set[str]:
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", API_SERVER_TOOLS_CODE], env=run_env,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+        if r.returncode != 0:
+            raise RuntimeError(" | ".join((r.stdout + r.stderr).strip().splitlines()[-6:]))
+        return set(json.loads(r.stdout.strip().splitlines()[-1]))
+
+    before = toolsets()
+    if "computer_use" in before:
+        ok("api server tools before", "computer_use already on (Hermes changed its default)")
+    else:
+        ok("api server tools before", f"{len(before)} toolsets, no computer_use")
+    r = subprocess.run([str(HERMES_BIN), "tools", "enable", "--platform", "api_server", "computer_use"],
+                       env=run_env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        fail("api server computer_use", f"exit {r.returncode}: " + " | ".join((r.stdout + r.stderr).strip().splitlines()[-6:]))
+        return
+    after = toolsets()
+    lost = sorted(before - after)
+    if "computer_use" not in after:
+        fail("api server computer_use", f"still off after the step: {sorted(after)}")
+    elif lost:
+        fail("api server computer_use", f"the step turned off {lost}")
+    else:
+        ok("api server computer_use", f"on, with the {len(before)} toolsets before")
+
+
 # ----------------------------------------------------------------------------
 
 def main() -> int:
@@ -790,6 +843,7 @@ def main() -> int:
     run_check("strangers", check_dm_read, home, env)  # after: it loads the plugins in a process of its own
     run_check("migration", check_migration, scratch, plugins, names, env)
     run_check("phone step", check_phone_step, scratch, env)
+    run_check("api server tools", check_api_server_tools, scratch, plugins, names, env)
 
     failed = [r for r in RESULTS if r[0] == "FAIL"]
     if failed:
