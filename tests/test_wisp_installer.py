@@ -165,11 +165,78 @@ class Build(unittest.TestCase):
     def test_setup_parses(self):
         subprocess.run(["bash", "-n", str(INSTALLER / "setup.sh")], check=True)
 
+    def test_setup_installs_the_bootc_wrapper(self):
+        setup = (INSTALLER / "setup.sh").read_text(encoding="utf-8")
+        self.assertIn("mv /usr/bin/bootc /usr/libexec/wisp-installer/bootc-real", setup)
+        self.assertIn("install -m 0755 /usr/libexec/wisp-installer/bootc /usr/bin/bootc", setup)
+
     def test_workflow_watches_the_installer(self):
         wf = WORKFLOW.read_text(encoding="utf-8")
         for path in ("'installer/**'", "'system_files/usr/share/plymouth/themes/wisp/**'",
                      "'.github/workflows/build-installer.yml'"):
             self.assertIn(path, wf)
+
+
+class BootcWrapper(unittest.TestCase):
+    """installer/files/usr/libexec/wisp-installer/bootc (D-7.05-5).
+
+    The mounts need root, so the VM install is the real test; these check
+    that it parses, hands every other command to bootc unchanged, and keeps
+    the pieces bootc's empty-root check and the cleanup rely on."""
+
+    WRAPPER = FILES / "usr/libexec/wisp-installer/bootc"
+
+    def setUp(self):
+        self.text = self.WRAPPER.read_text(encoding="utf-8")
+
+    def test_parses_and_is_executable(self):
+        subprocess.run(["bash", "-n", str(self.WRAPPER)], check=True)
+        self.assertTrue(self.WRAPPER.stat().st_mode & 0o111)
+
+    def test_bind_mounts(self):
+        self.assertIn("REAL=/usr/libexec/wisp-installer/bootc-real", self.text)
+        # Not in a private namespace: bootc would mount PID 1's /var/tmp back.
+        self.assertNotIn("unshare", self.text)
+        # Onto itself, so bootc sees a mount point in the empty root.
+        self.assertIn('mount --bind "$scratch" "$scratch"', self.text)
+        self.assertIn('mount --bind "$scratch" /var/tmp', self.text)
+        self.assertIn('scratch="${target%/}/.wisp-install-tmp"', self.text)
+        self.assertIn("trap cleanup EXIT", self.text)
+
+    def _run(self, args, tmp):
+        fake = Path(tmp) / "bootc-real"
+        fake.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 7\n', encoding="utf-8")
+        fake.chmod(0o755)
+        wrapper = Path(tmp) / "bootc"
+        wrapper.write_text(self.text.replace(
+            "REAL=/usr/libexec/wisp-installer/bootc-real", f"REAL={fake}"), encoding="utf-8")
+        wrapper.chmod(0o755)
+        return subprocess.run([str(wrapper), *args], capture_output=True, text=True)
+
+    def test_other_commands_pass_through(self):
+        import tempfile
+        cases = [
+            ["--version"],
+            ["status", "--json"],
+            ["install", "to-disk", "/dev/sda"],
+            ["install", "to-filesystem"],
+            # A target that is not a mount point: plain bootc, nothing made.
+            ["install", "to-filesystem", "--stateroot=default", "relative/path"],
+        ]
+        for args in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                r = self._run(args, tmp)
+                self.assertEqual(r.returncode, 7, (args, r.stderr))
+                self.assertEqual(r.stdout.splitlines(), args)
+
+    def test_not_a_mount_point_passes_through(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as target:
+            args = ["install", "to-filesystem", "--stateroot=default", target]
+            r = self._run(args, tmp)
+            self.assertEqual(r.returncode, 7, r.stderr)
+            self.assertEqual(r.stdout.splitlines(), args)
+            self.assertFalse((Path(target) / ".wisp-install-tmp").exists())
 
 
 if __name__ == "__main__":
