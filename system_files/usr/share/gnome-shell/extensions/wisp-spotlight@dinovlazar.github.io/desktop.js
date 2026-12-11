@@ -165,6 +165,17 @@ function keyvalFor(name) {
     return Clutter[`KEY_${alias}`] ?? 0;
 }
 
+// The input seat Will's virtual pointer and keyboard live on. GNOME 51 (Fedora
+// 45) dropped Clutter.get_default_backend(), which made enable() throw and
+// left Super with GNOME's overview: the backend now comes from the stage's
+// Clutter context. The old call stays for the GNOME 46 shell the headless
+// tests run.
+function defaultSeat() {
+    const backend = global.stage.get_context?.()?.get_backend() ??
+        Clutter.get_default_backend();
+    return backend.get_default_seat();
+}
+
 export class DesktopControl {
     /**
      * @param {object} host - the extension: stopWill() ends every run Will
@@ -174,7 +185,7 @@ export class DesktopControl {
         this._host = host;
         this._prefixes = [...ENGINE_PREFIXES,
             ...(GLib.getenv('WISP_DESKTOP_CALLERS') ?? '').split(':').filter(p => p.startsWith('/'))];
-        const seat = Clutter.get_default_backend().get_default_seat();
+        const seat = defaultSeat();
         this._pointer = seat.create_virtual_device(Clutter.InputDeviceType.POINTER_DEVICE);
         this._keyboard = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
         this._pausedUntil = 0;

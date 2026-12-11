@@ -540,3 +540,12 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | Exports | `distrobox-export --app <desktop file> --export-label "(Ubuntu)"` into `~/.local/share/applications/<box>-<file>`; `--bin <path> --export-path ~/.local/share/wisp/boxes/bin` (end of PATH) | D-1.05-2 |
 | State | `~/.local/share/wisp/boxes/<box>/state.json` (container id, what the box held when made, what it exported) | D-1.05-2 |
 | Tested against | `python3 -m unittest discover -s tests`: 491 OK (17 skipped), with fake podman and distrobox; box-state.sh against Ubuntu 24.04's real apt-mark and dpkg; the terminal names in bash. Real boxes only in the VM (the cloud can't reach the registries) | |
+
+
+## 10 Dec 2026: GNOME Shell 51 check for the spotlight
+
+| Item | Value | Ref |
+|---|---|---|
+| GNOME Shell in Fedora 45 | 51.1 (mutter 51.1, gjs 1.90.2) | |
+| Removed in GNOME 51, used by the spotlight | `Clutter.get_default_backend()` (now `global.stage.get_context().get_backend()`), `Clutter.Settings.get_default()` (now `global.stage.get_context().get_settings()`); old calls kept only as fallback for GNOME 46 | `tests/test_wisp_gnome51.py` |
+| Headless check | `quay.io/fedora/fedora:45` + gnome-shell + python3-dbusmock (logind template on a system bus), `gnome-shell --headless --wayland --no-x11 --unsafe-mode --virtual-monitor 1280x800` in `dbus-run-session`, Super tap by `global.display.emit('overlay-key')` over `org.gnome.Shell.Eval` | |

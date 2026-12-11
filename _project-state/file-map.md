@@ -143,6 +143,7 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - tests/test_wisp_engine_setup.py — tests for wisp-engine-setup (the approval key, enabling the safety plugin, the Phone chat defaults of D-4.04-8) and wisp-engine-check (D-4.03-7)
 - tests/test_wisp_contrast.py — checks the design tokens' contrast (D-7.02-9), white text on the shell's coloured fills, that no app page fades text with opacity, and that tokens.css matches tokens.json
 - tests/test_wisp_shell_keys.py — checks the spotlight extension's schema (the Super+Y `answer-will` shortcut), that the popup's keyboard lands on Deny only, pt font sizes in the shell, the High Contrast sheet and the Super double tap reading the system double-click time (D-2.05-9, D-2.02-3)
+- tests/test_wisp_gnome51.py — checks the shell extensions call `Clutter.get_default_backend()` and `Clutter.Settings.get_default()` (removed in GNOME 51) only as a fallback after the stage's Clutter context, and that the spotlight targets GNOME 51
 - tests/test_wisp_engine_migrate.py — tests for wisp-engine-migrate and wisp-engine-setup's numbered default steps (GAP1-01, GAP1-02, GAP1-06, GAP1-V02)
 - tests/test_wisp_autonomy_args.py — the safety rules fail closed when a tool's argument is missing or renamed, and the snapshot and backup folders count as secrets (GAP1-V01)
 - tests/test_wisp_update_check.py — tests for wisp-update-check (D-1.02-3, D-1.02-4)

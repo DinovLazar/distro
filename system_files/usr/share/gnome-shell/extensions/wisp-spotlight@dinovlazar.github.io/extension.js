@@ -114,6 +114,15 @@ function scaleFactor() {
     return St.ThemeContext.get_for_stage(global.stage).scale_factor;
 }
 
+// Clutter's settings (the double-click time). GNOME 51 dropped
+// Clutter.Settings.get_default(), which threw on every Super tap: they now
+// come from the stage's Clutter context. The old call stays for the GNOME 46
+// shell the headless tests run.
+function clutterSettings() {
+    return global.stage.get_context?.()?.get_settings() ??
+        Clutter.Settings.get_default();
+}
+
 // ---------------------------------------------------------------------------
 // Super key: take over GNOME's overlay-key handler, give it back on disable.
 
@@ -1030,7 +1039,7 @@ export default class WispSpotlightExtension extends Extension {
         // The system double-click time, read each time: the user can
         // change it in Settings (D-2.02-3).
         const now = GLib.get_monotonic_time() / 1000;
-        const doubleTap = now - this._lastTap < Clutter.Settings.get_default().double_click_time;
+        const doubleTap = now - this._lastTap < clutterSettings().double_click_time;
         this._lastTap = doubleTap ? 0 : now;
 
         if (doubleTap) {
