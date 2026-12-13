@@ -6,6 +6,11 @@
 // app (Phase 3.02, see link.js). Look: the "calm list" the user picked
 // (D-2.04-2). When Will's safety rules are off, a row at the top says so
 // (D-4.03-7).
+//
+// A right-click on a chat (or on its dot in the top bar, or the Menu key on
+// a row) shows that chat's actions in the same card: Open, Rename, Pin to
+// the top, Stop, Remove from the top bar and Delete (the user, 13 Dec). The
+// extension does them (its `actions` object), through Will's engine.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -201,6 +206,25 @@ export class ChatWidget {
         this._section = new PopupMenu.PopupMenuSection();
         menu.addMenuItem(this._section);
 
+        // One chat's actions, shown instead of the list (showActions()).
+        this.actions = null; // set by the extension: open, rename, pin, ...
+        this._actionsFor = null; // the chat whose actions show, or null
+        this._actionsSection = new PopupMenu.PopupMenuSection();
+        this._actionsSection.actor.visible = false;
+        // A menu closes when any of its rows is pressed. Rows that only
+        // move between the actions (Rename…, Delete chat…, Back) keep it
+        // open: they set _stay, and this skips the close once.
+        this._stay = false;
+        const section = this._actionsSection;
+        section.itemActivated = params => {
+            if (this._stay) {
+                this._stay = false;
+                return;
+            }
+            Object.getPrototypeOf(section).itemActivated.call(section, params);
+        };
+        menu.addMenuItem(this._actionsSection);
+
         // Always under the list: everything else lives in the harness app.
         // [Show all chats  7]                                   >
         this._showAll = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-more'});
@@ -236,14 +260,251 @@ export class ChatWidget {
                 this._startTick();
             } else {
                 this._stopTick();
+                // Next time it opens on the list again.
+                this._showList();
             }
         });
+
+        // A press anywhere outside the card closes it (the user, 13 Dec: a
+        // click elsewhere did nothing until the dots or a chat was
+        // pressed). GNOME's menus do this themselves; this makes sure, on
+        // every GNOME version. While the card is open it holds the
+        // pointer, so presses outside reach the card first. The dots
+        // themselves are left to the top bar button, which toggles it.
+        this._outsideId = menu.actor.connect('captured-event', (_a, event) => {
+            const type = event.type();
+            if (type !== Clutter.EventType.BUTTON_PRESS && type !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            const target = global.stage.get_event_actor(event);
+            if (!this._menu.isOpen || this._inside(target))
+                return Clutter.EVENT_PROPAGATE;
+            // A right-click on a dot shows that chat's actions; any other
+            // press on the dots closes the card, as a press elsewhere does.
+            if (this.dotsActor?.contains(target) && type === Clutter.EventType.BUTTON_PRESS &&
+                event.get_button() === Clutter.BUTTON_SECONDARY) {
+                const chat = this.chatAtPointer?.();
+                if (chat) {
+                    this.showActions(chat);
+                    return Clutter.EVENT_STOP;
+                }
+            }
+            this._menu.close();
+            return Clutter.EVENT_STOP;
+        });
+        // GNOME's own handling closes the card on any press outside it,
+        // the dots included; with this, a press on the dots comes to the
+        // handler above, which closes it too, or shows a dot's actions.
+        const box = menu.actor;
+        const proto = Object.getPrototypeOf(box);
+        box.contains = actor => proto.contains.call(box, actor) ||
+            (this.dotsActor?.contains(actor) ?? false);
+        this._boxContains = box;
+    }
+
+    // Inside the card itself (not the dots).
+    _inside(actor) {
+        const box = this._menu.actor;
+        return Object.getPrototypeOf(box).contains.call(box, actor);
+    }
+
+    // --- One chat's actions (right-click) --------------------------------
+
+    // Show `chat`'s actions in the card, opening it if needed.
+    showActions(chat) {
+        if (this._destroyed || !chat || !this.actions)
+            return;
+        if (!this._menu.isOpen)
+            this._menu.open();
+        this._actionsFor = chat;
+        this._buildActions(chat);
+        this._section.actor.visible = false;
+        this._showAll.visible = false;
+        this._safety.visible = false;
+        this._actionsSection.actor.visible = true;
+        // The keyboard goes to the first action, like opening a menu.
+        const first = this._actionsSection._getMenuItems().find(i => i.reactive);
+        first?.grab_key_focus();
+    }
+
+    _showList() {
+        if (this._actionsFor === null && !this._actionsSection.actor.visible)
+            return;
+        this._actionsFor = null;
+        this._actionsGen = (this._actionsGen ?? 0) + 1;
+        this._actionsSection.actor.visible = false;
+        this._actionsSection.removeAll();
+        this._section.actor.visible = true;
+        this._showAll.visible = true;
+        this._safety.visible = this._safetyOff ?? false;
+    }
+
+    // A plain row: an icon and a label, like the chat rows.
+    _actionRow(label, iconName, onActivate, {danger = false, stay = false} = {}) {
+        const item = new PopupMenu.PopupBaseMenuItem({
+            style_class: `wisp-widget-row wisp-widget-action${danger ? ' wisp-widget-action-danger' : ''}`,
+        });
+        item._ornamentIcon?.hide();
+        item.add_child(new St.Icon({
+            icon_name: iconName,
+            style_class: 'wisp-widget-action-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const text = new St.Label({
+            text: label,
+            style_class: 'wisp-widget-action-label',
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        item.add_child(text);
+        item.label_actor = text;
+        item.connect('activate', () => {
+            if (stay) {
+                // The card stays open, and the rows change once this
+                // press is done with (the row goes away with them).
+                this._stay = true;
+                GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                    if (!this._destroyed && this._menu.isOpen)
+                        onActivate(item, text);
+                    return GLib.SOURCE_REMOVE;
+                });
+            } else {
+                onActivate(item, text);
+            }
+        });
+        this._actionsSection.addMenuItem(item);
+        return {item, text};
+    }
+
+    _buildActions(chat) {
+        const a = this.actions;
+        const section = this._actionsSection;
+        section.removeAll();
+        const gen = this._actionsGen = (this._actionsGen ?? 0) + 1;
+
+        //  <  Tidy Downloads
+        //     Working…
+        const back = new PopupMenu.PopupBaseMenuItem({style_class: 'wisp-widget-row wisp-widget-action-back'});
+        back._ornamentIcon?.hide();
+        back.add_child(new St.Icon({
+            icon_name: 'go-previous-symbolic',
+            style_class: 'wisp-widget-action-icon',
+            y_align: Clutter.ActorAlign.CENTER,
+        }));
+        const titles = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL,
+            x_expand: true,
+            y_align: Clutter.ActorAlign.CENTER,
+        });
+        const title = new St.Label({style_class: 'wisp-widget-chat', text: capitalise(chat.title)});
+        title.clutter_text.ellipsize = 3;
+        titles.add_child(title);
+        titles.add_child(new St.Label({style_class: 'wisp-widget-status', text: describe(chat).status}));
+        back.add_child(titles);
+        back.label_actor = title;
+        back.accessible_name = `Back to all chats. ${rowName(chat)}`;
+        back.connect('activate', () => {
+            this._stay = true;
+            GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+                if (!this._destroyed && this._menu.isOpen) {
+                    this._showList();
+                    this.refresh();
+                }
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        section.addMenuItem(back);
+        section.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        this._actionRow('Open chat', 'go-next-symbolic', () => a.open(chat));
+        this._actionRow('Rename…', 'document-edit-symbolic', () => this._askName(chat), {stay: true});
+        const pin = this._actionRow('Pin to the top', 'view-pin-symbolic', () => {
+            a.pin(chat, !pin.pinned);
+        });
+        pin.pinned = false;
+        // Whether it is pinned now comes from Will's engine.
+        a.isPinned(chat).then(pinned => {
+            if (this._destroyed || this._actionsGen !== gen || this._actionsFor !== chat)
+                return;
+            pin.pinned = pinned;
+            pin.text.text = pinned ? 'Unpin' : 'Pin to the top';
+        }).catch(() => {});
+        if (chat.state === 'working' || chat.state === 'needs-you') {
+            this._actionRow('Stop Will', 'media-playback-stop-symbolic', () => {
+                a.stop(chat);
+            });
+        } else {
+            this._actionRow('Remove from the top bar', 'window-close-symbolic', () => {
+                a.dismiss(chat);
+            });
+        }
+        this._actionRow('Delete chat…', 'user-trash-symbolic', () => this._askDelete(chat), {danger: true, stay: true});
+    }
+
+    // Rename: a field in place of the actions. Enter saves, Escape closes.
+    _askName(chat) {
+        const section = this._actionsSection;
+        section.removeAll();
+        this._actionsGen = (this._actionsGen ?? 0) + 1;
+        const item = new PopupMenu.PopupBaseMenuItem({
+            style_class: 'wisp-widget-row wisp-widget-rename',
+            activate: false,
+            can_focus: false,
+        });
+        item._ornamentIcon?.hide();
+        const entry = new St.Entry({
+            style_class: 'wisp-widget-rename-entry',
+            text: chat.title,
+            hint_text: 'Chat name',
+            can_focus: true,
+            x_expand: true,
+            accessible_name: 'New name for the chat',
+        });
+        item.add_child(entry);
+        section.addMenuItem(item);
+        const save = () => {
+            const name = entry.text.replace(/\s+/g, ' ').trim();
+            if (name && name !== chat.title)
+                this.actions.rename(chat, name);
+            this._menu.close();
+        };
+        entry.clutter_text.connect('activate', save);
+        this._actionRow('Save name', 'object-select-symbolic', save);
+        this._actionRow('Cancel', 'go-previous-symbolic', () => this._buildActions(chat), {stay: true});
+        entry.grab_key_focus();
+        entry.clutter_text.set_selection(0, -1);
+    }
+
+    // Delete: asked once more, as it can't be undone.
+    _askDelete(chat) {
+        const section = this._actionsSection;
+        section.removeAll();
+        this._actionsGen = (this._actionsGen ?? 0) + 1;
+        const note = new PopupMenu.PopupBaseMenuItem({
+            style_class: 'wisp-widget-row wisp-widget-confirm',
+            reactive: false,
+            can_focus: false,
+        });
+        note._ornamentIcon?.hide();
+        const words = new St.Label({
+            style_class: 'wisp-widget-confirm-label',
+            text: `Delete “${capitalise(chat.title)}” for good? Its messages go too.`,
+            x_expand: true,
+        });
+        words.clutter_text.line_wrap = true;
+        note.add_child(words);
+        section.addMenuItem(note);
+        this._actionRow('Delete', 'user-trash-symbolic', () => {
+            this.actions.delete(chat);
+        }, {danger: true});
+        const keep = this._actionRow('Keep it', 'go-previous-symbolic', () => this._buildActions(chat), {stay: true});
+        keep.item.grab_key_focus();
     }
 
     // Show or hide the "safety rules are off" row (D-4.03-7). The dots stay
     // as they are; only the widget says it.
     setSafetyOff(off) {
-        this._safety.visible = off;
+        this._safetyOff = off;
+        this._safety.visible = off && this._actionsFor === null;
     }
 
     // The rows are built once and then updated in place. They are built
@@ -254,6 +515,10 @@ export class ChatWidget {
         if (this._destroyed || !this._menu.isOpen)
             return;
         const chats = this._getChats().reverse(); // newest first
+        // The chat whose actions show has gone (deleted, or its dot left):
+        // back to the list.
+        if (this._actionsFor && !chats.includes(this._actionsFor))
+            this._showList();
         const parts = countStates(chats, SHOWN_ORDER).map(([state, n]) => SHORT_WORDS[state](n));
         setText(this._summary, parts.length ? parts.join(' · ') : 'All caught up');
 
@@ -323,6 +588,27 @@ export class ChatWidget {
         this._updateRow(row, chat);
         // The chat this row shows now, not the one it was built for.
         item.connect('activate', () => this._onChatClicked(row.chat));
+        // A right-click, or the Menu key or Shift+F10, shows the chat's
+        // actions. Caught on the way down, before the row's own click
+        // handling, which takes any button as a click.
+        item.connect('captured-event', (_a, event) => {
+            const type = event.type();
+            if ((type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.BUTTON_RELEASE) &&
+                event.get_button() === Clutter.BUTTON_SECONDARY) {
+                if (type === Clutter.EventType.BUTTON_PRESS)
+                    this.showActions(row.chat);
+                return Clutter.EVENT_STOP;
+            }
+            if (type === Clutter.EventType.KEY_PRESS) {
+                const key = event.get_key_symbol();
+                const shift = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
+                if (key === Clutter.KEY_Menu || (shift && key === Clutter.KEY_F10)) {
+                    this.showActions(row.chat);
+                    return Clutter.EVENT_STOP;
+                }
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
         return row;
     }
 
@@ -378,6 +664,12 @@ export class ChatWidget {
         this._destroyed = true;
         this._stopTick();
         this._menu.disconnect(this._openId);
+        if (this._outsideId)
+            this._menu.actor.disconnect(this._outsideId);
+        this._outsideId = 0;
+        if (this._boxContains)
+            delete this._boxContains.contains;
+        this._boxContains = null;
         this._rows.clear();
     }
 }

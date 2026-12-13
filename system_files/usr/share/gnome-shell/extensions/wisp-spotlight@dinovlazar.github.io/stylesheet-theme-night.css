@@ -136,6 +136,35 @@
   color: #959AA6 !important;
 }
 
+.wisp-widget-action-icon {
+  color: #A3A7B3 !important;
+}
+
+.wisp-widget-action-label {
+  color: #ECEEF3 !important;
+}
+
+.wisp-widget-action-danger .wisp-widget-action-label,
+.wisp-widget-action-danger .wisp-widget-action-icon {
+  color: #FF8A7A !important;
+}
+
+.wisp-widget-rename-entry {
+  color: #ECEEF3 !important;
+  background-color: #222631 !important;
+  border: 1px solid #2A2E38 !important;
+  caret-color: #7D90FF !important;
+  selection-background-color: rgba(125, 144, 255, 0.25) !important;
+}
+
+.wisp-widget-rename-entry:focus {
+  border: 1px solid #7D90FF !important;
+}
+
+.wisp-widget-confirm-label {
+  color: #ECEEF3 !important;
+}
+
 .wisp-widget .wisp-widget-more {
   border-top: 1px solid #2A2E38 !important;
 }

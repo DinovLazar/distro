@@ -154,6 +154,26 @@ export class Dots {
             if (!this.button.menu.isOpen && !Main.sessionMode.isLocked)
                 this.button.menu.open();
         });
+        // A right-click on a dot shows that chat's actions in the widget
+        // (the user, 13 Dec). While the widget is open the widget sees the
+        // press first (widget.js); this is for when it is closed. Caught on
+        // the way down, before the button's own click opens the list.
+        this.widget.dotsActor = this.button;
+        this.widget.chatAtPointer = () => this._chatAtPointer();
+        this.button.connect('captured-event', (_b, event) => {
+            const type = event.type();
+            if ((type !== Clutter.EventType.BUTTON_PRESS && type !== Clutter.EventType.BUTTON_RELEASE) ||
+                event.get_button() !== Clutter.BUTTON_SECONDARY || Main.sessionMode.isLocked)
+                return Clutter.EVENT_PROPAGATE;
+            if (type === Clutter.EventType.BUTTON_PRESS) {
+                const chat = this._chatAtPointer();
+                if (chat)
+                    this.widget.showActions(chat);
+                else if (!this.button.menu.isOpen)
+                    this.button.menu.open();
+            }
+            return Clutter.EVENT_STOP;
+        });
         // Into the top bar: if that or anything below throws, take it all
         // down again, since disable() never gets a half-built Dots (EXT-27).
         try {
@@ -190,6 +210,30 @@ export class Dots {
 
     get chats() {
         return [...this._chats];
+    }
+
+    // The chat whose dot is under the pointer, or nearest to it within a few
+    // pixels (the dots are small), or null.
+    _chatAtPointer() {
+        const [px, py] = global.get_pointer();
+        const slack = 6 * St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        let best = null;
+        let bestDistance = Infinity;
+        for (const chat of this._chats) {
+            const dot = this._dots.get(chat.id);
+            if (!dot?.get_parent() || !dot.mapped || !dot._wispRevealed)
+                continue;
+            const [x, y] = dot.get_transformed_position();
+            const [w, h] = dot.get_transformed_size();
+            const dx = Math.max(x - px, 0, px - (x + w));
+            const dy = Math.max(y - py, 0, py - (y + h));
+            const distance = Math.hypot(dx, dy);
+            if (distance <= slack && distance < bestDistance) {
+                best = chat;
+                bestDistance = distance;
+            }
+        }
+        return best;
     }
 
     // Add a chat. Its dot starts invisible so the fly animation can aim at

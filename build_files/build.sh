@@ -155,6 +155,18 @@ rounded-window-corners@fxgn 26 78149 5c9e7b1b3def34c7fabb2054bb128a65394017eadd9
 Bluetooth-Battery-Meter@maniacx.github.com 50 77299 63b743e2b2eab1c2eaa07a1c4af81e851f61a9a17c55fdf8e1ce89ba91e8cd1a
 lockkeys@vaina.lt 72 75259 205a89ba1698c64d9f14a555c89e5020d33e2feb7f54fe7bb0244ae5958b8b54
 PINS
+# Rounded Window Corners keeps its settings in its own schemas/ folder, and
+# GNOME then never reads Wisp's defaults for it from zz0-wisp.gschema.override
+# (the Wisp app and Wisp Store stay off its list: they draw their own corners,
+# the user, 13 Dec). Its schema moves into GNOME's own folder instead, as
+# Blur my Shell's is, and the extension's own folder goes (GNOME reads an
+# extension's schemas/ folder whenever there is one).
+RWC=/usr/share/gnome-shell/extensions/rounded-window-corners@fxgn
+test -f "$RWC/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml"
+install -m 0644 "$RWC/schemas/org.gnome.shell.extensions.rounded-window-corners-reborn.gschema.xml" \
+    /usr/share/glib-2.0/schemas/
+rm -rf "$RWC/schemas"
+
 # Burn My Windows keeps its effect choice in profile files in each user's
 # ~/.config, not in GNOME's settings; wisp-window-effects.service writes Wisp's
 # Glide profile there once (D-7.04-4).
@@ -564,6 +576,62 @@ for path in paths:
     print(f"About logo {path} <- {src}")
 if not paths:
     print("gnome-control-center names no distributor logo; Settings > About uses LOGO from os-release")
+PY
+
+# The device name (the user, 13 Dec): "wisp", not Fedora's "fedora". Two
+# places: /etc/hostname (system_files) names this PC, and os-release's
+# DEFAULT_HOSTNAME (image-info.sh) is what systemd falls back to if that file
+# is ever gone. A name the user picks in Settings > About still wins.
+grep -qx 'wisp' /etc/hostname
+
+# Firefox's start page (the user, 13 Dec): Firefox's own Home page, not
+# Fedora's start page. Fedora's Firefox sets the home page, the first-run page
+# and the after-update page to fedoraproject.org/start in its own default
+# prefs file; those three lines get Firefox's own values (about:home, and no
+# extra page on the first run or after an update, so Firefox shows its own).
+# The build stops if Fedora's start page is still named anywhere Firefox
+# reads its defaults, so a changed Fedora package can't bring it back quietly.
+python3 -I - <<'PY'
+import glob
+import re
+import sys
+
+roots = [d for d in ("/usr/lib64/firefox", "/usr/lib/firefox") if glob.glob(d)]
+if not roots:
+    sys.exit("Firefox is not in the image (D-7.01-4)")
+files = []
+for root in roots:
+    files += glob.glob(f"{root}/defaults/pref/*.js")
+    files += glob.glob(f"{root}/browser/defaults/preferences/*.js")
+    files += glob.glob(f"{root}/distribution/*.ini")
+    files += glob.glob(f"{root}/browser/distribution/*.ini")
+OURS = {
+    "browser.startup.homepage": '"about:home"',
+    "startup.homepage_welcome_url": '""',
+    "startup.homepage_override_url": '""',
+}
+line_re = re.compile(r'^(\s*(?:pref|defaultPref)\(\s*"([^"]+)"\s*,\s*)(.*?)(\);.*)$')
+changed = 0
+for path in files:
+    if not path.endswith(".js"):
+        continue
+    text = open(path, encoding="utf-8", errors="replace").read()
+    out = []
+    for line in text.splitlines(keepends=True):
+        m = line_re.match(line.rstrip("\n"))
+        if m and m.group(2) in OURS:
+            line = f"{m.group(1)}{OURS[m.group(2)]}{m.group(4)}\n"
+            changed += 1
+        out.append(line)
+    new = "".join(out)
+    if new != text:
+        open(path, "w", encoding="utf-8").write(new)
+        print(f"Firefox start page: {path}")
+for path in files:
+    text = open(path, encoding="utf-8", errors="replace").read()
+    if "fedoraproject.org/start" in text or "start.fedoraproject.org" in text:
+        sys.exit(f"{path} still opens Fedora's start page")
+print(f"Firefox start page: {changed} line(s) set to Firefox's own")
 PY
 
 # Names users' settings and data point to (GAP1-09, GAP1-14): every entry in

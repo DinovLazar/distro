@@ -149,6 +149,9 @@ wisp_lines = {
     "SUPPORT_URL": '"https://github.com/DinovLazar/distro/issues"',
     "BUG_REPORT_URL": '"https://github.com/DinovLazar/distro/issues"',
     "IMAGE_ID": "wisp",
+    # The device name systemd falls back to (the user, 13 Dec: "wisp", not
+    # "fedora"); /etc/hostname sets it too.
+    "DEFAULT_HOSTNAME": "wisp",
     "IMAGE_VERSION": image_version,
 }
 lines = [line for line in original if line.split("=", 1)[0] not in wisp_lines]

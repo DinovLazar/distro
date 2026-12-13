@@ -200,6 +200,29 @@ class Wallpaper(unittest.TestCase):
         self.assertEqual(self.m.wallpaper(self.values(**{"picture-uri": sized.as_uri()}))[0], str(self.light))
 
 
+class Blur(unittest.TestCase):
+    """The login picture is blurred smoothly, not grown back from a tiny
+    picture, which showed as soft squares (the user, 13 Dec)."""
+
+    def test_a_bright_spot_spreads_evenly_and_keeps_its_light(self):
+        m = load_helper()
+        w, h = 41, 41
+        pixels = [(0, 0, 0)] * (w * h)
+        pixels[20 * w + 20] = (255, 255, 255)
+        out = m.blur(pixels, w, h, radius=3, passes=3)
+        row = [p[0] for p in out[20 * w:21 * w]]
+        # brightest in the middle, falling off the same way on both sides
+        self.assertEqual(max(row), row[20])
+        self.assertEqual(row[20 - 4], row[20 + 4])
+        for i in range(20):
+            self.assertLessEqual(row[i], row[i + 1])
+
+    def test_ends_are_held_not_darkened(self):
+        m = load_helper()
+        pixels = [(200, 100, 50)] * (12 * 7)
+        self.assertEqual(set(m.blur(pixels, 12, 7)), {(200, 100, 50)})
+
+
 def has_pixbuf():
     try:
         import gi

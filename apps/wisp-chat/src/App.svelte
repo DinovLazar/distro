@@ -939,6 +939,23 @@
     }
   });
 
+  // The runs Will is still on in the chat on screen, handed to the taskbar
+  // dots (D-3.02-2). A dot that already follows the run stays as it is.
+  // Waits at most a second, so closing never hangs.
+  async function handOverRuns() {
+    const id = chatId;
+    if (!id) return;
+    const name = title !== "New chat" ? title : "Chat with Will";
+    const running = turns.filter(
+      (t): t is WillTurn => t.role === "will" && (t.status === "thinking" || t.status === "streaming") && !!t.runId,
+    );
+    if (!running.length) return;
+    await Promise.race([
+      Promise.all(running.map((t) => shellStarted(id, t.runId!, name))),
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]);
+  }
+
   onMount(() => {
     const cleanups: Array<() => void> = [];
     (async () => {
@@ -986,6 +1003,15 @@
     };
     window.addEventListener("keydown", onKey);
     cleanups.push(() => window.removeEventListener("keydown", onKey));
+    // Closing the window never stops Will: a chat he is still on keeps its
+    // dot in the top bar, and its answer turns it green (the user, 13 Dec).
+    // Its run is handed to the dots once more on the way out, in case the
+    // dot it got when it started went missing.
+    win
+      .onCloseRequested(async () => {
+        await handOverRuns();
+      })
+      .then((un) => cleanups.push(un));
     const syncMax = async () => (maximized = await win.isMaximized());
     syncMax();
     win.onResized(syncMax).then((un) => cleanups.push(un));

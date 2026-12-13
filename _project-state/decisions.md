@@ -1356,3 +1356,38 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** The installer's `/usr/bin/bootc` is a wrapper (`installer/files/usr/libexec/wisp-installer/bootc`, put in place by `installer/setup.sh`; Fedora's bootc moves to `/usr/libexec/wisp-installer/bootc-real`). For `bootc install to-filesystem <target>` only, it mounts `<target>/.wisp-install-tmp` over `/var/tmp` system-wide for the length of the install (not in a private namespace: bootc mounts PID 1's `/var/tmp` over its own when they differ), bind-mounts that directory onto itself so bootc's empty-root check sees a mount point, and undoes both and removes the directory afterwards. Every other bootc command goes straight through.
 - **Alternatives considered:** More VM RAM (not enough below about 20 GB); `/var/tmp` on `/boot` (2 GB, smaller than the layer); a kickstart `%pre-install` mount (Anaconda deletes non-mount entries from the target before bootc runs); splitting the big layer (helps, and would also make updates smaller, but every layer still has to fit in RAM).
 - **Consequences:** The install needs about 3.2 GB more free space on the target for a while. A first version that used a private mount namespace failed in the VM for the reason above. Splitting the unpackaged layer is worth doing separately, since updates re-download it whole.
+
+### D-7.04-16 · 2026-12-13 · The dock hides for any window that touches it
+- **Status:** Accepted (user, 13 Dec VM test: "make the dock at the bottom hide when something is on it and appear when the mouse goes low enough")
+- **Context:** D-7.04-11 picked H2, hiding only for a maximised window. In the VM the dock covered smaller windows.
+- **Decision:** Dash to Dock `intellihide-mode='ALL_WINDOWS'`: the dock slides away as soon as any window overlaps it. It comes back when the pointer reaches the bottom edge, with no push against the edge (`require-pressure-to-show=false`) and a 0.15 s delay so passing the edge by accident doesn't pop it up (Claude's defaults).
+- **Alternatives considered:** Keeping H2.
+- **Consequences:** Replaces H2 in D-7.04-11; the rest of D-7.04-11 stands. `zz0-wisp.gschema.override`.
+
+### D-7.04-17 · 2026-12-13 · Rounded window corners leave Wisp's own windows alone
+- **Status:** Accepted (Claude, technical; fix for "will app window corners are rough", 13 Dec)
+- **Context:** The Wisp app and Wisp Store are see-through, undecorated windows that draw their own 20 px corners. Rounded Window Corners Reborn (D-7.04-13) added its smaller corners and shadow on top.
+- **Decision:** The extension's `blacklist` lists the two apps (app ids and X11 program names) in `zz0-wisp.gschema.override`. `build.sh` moves the extension's schema into `/usr/share/glib-2.0/schemas/` and removes its own `schemas/` folder, since GNOME ignores overrides while an extension ships its own compiled schemas (same as Blur my Shell).
+- **Consequences:** Every other window keeps its rounded corners.
+
+### D-7.05-6 · 2026-12-13 · The PC's name is "wisp"
+- **Status:** Accepted (user, 13 Dec: "set device name to wisp instead of fedora")
+- **Decision:** `/etc/hostname` is `wisp` in the image and os-release gets `DEFAULT_HOSTNAME="wisp"` (`image-info.sh`), so the name stays wisp even where `/etc/hostname` is missing. `build.sh` checks it. os-release `ID` stays fedora (D-7.05-3).
+- **Consequences:** Installed PCs that already chose a name keep theirs; the installer or Settings > About can still change it.
+
+### D-7.05-7 · 2026-12-13 · The login wallpaper is blurred smoothly
+- **Status:** Accepted (Claude, technical; fix for "on first boot the wallpaper on the lock screen is low quality", 13 Dec)
+- **Context:** `wisp-login-background` blurred by shrinking the picture to 48×27 and stretching it back, which showed blocks and bands at 1080p.
+- **Decision:** Shrink to 192×108, run a three-pass box blur (close to a Gaussian), then scale up in two bilinear steps; JPEG quality 92. Still pure Python with GdkPixbuf, no new package.
+- **Consequences:** Same blurred look as D-7.05-2 without the blocks. Test `tests/test_wisp_boot_login.py` (Blur).
+
+### D-7.01-18 · 2026-12-13 · Firefox opens its own start page
+- **Status:** Accepted (user, 13 Dec: "Firefox startup page is fedoraproject.org/start/ make it the regular firefox screen instead")
+- **Decision:** `build.sh` sets Firefox's default `browser.startup.homepage` to `about:home` and clears the Fedora welcome and update pages in Fedora's Firefox default prefs; the build stops if any Fedora start page is left.
+- **Consequences:** New windows and the home button show Firefox's normal page. A user's own home page is kept.
+
+### D-2.04-3 · 2026-12-13 · Right-click menu on the dots and widget chats, click anywhere closes
+- **Status:** Accepted (user asked for the menu and the outside click, 13 Dec; Claude picked the items and wording)
+- **Context:** The user: "right click on widget dot and chat from widget should show a menu with options like unpin chat, delete chat, open chat, rename" and "a tap anywhere on screen should just close the widget".
+- **Decision:** Right-click (or the Menu key, or Shift+F10) on a dot or a chat in the widget shows, inside the widget: Open chat, Rename…, Pin to the top / Unpin, Stop Will (while he works or waits) or Remove from the top bar (otherwise), Delete chat… (asks first). Rename and Delete stay in the widget with a name box or a "Delete for good?" question. Changes go to Hermes's session API (`engine.js changeSession`). A press anywhere outside the widget closes it. The widget never covers one of Will's questions: while it is open the question waits, and it shows when the widget closes (`approvals.js`).
+- **Consequences:** `widget.js`, `dots.js`, `extension.js` (`_chatActions`).

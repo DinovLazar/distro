@@ -662,6 +662,11 @@ export class ApprovalPopups {
     _sync(animate = false) {
         if (this._destroyed)
             return;
+        // The widget's real state, not only what hold() last heard: a
+        // missed open-state-changed left the popup showing under the
+        // widget (the user, 13 Dec).
+        if (this._anchor.menu)
+            this._held = this._anchor.menu.isOpen;
         const want = this._current !== null && !this._held && !Main.sessionMode.isLocked;
         const shown = this.actor.visible && !this._closing;
         if (want === shown) {
@@ -753,6 +758,9 @@ export class ApprovalPopups {
     }
 
     _open(animate) {
+        // Never under the open widget (they share the spot under the dots).
+        if (this._anchor.menu?.isOpen)
+            return;
         // No screen to show it on: it waits in the queue, the dot blinks,
         // and the next monitors-changed shows it (GAP2-06).
         if (!this._place())

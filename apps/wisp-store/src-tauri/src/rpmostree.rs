@@ -19,11 +19,45 @@ const IFACE: &str = "org.projectatomic.rpmostree1";
 
 async fn os(conn: &Connection) -> Result<Proxy<'static>> {
     let sysroot = Proxy::new(conn, DEST, SYSROOT, format!("{IFACE}.Sysroot")).await?;
-    let booted: OwnedObjectPath = sysroot
-        .get_property("Booted")
-        .await
-        .map_err(|e| StoreError::Unavailable(format!("rpm-ostree isn't working on this computer ({e}).")))?;
-    Ok(Proxy::new(conn, DEST, booted, format!("{IFACE}.OS")).await?)
+    match sysroot.get_property::<OwnedObjectPath>("Booted").await {
+        Ok(booted) => Ok(Proxy::new(conn, DEST, booted, format!("{IFACE}.OS")).await?),
+        Err(e) => Err(StoreError::Unavailable(not_working(&e.to_string()).await)),
+    }
+}
+
+/// What to say when rpm-ostree's service won't start (the 13 Dec VM test:
+/// "startup job failed"): in words first, then the service's own last
+/// lines, so the cause shows on screen. Reading them needs no password; on
+/// a PC that keeps the system log from users they are left out.
+async fn not_working(error: &str) -> String {
+    let mut text = String::from(
+        "Apps from Fedora can't be added right now: the system's package service \
+         (rpm-ostree) didn't start. Send to agent can still try, or try again after \
+         a restart.",
+    );
+    let why = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        crate::proc::output("journalctl", &["-b", "-u", "rpm-ostreed.service", "-n", "3", "-o", "cat", "--no-pager"]),
+    )
+    .await;
+    let lines = match why {
+        Ok(Ok(done)) if done.ok => done
+            .text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with("--") && !l.starts_with("Hint:"))
+            .filter(|l| !l.contains("insufficient permissions"))
+            .collect::<Vec<_>>()
+            .join(" "),
+        _ => String::new(),
+    };
+    if lines.is_empty() {
+        text.push_str(&format!(" ({error})"));
+    } else {
+        let lines: String = lines.chars().take(400).collect();
+        text.push_str(&format!(" The service said: {lines}"));
+    }
+    text
 }
 
 fn strings(deployment: &HashMap<String, OwnedValue>, key: &str) -> Vec<String> {

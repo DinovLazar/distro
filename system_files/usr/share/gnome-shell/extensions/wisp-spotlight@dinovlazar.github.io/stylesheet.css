@@ -350,6 +350,50 @@
   color: #6B6E76;
 }
 
+/* A chat's actions, from a right-click on its row or dot (the user,
+   13 Dec): plain rows like the chats, Delete in the danger colour. */
+.wisp-widget .wisp-widget-action {
+  padding: 8px 10px;
+}
+
+.wisp-widget-action-icon {
+  icon-size: 16px;
+  margin: 0 1px;
+  color: #5C5E66;
+}
+
+.wisp-widget-action-label {
+  font-size: 10.5pt;
+  font-weight: 500;
+  color: #111214;
+}
+
+.wisp-widget-action-danger .wisp-widget-action-label,
+.wisp-widget-action-danger .wisp-widget-action-icon {
+  color: #A8361F;
+}
+
+.wisp-widget-rename-entry {
+  font-size: 10.5pt;
+  color: #111214;
+  background-color: #F2F1ED;
+  border: 1px solid #E4E3DE;
+  border-radius: 10px;
+  padding: 7px 10px;
+  caret-color: #4F6BFF;
+  selection-background-color: rgba(79, 107, 255, 0.25);
+}
+
+.wisp-widget-rename-entry:focus {
+  border: 1px solid #4F6BFF;
+}
+
+.wisp-widget-confirm-label {
+  font-size: 10pt;
+  font-weight: 400;
+  color: #111214;
+}
+
 /* "Show all chats  7  >": a plain row under a hairline. */
 .wisp-widget .wisp-widget-more {
   margin: 4px 0 0;

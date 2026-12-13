@@ -45,7 +45,14 @@ FIRST_UID, LAST_UID = 1000, 59999   # people; the greeter's dynamic users start 
 STALE_SECONDS = 60                  # a half-written file older than this is left over
 # White text needs 4.5:1; (1 + 0.05) / (L + 0.05) >= 4.6 gives L <= 0.178
 MAX_LUMINANCE = 0.178
-TINY = (48, 27)                     # the blur: shrink to this, then grow back smoothly
+# The blur is worked out at WORK size (a tenth of the screen) with BLUR_PASSES
+# box blurs of BLUR_RADIUS, which together come close to a Gaussian blur, and
+# then grown smoothly to the screen. It used to shrink the picture to 48 x 27
+# and grow that back, which showed as soft squares on the login screen (the
+# user, 13 Dec: "low quality").
+WORK = (192, 108)
+BLUR_RADIUS = 3
+BLUR_PASSES = 3
 NAME = re.compile(r"^([0-9]{1,10})\.jpg$")
 
 
@@ -199,6 +206,40 @@ def darken(pixels: list, max_luminance: float = MAX_LUMINANCE) -> list:
     return [tuple(round(_srgb(v * k) * 255) for v in p) for p in lin]
 
 
+def _box_blur_line(values: list, radius: int) -> list:
+    """One box blur along a line of numbers, the ends held (no dark rim)."""
+    n = len(values)
+    if n == 0 or radius <= 0:
+        return list(values)
+    last = n - 1
+    total = sum(values[min(max(i, 0), last)] for i in range(-radius, radius + 1))
+    width = 2 * radius + 1
+    out = []
+    for i in range(n):
+        out.append(total / width)
+        total += values[min(i + radius + 1, last)] - values[max(i - radius, 0)]
+    return out
+
+
+def blur(pixels: list, width: int, height: int,
+         radius: int = BLUR_RADIUS, passes: int = BLUR_PASSES) -> list:
+    """pixels: [(r, g, b)] row by row. Box blurs across and then down,
+    `passes` times: close to a Gaussian blur, and smooth, unlike growing a
+    tiny picture back."""
+    channels = [[float(p[c]) for p in pixels] for c in range(3)]
+    for c, plane in enumerate(channels):
+        for _ in range(passes):
+            for y in range(height):
+                row = plane[y * width:(y + 1) * width]
+                plane[y * width:(y + 1) * width] = _box_blur_line(row, radius)
+            for x in range(width):
+                col = plane[x::width]
+                plane[x::width] = _box_blur_line(col, radius)
+        channels[c] = plane
+    return [tuple(min(255, max(0, round(channels[c][i]))) for c in range(3))
+            for i in range(width * height)]
+
+
 def cover_crop(w: int, h: int):
     """The centred part of a w x h picture with the screen's 16:9 shape."""
     if w * HEIGHT > h * WIDTH:              # wider than 16:9
@@ -215,13 +256,13 @@ def render(source, out: str, colour: str = "") -> None:
     gi.require_version("GdkPixbuf", "2.0")
     from gi.repository import GdkPixbuf, GLib
 
-    tw, th = TINY
+    tw, th = WORK
     if source:
         pix = GdkPixbuf.Pixbuf.new_from_file(source)
         pix = pix.apply_embedded_orientation() or pix
         x, y, cw, ch = cover_crop(pix.get_width(), pix.get_height())
         # A box filter first (fast on a 4K picture), then a fine one
-        small = pix.new_subpixbuf(x, y, cw, ch).scale_simple(tw * 10, th * 10, GdkPixbuf.InterpType.TILES)
+        small = pix.new_subpixbuf(x, y, cw, ch).scale_simple(tw * 4, th * 4, GdkPixbuf.InterpType.TILES)
         tiny = small.scale_simple(tw, th, GdkPixbuf.InterpType.HYPER)
         if tiny.get_has_alpha():
             flat = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, tw, th)
@@ -231,6 +272,7 @@ def render(source, out: str, colour: str = "") -> None:
         rowstride, n = tiny.get_rowstride(), tiny.get_n_channels()
         raw = tiny.get_pixels()
         pixels = [tuple(raw[yy * rowstride + xx * n + c] for c in range(3)) for yy in range(th) for xx in range(tw)]
+        pixels = blur(pixels, tw, th)
     else:
         m = re.fullmatch(r"#?([0-9a-fA-F]{6})", colour or "")
         rgb = bytes.fromhex(m.group(1)) if m else b"\x15\x17\x1e"
@@ -238,10 +280,10 @@ def render(source, out: str, colour: str = "") -> None:
     pixels = darken(pixels)
     data = GLib.Bytes.new(bytes(v for p in pixels for v in p))
     tiny = GdkPixbuf.Pixbuf.new_from_bytes(data, GdkPixbuf.Colorspace.RGB, False, 8, tw, th, tw * 3)
-    # Two smooth steps up hide the small picture's grid
-    mid = tiny.scale_simple(tw * 8, th * 8, GdkPixbuf.InterpType.BILINEAR)
+    # Already smooth, so two smooth steps up leave no grid
+    mid = tiny.scale_simple(tw * 4, th * 4, GdkPixbuf.InterpType.BILINEAR)
     big = mid.scale_simple(WIDTH, HEIGHT, GdkPixbuf.InterpType.BILINEAR)
-    big.savev(out, "jpeg", ["quality"], ["88"])
+    big.savev(out, "jpeg", ["quality"], ["92"])
 
 
 # --- following the wallpaper ----------------------------------------------
