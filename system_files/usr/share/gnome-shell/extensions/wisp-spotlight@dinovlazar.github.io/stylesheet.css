@@ -183,98 +183,20 @@
   color: #6B6E76; /* not transparent: Clutter multiplies every span by this alpha */
 }
 
-/* Chat widget (Phase 2.04): drops down from the dots. "Calm list" redesign
-   (D-2.04-2): white card, 18px radius, raised shadow, Inter. Plain status
-   dots, no coloured row fills, hairlines only inside the card. */
+/* Chat widget (Phase 2.04): GNOME's own menu (D-2.04-4), so it follows the
+   shell's light or dark look. Only the status dots and the dimmed status
+   text are Wisp's. */
 .wisp-widget {
-  min-width: 360px;
-  font-family: "Inter", "Cantarell", sans-serif;
-  color: #111214;
+  min-width: 340px;
 }
 
-.wisp-widget .popup-menu-content {
-  background-color: #FFFFFF;
-  border: 1px solid rgba(17, 18, 20, 0.08);
-  border-radius: 18px;
-  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.18);
-  padding: 6px;
-}
-
-/* Blur my Shell (preinstalled, D-7.01-1) turns menus see-through and dark when
- * its menu blur is on. The widget is a menu, so keep it light: a frosted white
- * over the blur. bms-popup-blurred is the class Blur my Shell gives a surface
- * it blurs (its docs/extension-integration.md); the extra class wins over its
- * own !important rules. With menu blur off this rule does nothing. At 0.96
- * the small gray text keeps 4.5:1 even over black (D-7.02-9, A11Y-08). */
-.wisp-widget .popup-menu-content.bms-popup-blurred {
-  background-color: rgba(255, 255, 255, 0.96) !important;
-  border: 1px solid rgba(17, 18, 20, 0.08) !important;
-}
-
-.wisp-widget-header {
-  spacing: 12px;
-  padding: 10px 10px 12px;
-}
-
-.wisp-widget-avatar {
-  width: 34px;
-  height: 34px;
-  border-radius: 11px;
-  background-color: #EEF1FF;
-}
-
-.wisp-widget-will {
-  icon-size: 24px;
-}
-
-.wisp-widget-title {
-  font-size: 11.25pt;
-  font-weight: 600;
-  color: #111214;
-}
-
-.wisp-widget-summary {
-  font-size: 9pt;
-  font-weight: 400;
-  color: #5C5E66;
-  padding-top: 1px;
-}
-
-.wisp-widget-divider {
-  height: 1px;
-  margin: 0 0 4px;
-  background-color: #ECEBE7;
-}
-
-.wisp-widget .wisp-widget-row {
-  spacing: 12px;
-  padding: 9px 10px;
-  margin: 0;
-  border-radius: 12px;
-  color: #111214;
-  transition-duration: 120ms;
-}
-
-.wisp-widget .wisp-widget-row:hover,
-.wisp-widget .wisp-widget-row:focus {
-  background-color: #F5F4F1;
-  color: #111214;
-}
-
-/* Keyboard focus also gets a ring (A11Y-06, VIS-V01). GNOME's menus give
-   the row under the pointer the focus too, so it shows on hover as well. */
-.wisp-widget .wisp-widget-row:focus {
-  box-shadow: inset 0 0 0 2px #3D55E6;
-}
-
-.wisp-widget .wisp-widget-row:active {
-  background-color: #ECEBE7;
-  color: #111214;
+.wisp-widget-row {
+  spacing: 10px;
 }
 
 /* Status dot: the top-bar dots' colours (D-2.03-1, D-2.03-2), plain and
-   calm (D-2.04-2). Each has a thin darker ring, so it stands out on the
-   white card (3:1, D-7.02-9, A11Y-09). 10px across: St counts the border
+   calm (D-2.04-2). Each has a thin darker ring, so it stands out on a
+   light or dark menu (3:1, D-7.02-9, A11Y-09). 10px across: St counts the border
    outside the width, so 8 + 1 + 1. */
 .wisp-widget-dot {
   width: 8px;
@@ -317,360 +239,43 @@
   border-color: #A8361F;
 }
 
-.wisp-widget-chat {
-  font-size: 10.5pt;
-  font-weight: 500;
-  color: #111214;
-}
-
-.wisp-widget-row-seen .wisp-widget-chat,
-.wisp-widget-row-failed .wisp-widget-chat {
-  color: #5C5E66;
+.wisp-dialog-entry {
+  min-width: 320px;
+  margin-top: 12px;
 }
 
 .wisp-widget-status {
   font-size: 9pt;
-  font-weight: 400;
-  color: #5C5E66;
-  padding-top: 2px;
-}
-
-.wisp-widget-row-needs-you .wisp-widget-status {
-  color: #946000;
-}
-
-.wisp-widget-row-ready .wisp-widget-status {
-  color: #1B7A48;
-}
-
-.wisp-widget-time {
-  font-size: 9pt;
-  font-weight: 400;
   font-feature-settings: "tnum";
-  color: #6B6E76;
-}
-
-/* A chat's actions, from a right-click on its row or dot (the user,
-   13 Dec): plain rows like the chats, Delete in the danger colour. */
-.wisp-widget .wisp-widget-action {
-  padding: 8px 10px;
-}
-
-.wisp-widget-action-icon {
-  icon-size: 16px;
-  margin: 0 1px;
-  color: #5C5E66;
-}
-
-.wisp-widget-action-label {
-  font-size: 10.5pt;
-  font-weight: 500;
-  color: #111214;
-}
-
-.wisp-widget-action-danger .wisp-widget-action-label,
-.wisp-widget-action-danger .wisp-widget-action-icon {
-  color: #A8361F;
-}
-
-.wisp-widget-rename-entry {
-  font-size: 10.5pt;
-  color: #111214;
-  background-color: #F2F1ED;
-  border: 1px solid #E4E3DE;
-  border-radius: 10px;
-  padding: 7px 10px;
-  caret-color: #4F6BFF;
-  selection-background-color: rgba(79, 107, 255, 0.25);
-}
-
-.wisp-widget-rename-entry:focus {
-  border: 1px solid #4F6BFF;
-}
-
-.wisp-widget-confirm-label {
-  font-size: 10pt;
-  font-weight: 400;
-  color: #111214;
-}
-
-/* "Show all chats  7  >": a plain row under a hairline. */
-.wisp-widget .wisp-widget-more {
-  margin: 4px 0 0;
-  padding: 11px 10px 9px;
-  border-top: 1px solid #ECEBE7;
-  border-radius: 0 0 12px 12px;
-  transition-duration: 120ms;
-}
-
-.wisp-widget .wisp-widget-more:hover,
-.wisp-widget .wisp-widget-more:focus {
-  background-color: #F5F4F1;
-}
-
-.wisp-widget .wisp-widget-more:focus {
-  box-shadow: inset 0 0 0 2px #3D55E6;
-}
-
-.wisp-widget .wisp-widget-more:active {
-  background-color: #ECEBE7;
-}
-
-.wisp-widget-more-box {
-  spacing: 6px;
-}
-
-.wisp-widget-more-label {
-  font-size: 9.75pt;
-  font-weight: 500;
-  color: #111214;
-}
-
-.wisp-widget-more-count {
-  font-size: 9.75pt;
-  font-weight: 500;
-  font-feature-settings: "tnum";
-  color: #6B6E76;
-}
-
-.wisp-widget-more-icon {
-  icon-size: 14px;
-  color: #5C5E66;
-}
-
-/* "Will's safety rules are off" (D-4.03-7): a calm note at the top of the
-   list in the approval popup's warm tones, not a red alarm. The hint is a
-   shade darker than the warning text #946000 so it stays readable (4.5:1)
-   on the hover fill. */
-.wisp-widget .wisp-widget-safety {
-  spacing: 12px;
-  padding: 10px 10px;
-  margin: 0 0 4px;
-  border-radius: 12px;
-  color: #111214;
-  background-color: #FFF6E3;
-  transition-duration: 120ms;
-}
-
-.wisp-widget .wisp-widget-safety:hover,
-.wisp-widget .wisp-widget-safety:focus {
-  background-color: #FCEBC6;
-  color: #111214;
-}
-
-.wisp-widget .wisp-widget-safety:focus {
-  box-shadow: inset 0 0 0 2px #3D55E6;
-}
-
-.wisp-widget .wisp-widget-safety:active {
-  background-color: #F9E2B0;
-  color: #111214;
-}
-
-.wisp-widget-safety-icon {
-  icon-size: 16px;
-  margin: 0 1px;
-  color: #946000;
-}
-
-.wisp-widget-safety-title {
-  font-size: 10.5pt;
-  font-weight: 600;
-  color: #111214;
-}
-
-.wisp-widget-safety-hint {
-  font-size: 9pt;
-  font-weight: 400;
-  color: #8A5A00;
-  padding-top: 2px;
 }
 
 /* ------------------------------------------------------------------------
-   Allow/deny popup (Phase 2.05). Hangs under the dots like the widget, same
-   white card; a yellow edge ties it to the blinking dot. */
-
-.wisp-approval {
-  width: 360px;
-  padding: 14px 14px 10px;
-  font-family: "Inter", "Cantarell", sans-serif;
-  color: #111214;
-  background-color: #FFFFFF;
-  border: 1px solid rgba(17, 18, 20, 0.08);
-  border-top: 3px solid #F5B83D;
-  border-radius: 18px;
-  box-shadow: 0 12px 32px rgba(17, 18, 20, 0.22);
-  spacing: 12px;
-}
-
-.wisp-approval:insensitive {
-  opacity: 0.7;
-}
-
-.wisp-approval-header {
-  spacing: 12px;
-}
-
-.wisp-approval-avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
-  background-color: #FFF6E3;
-}
-
-.wisp-approval-will {
-  icon-size: 26px;
-}
-
-.wisp-approval-heading {
-  font-size: 11.25pt;
-  font-weight: 700;
-  color: #111214;
-}
-
-.wisp-approval-chat {
-  font-size: 9pt;
-  font-weight: 500;
-  color: #5C5E66;
-  padding-top: 1px;
-}
-
-.wisp-approval-count {
-  font-size: 9pt;
-  font-weight: 600;
-  font-feature-settings: "tnum";
-  color: #946000;
-  background-color: #FFF6E3;
-  border-radius: 8px;
-  padding: 2px 8px;
-}
-
-.wisp-approval-body {
-  spacing: 8px;
-  padding: 2px 2px 0;
-}
-
-.wisp-approval-title {
-  font-size: 11.25pt;
-  font-weight: 600;
-  color: #111214;
-}
-
-/* The command, never cut: a long one scrolls inside this box, so Deny and
-   Allow stay on screen (EXT-17). The box carries the gray card, so the text
-   scrolls under rounded corners that stay put. approvals.js lowers
-   max-height inline when even 240px doesn't fit under the dots. */
-.wisp-approval-detail-scroll {
+   Will's questions (Phase 2.05): a GNOME notification, and GNOME's own
+   dialog when the keyboard is wanted (D-2.05-10). Only the command's box
+   and the small print are Wisp's. */
+.wisp-question-scroll {
   max-height: 240px;
-  background-color: #F2F1ED;
-  border-radius: 10px;
+  margin-top: 6px;
   padding: 8px 10px;
+  border-radius: 8px;
+  background-color: rgba(127, 127, 127, 0.12);
 }
 
-/* Reached with Tab, to scroll a long command by keyboard (A11Y-06). */
-.wisp-approval-detail-scroll:focus {
-  box-shadow: inset 0 0 0 2px #3D55E6;
+.wisp-question-detail {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.75pt;
 }
 
-.wisp-approval-detail {
-  font-family: "JetBrains Mono", "Source Code Pro", monospace;
+.wisp-question-footer {
   font-size: 9pt;
-  color: #2A2C33;
+  padding-top: 6px;
 }
 
-.wisp-approval-note {
-  font-size: 9pt;
-  font-weight: 500;
-  color: #946000;
-}
-
-/* "Couldn't send your answer. Try again." (EXT-08): the danger text red. */
-.wisp-approval-error {
-  font-size: 9pt;
-  font-weight: 500;
-  color: #A8361F;
-}
-
-.wisp-approval-buttons {
-  spacing: 8px;
-  padding-top: 2px;
-}
-
-/* min-height, not height: with Large Text the label grows instead of being
-   cut off (A11Y-05). */
-.wisp-approval-button {
-  font-size: 10.5pt;
+.wisp-question-error {
+  font-size: 9.75pt;
   font-weight: 600;
-  min-height: 38px;
-  border-radius: 12px;
-  transition-duration: 120ms;
-}
-
-.wisp-approval-deny,
-.wisp-approval-always {
-  color: #111214;
-  background-color: #F2F1ED;
-}
-
-.wisp-approval-always {
-  color: #3D55E6;
-}
-
-.wisp-approval-deny:hover,
-.wisp-approval-always:hover {
-  background-color: #E9E8E3;
-}
-
-.wisp-approval-deny:focus,
-.wisp-approval-always:focus {
-  box-shadow: inset 0 0 0 2px #3D55E6;
-}
-
-.wisp-approval-deny:active,
-.wisp-approval-always:active {
-  background-color: #E4E3DE;
-}
-
-/* Allow stays blue (D-2.05-1), in the darker accent so its white label
-   reads at 5.8:1 (D-7.02-9, VIS-03). */
-.wisp-approval-allow {
-  color: #FFFFFF;
-  background-color: #3D55E6;
-}
-
-.wisp-approval-allow:hover,
-.wisp-approval-allow:focus {
-  background-color: #3347C7;
-}
-
-.wisp-approval-allow:focus {
-  box-shadow: inset 0 0 0 2px #FFFFFF;
-}
-
-.wisp-approval-allow:active {
-  background-color: #2B3CB0;
-}
-
-/* Not armed yet (EXT-03, D-2.05-6): for 700 ms after a question appears the
-   buttons are muted and take no clicks, then fade in to their colours.
-   Faint on purpose: they can't be used yet. */
-.wisp-approval-deny:insensitive,
-.wisp-approval-always:insensitive {
-  color: #9A9CA3;
-  background-color: #F2F1ED;
-}
-
-.wisp-approval-allow:insensitive {
-  color: rgba(255, 255, 255, 0.85);
-  background-color: #A7B5FF;
-}
-
-/* "No answer in … counts as a no": at least 9pt (12px), in the tertiary
-   text gray, 5.1:1 (EXT-21, A11Y-08). */
-.wisp-approval-footer {
-  font-size: 9pt;
-  font-weight: 500;
-  color: #6B6E76;
+  color: #E5484D;
+  padding-top: 4px;
 }
 
 /* Skill recording (Phase 4.07): the red button in the top bar while a

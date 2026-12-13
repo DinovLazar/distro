@@ -37,7 +37,7 @@ export const introSaveUses = (uses: string[], ownWords: string) => invoke<void>(
 /** The desktop tour after setup (the shell's tour.js, D-7.06-8); `will`
  *  false when no AI is connected. False without the Wisp extension. */
 export const startTour = (will: boolean) => invoke<boolean>("shell_start_tour", { will });
-/** Meet Will's practice question under the dots (D-7.06-9). */
+/** Meet Will's practice question, a notification at the top (D-7.06-9, D-2.05-10). */
 export const startPractice = (session: string) => invoke<boolean>("shell_practice", { session });
 export type PracticeAnswer = "waiting" | "allow" | "deny" | "gone";
 export const practiceAnswer = (session: string) => invoke<PracticeAnswer>("shell_practice_answer", { session });

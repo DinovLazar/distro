@@ -7,8 +7,8 @@
 //
 // What each colour means is D-2.03-1, with shapes added by D-2.03-2
 // (STATE_CLASSES below). Hovering or clicking the dots opens the chat widget
-// (widget.js, Phase 2.04). When Will needs a yes, the allow/deny popup
-// (approvals.js, Phase 2.05) hangs under them.
+// (widget.js, Phase 2.04). When Will needs a yes, a GNOME notification
+// asks (approvals.js, Phase 2.05) and the chat's dot blinks yellow.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';

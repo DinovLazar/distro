@@ -578,7 +578,7 @@
   // the first message the user sent from the Super bar.
   let introFrom: { chat: string | null; hello: string | null } = { chat: null, hello: null };
   let introOn = $state(false); // the chat on screen is Meet Will
-  // Will's practice question under the dots is showing (D-7.06-9).
+  // Will's practice question is showing as a notification (D-7.06-9, D-2.05-10).
   let practicing = $state(false);
   let practiceSkipped = false;
   let introStep = $state<IntroStep | "jobs" | null>(null);
@@ -652,7 +652,7 @@
     if (shown && id) {
       practicing = true;
       practiceSkipped = false;
-      announce("A practice question from Will is at the top right of your screen. Press Allow.");
+      announce("A practice question from Will is at the top of your screen. Press Allow on it.");
       await scrollDown(true);
       while (introOn && chatId === id && !practiceSkipped) {
         await new Promise((r) => setTimeout(r, 500));
@@ -1175,7 +1175,7 @@
         {#if practicing && !current}
           <div class="practice-note" role="status">
             <span class="practice-arrow" aria-hidden="true">↗</span>
-            <span><b>Look at the top right of your screen.</b> That’s how Will asks before risky steps. This one is only practice: press Allow.</span>
+            <span><b>Look at the top of your screen.</b> That’s how Will asks before risky steps. This one is only practice: press Allow on it.</span>
             <button class="practice-skip" onclick={() => (practiceSkipped = true)}>Skip</button>
           </div>
         {/if}

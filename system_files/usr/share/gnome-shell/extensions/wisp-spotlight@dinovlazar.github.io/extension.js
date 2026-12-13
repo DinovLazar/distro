@@ -7,8 +7,8 @@
 //
 // A prompt flies to the right of the top bar and becomes a taskbar dot
 // (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
-// 2.04). When Will needs a yes, the allow/deny popup (approvals.js, Phase
-// 2.05) drops down under the dots. Chats are linked with the Wisp app
+// 2.04). When Will needs a yes, a GNOME notification asks (approvals.js,
+// Phase 2.05). Chats are linked with the Wisp app
 // (link.js, Phase 3.02): a click on a chat opens it there, and chats started
 // in the app get dots too. Skill recording (recorder.js, Phase 4.07) starts
 // from the Wisp app's Skills page or from here ("Record a skill").
@@ -952,9 +952,6 @@ export default class WispSpotlightExtension extends Extension {
         // A chat open in front of the user asks inside the Wisp app instead,
         // except Meet Will's practice question, which is about the popup.
         this._approvals.quiet = chat => !chat.practicing && (this._link?.isViewing(chat.sessionId) ?? false);
-        // The widget opens in the same spot: the popup steps aside meanwhile.
-        this._menuId = this._dots.button.menu.connect('open-state-changed',
-            (_menu, open) => this._approvals?.hold(open));
         this.tour = new Tour(this);
         this._spotlight = new Spotlight(this);
         // Runs of scheduled jobs get dots and a notification (D-4.03-2).
@@ -1044,9 +1041,6 @@ export default class WispSpotlightExtension extends Extension {
         this._approvals = null;
         this._link?.destroy();
         this._link = null;
-        if (this._menuId)
-            this._dots?.button.menu.disconnect(this._menuId);
-        this._menuId = 0;
         this._dots?.destroy();
         this._dots = null;
         this._engine?.destroy();
@@ -1221,7 +1215,7 @@ export default class WispSpotlightExtension extends Extension {
         }
         this._practice = {chat, request, before: chat.state, answer: 'waiting'};
         this._setState(chat, ChatState.NEEDS_YOU);
-        this.tour?.practiceShown(this._approvals.actor);
+        this.tour?.practiceShown();
         return true;
     }
 
