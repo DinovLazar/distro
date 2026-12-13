@@ -610,17 +610,32 @@ OURS = {
     "startup.homepage_welcome_url": '""',
     "startup.homepage_override_url": '""',
 }
-line_re = re.compile(r'^(\s*(?:pref|defaultPref)\(\s*"([^"]+)"\s*,\s*)(.*?)(\);.*)$')
+line_re = re.compile(r'^(\s*(?:pref|defaultPref|lockPref)\(\s*"([^"]+)"\s*,\s*)(.*?)(\);.*)$')
+FEDORA = ("fedoraproject.org/start", "start.fedoraproject.org")
+
+
+def is_comment(line, ini):
+    s = line.lstrip()
+    return s.startswith("//") or s.startswith("/*") or s.startswith("*") or (
+        ini and (s.startswith(";") or s.startswith("#")))
+
+
 changed = 0
 for path in files:
-    if not path.endswith(".js"):
-        continue
+    ini = path.endswith(".ini")
     text = open(path, encoding="utf-8", errors="replace").read()
     out = []
     for line in text.splitlines(keepends=True):
-        m = line_re.match(line.rstrip("\n"))
+        m = None if ini else line_re.match(line.rstrip("\n"))
         if m and m.group(2) in OURS:
             line = f"{m.group(1)}{OURS[m.group(2)]}{m.group(4)}\n"
+            changed += 1
+        elif any(f in line for f in FEDORA) and not is_comment(line, ini):
+            # Any other line naming Fedora's start page (another pref name or
+            # another layout) is switched off, so Firefox's own default, its
+            # home page, applies. Shown in the log so a new layout is seen.
+            print(f"{path}: switched off: {line.strip()}")
+            line = ("; " if ini else "// ") + "Wisp (D-7.01-18): " + line
             changed += 1
         out.append(line)
     new = "".join(out)
@@ -628,9 +643,10 @@ for path in files:
         open(path, "w", encoding="utf-8").write(new)
         print(f"Firefox start page: {path}")
 for path in files:
-    text = open(path, encoding="utf-8", errors="replace").read()
-    if "fedoraproject.org/start" in text or "start.fedoraproject.org" in text:
-        sys.exit(f"{path} still opens Fedora's start page")
+    ini = path.endswith(".ini")
+    for line in open(path, encoding="utf-8", errors="replace"):
+        if any(f in line for f in FEDORA) and not is_comment(line, ini):
+            sys.exit(f"{path} still opens Fedora's start page: {line.strip()}")
 print(f"Firefox start page: {changed} line(s) set to Firefox's own")
 PY
 
