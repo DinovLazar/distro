@@ -138,6 +138,7 @@ const BINARY = 'wisp-chat';
 // The only programs that may call (EXT-V01, SEC-13).
 const APP_EXE = '/usr/bin/wisp-chat';
 const STORE_EXE = '/usr/bin/wisp-store'; // Ask only
+const QUEUE_WAIT_MS = 3000; // the longest one call holds the next ones back
 const MAX_CALLERS = 32; // bus names remembered; unique names are never reused
 const MIN_WIDTH = 420; // the app's own smallest width, CSS px (tauri.conf.json)
 // How long the window takes to grow or shrink for extended-view. Matches the
@@ -162,11 +163,29 @@ export class ChatLink {
         for (const path of this._devCallers)
             console.warn(`Wisp: WISP_LINK_CALLERS lets ${path} use the Wisp app's link while GNOME Shell is in unsafe mode`);
         this._queue = Promise.resolve();
+        this._delays = new Map(); // timeout id -> resolve, for _delay()
         this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, this);
         this._dbus.export(Gio.DBus.session, OBJECT_PATH);
     }
 
+    // Resolves after `ms`; at once once the link is gone.
+    _delay(ms) {
+        return new Promise(resolve => {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, ms, () => {
+                this._delays.delete(id);
+                resolve();
+                return GLib.SOURCE_REMOVE;
+            });
+            this._delays.set(id, resolve);
+        });
+    }
+
     destroy() {
+        for (const [id, resolve] of this._delays) {
+            GLib.source_remove(id);
+            resolve();
+        }
+        this._delays.clear();
         this._dbus.unexport();
         this._dbus = null;
         for (const pid of [...this._resizing.keys()])
@@ -282,12 +301,19 @@ export class ChatLink {
             else
                 invocation.return_value(null);
         };
-        this._queue = this._queue.then(run).catch(e => {
+        // Calls are taken in order, but one that takes long (a window
+        // gliding wider for extended-view) holds the next ones back only
+        // for QUEUE_WAIT_MS. A "Started" stuck behind one would leave a
+        // chat from the app without a dot, and the chat would seem gone
+        // once the app closed (the user, 13 Dec).
+        const previous = this._queue;
+        const done = previous.then(run).catch(e => {
             logError(e, `Wisp: ${method}`);
             try {
                 invocation.return_dbus_error('org.freedesktop.DBus.Error.Failed', String(e?.message ?? e));
             } catch {}
         });
+        this._queue = Promise.race([done, previous.then(() => this._delay(QUEUE_WAIT_MS))]);
     }
 
     // The process behind the call and the program it runs. Looked up once

@@ -390,6 +390,37 @@ export class Engine {
     }
 
     /**
+     * Change a chat in Will's engine, as the Wisp app's chat menu does
+     * (rename, pin, delete), for the widget's right-click actions.
+     *
+     * @param {string} sessionId - the chat
+     * @param {string} method - 'PATCH' (with `body`) or 'DELETE'
+     * @param {object|null} body - e.g. {title} or {pinned}
+     * @returns {Promise<void>}
+     */
+    async changeSession(sessionId, method, body = null) {
+        const {base, key} = this._config();
+        const msg = this._message(method,
+            `${base}/api/sessions/${encodeURIComponent(sessionId)}`, key, body);
+        let bytes;
+        try {
+            bytes = await this._send(msg);
+        } catch (e) {
+            throw sendError(e);
+        }
+        const status = msg.get_status();
+        // A chat that is already gone is deleted, not a problem.
+        if ((status >= 200 && status < 300) || (status === 404 && method === 'DELETE'))
+            return;
+        const text = new TextDecoder().decode(bytes?.get_data() ?? new Uint8Array());
+        let detail = '';
+        try {
+            detail = JSON.parse(text)?.error?.message ?? '';
+        } catch {}
+        throw new EngineError('failed', detail || `Will's engine answered ${status}.`);
+    }
+
+    /**
      * The last thing Will said in a chat, for a notification.
      *
      * @param {string} sessionId - the chat

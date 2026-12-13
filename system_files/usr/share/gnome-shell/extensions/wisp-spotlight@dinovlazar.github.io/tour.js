@@ -369,19 +369,19 @@ export class Tour {
 
     // --- Practice question (asked by Meet Will, extension.js) -------------
 
-    // The practice popup is showing (`popup`, its actor): the hint goes on
-    // its left.
-    practiceShown(popup) {
+    // The practice question is showing: it comes as a GNOME notification
+    // at the top of the screen (D-2.05-10), and the hint hangs under the
+    // chat's dot, which blinks yellow.
+    practiceShown() {
         // The dots hint makes way.
         if (this._step === 'dots')
             this.stop();
         this._hideToast();
         if (!this._practiceHint) {
-            this._practiceHint = new Hint({side: 'right', width: 300,
+            this._practiceHint = new Hint({side: 'up', width: 320,
                 title: 'Will asks before risky steps',
-                body: 'When he needs your yes, a question drops down here and his dot turns yellow. This one is only practice: press Allow.'});
+                body: 'When he needs your yes, a notification asks at the top of the screen and his dot turns yellow. This one is only practice: press Allow on it.'});
         }
-        this._popup = popup;
         GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
             this._placePracticeHint();
             this._practiceHint?.show();
@@ -390,26 +390,22 @@ export class Tour {
     }
 
     _placePracticeHint() {
-        const popup = this._popup;
-        if (!this._practiceHint || !popup?.visible)
+        const button = this._host.dotsButton;
+        if (!this._practiceHint || !button?.mapped)
             return;
         const s = scaleFactor();
+        const [bx, by] = button.get_transformed_position();
+        const [bw, bh] = button.get_transformed_size();
         const w = this._practiceHint.width * s;
-        const x = popup.x - w - GAP * s;
-        if (x < 0) {
-            // No room on the left (a narrow screen): under the popup.
-            this._practiceHint.side = 'up';
-            this._practiceHint.place(popup.x + popup.width - w, popup.y + popup.height + GAP * s);
-        } else {
-            this._practiceHint.side = 'right';
-            this._practiceHint.place(x, popup.y + 8 * s);
-        }
+        const area = Main.layoutManager.getWorkAreaForMonitor(Main.layoutManager.primaryIndex);
+        const cx = bx + bw / 2;
+        const x = Math.max(area.x + GAP * s, Math.min(cx - w / 2, area.x + area.width - w - GAP * s));
+        this._practiceHint.place(x, by + bh + GAP * s, cx - x);
     }
 
     practiceAnswered(choice) {
         this._practiceHint?.destroy();
         this._practiceHint = null;
-        this._popup = null;
         this._showToast(choice === 'deny'
             ? 'That’s how you say no. Will stops and finds another way.'
             : 'Nice, that’s how you say yes.');
@@ -418,7 +414,6 @@ export class Tour {
     practiceGone() {
         this._practiceHint?.destroy();
         this._practiceHint = null;
-        this._popup = null;
     }
 
     // --- shared ----------------------------------------------------------

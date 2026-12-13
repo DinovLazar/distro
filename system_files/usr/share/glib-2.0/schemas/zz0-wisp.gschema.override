@@ -15,7 +15,9 @@ enabled-extensions=['wisp-spotlight@dinovlazar.github.io', 'wisp-topbar@dinovlaz
 favorite-apps=['io.github.dinovlazar.Wisp.desktop', 'org.mozilla.firefox.desktop', 'org.gnome.Nautilus.desktop', 'org.gnome.Ptyxis.desktop', 'org.gnome.TextEditor.desktop', 'org.libreoffice.LibreOffice.writer.desktop', 'io.github.dinovlazar.WispStore.desktop', 'org.gnome.Calculator.desktop', 'org.gnome.Settings.desktop']
 
 # The dock (D-7.04-10, D-7.04-11): floating at the bottom, 48 px icons. It
-# stays over smaller windows and slides away only for a maximised one. Dots
+# slides away as soon as any window touches it and comes back when the pointer
+# goes down to the bottom edge, no push needed (the user, 13 Dec; it used to
+# hide only for a maximised window). Dots
 # under running apps. A click switches to the app, a second click minimises
 # it, several windows show as previews; Shift-click opens a new window. Trash,
 # USB sticks and disks while plugged in, unread counts and Will's badge on the
@@ -29,7 +31,9 @@ extend-height=false
 dock-fixed=false
 autohide=true
 intellihide=true
-intellihide-mode='MAXIMIZED_WINDOWS'
+intellihide-mode='ALL_WINDOWS'
+require-pressure-to-show=false
+show-delay=0.15
 dash-max-icon-size=48
 icon-size-fixed=true
 running-indicator-style='DOTS'
@@ -149,3 +153,12 @@ upload=''
 # (keep-awake-while-working in the Wisp spotlight's settings).
 [org.gnome.shell.extensions.caffeine]
 enable-fullscreen=false
+
+# Rounded window corners (D-7.04-13) leave the Wisp app and Wisp Store alone:
+# they draw their own round corners on a see-through window, and the
+# extension's smaller corners and shadow on top made them look rough (the
+# user, 13 Dec). Its own settings are moved into GNOME's schemas by build.sh
+# so this applies. The names are the windows' app ids (Wayland) and their
+# program names (X11).
+[org.gnome.shell.extensions.rounded-window-corners-reborn]
+blacklist=['io.github.dinovlazar.Wisp', 'wisp-chat', 'Wisp', 'io.github.dinovlazar.WispStore', 'wisp-store', 'Wisp Store']

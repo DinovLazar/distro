@@ -7,8 +7,8 @@
 //
 // A prompt flies to the right of the top bar and becomes a taskbar dot
 // (dots.js, Phase 2.03); the dots open the chat widget (widget.js, Phase
-// 2.04). When Will needs a yes, the allow/deny popup (approvals.js, Phase
-// 2.05) drops down under the dots. Chats are linked with the Wisp app
+// 2.04). When Will needs a yes, a GNOME notification asks (approvals.js,
+// Phase 2.05). Chats are linked with the Wisp app
 // (link.js, Phase 3.02): a click on a chat opens it there, and chats started
 // in the app get dots too. Skill recording (recorder.js, Phase 4.07) starts
 // from the Wisp app's Skills page or from here ("Record a skill").
@@ -268,12 +268,20 @@ class Spotlight {
         this._backdrop.add_child(this._bar);
 
         const inputRow = new St.BoxLayout({style_class: 'wisp-input-row'});
-        const markFile = ext.dir.get_child('wisp-mark.svg');
-        inputRow.add_child(new St.Icon({
-            gicon: new Gio.FileIcon({file: markFile}),
+        // The Wisp mark: its dark chevron on a light bar, a light one on a
+        // dark bar (Night, Dusk, High Contrast), so it never blends in. It
+        // follows the bar's own text colour, whichever theme set it.
+        this._markFiles = {
+            dark: new Gio.FileIcon({file: ext.dir.get_child('wisp-mark.svg')}),
+            light: new Gio.FileIcon({file: ext.dir.get_child('wisp-mark-light.svg')}),
+        };
+        this._mark = new St.Icon({
+            gicon: this._markFiles.dark,
             style_class: 'wisp-mark',
             y_align: Clutter.ActorAlign.CENTER,
-        }));
+        });
+        inputRow.add_child(this._mark);
+        this._bar.connect('style-changed', () => this._syncMark());
         // The entry and, on top of it, the gray autofill ("fire|fox — Open app").
         // The ghost repeats the typed text invisibly so the gray part lines up.
         const field = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
@@ -319,7 +327,20 @@ class Spotlight {
         this._bar.add_child(this._footer);
 
         this._entry.clutter_text.connect('text-changed', () => this._onTextChanged());
-        this._entry.clutter_text.connect('key-press-event', (_a, event) => this._onKeyPress(event));
+        // Keys are caught on the way down to the text, before it acts on
+        // them. GNOME 51's text field handles Enter, the arrows and End
+        // itself (its own key controller turns Enter into "activate") and
+        // stops them there, so a key-press-event on the text never saw
+        // Enter: only a click picked a row. The capture phase runs first on
+        // GNOME 46 and 51 alike.
+        this._entry.connect('captured-event', (_a, event) =>
+            event.type() === Clutter.EventType.KEY_PRESS
+                ? this._onKeyPress(event) : Clutter.EVENT_PROPAGATE);
+        // And should Enter still reach the text, its "activate" does the same.
+        this._entry.clutter_text.connect('activate', () => {
+            const [, , mods] = global.get_pointer();
+            this._onEnter((mods & Clutter.ModifierType.CONTROL_MASK) !== 0);
+        });
 
         this._overviewId = Main.overview.connect('showing', () => this.close(false));
         // Onto the stage last, and off again if that fails: disable() never
@@ -359,6 +380,7 @@ class Spotlight {
 
         this._entry.text = '';
         this._render();
+        this._syncMark();
 
         // Placed in the work area, under the top bar. On a short screen the
         // bar moves up so that it fits with every row, and the rows scroll if
@@ -818,23 +840,42 @@ class Spotlight {
             return Clutter.EVENT_PROPAGATE;
         case Clutter.KEY_Return:
         case Clutter.KEY_KP_Enter:
-        case Clutter.KEY_ISO_Enter: {
-            const query = this._entry.text.trim();
-            if (!query)
-                return Clutter.EVENT_STOP;
-            // The tour's "press Enter to meet Will": whatever row is picked.
-            if (this._ext.tour?.takeEnter(query, this._entry))
-                return Clutter.EVENT_STOP;
-            if (ctrl)
-                this._ext.sendToWill(query, this._entry);
-            else if (this._filesPending && !this._picked && !this._hasInstantMatch())
-                this._waitForFilesThenEnter(); // EXT-15
-            else
-                this._activate(this._selected);
+        case Clutter.KEY_ISO_Enter:
+            this._onEnter(ctrl);
             return Clutter.EVENT_STOP;
         }
-        }
         return Clutter.EVENT_PROPAGATE;
+    }
+
+    // Enter opens the picked row; Ctrl+Enter sends the text to Will.
+    _onEnter(ctrl) {
+        if (!this.isOpen)
+            return;
+        const query = this._entry.text.trim();
+        if (!query)
+            return;
+        // The tour's "press Enter to meet Will": whatever row is picked.
+        if (this._ext.tour?.takeEnter(query, this._entry))
+            return;
+        if (ctrl)
+            this._ext.sendToWill(query, this._entry);
+        else if (this._filesPending && !this._picked && !this._hasInstantMatch())
+            this._waitForFilesThenEnter(); // EXT-15
+        else
+            this._activate(this._selected);
+    }
+
+    // The mark's chevron in the colour of the bar's text: light on a dark
+    // bar, dark on a light one (the user, 13 Dec: it blended in on Dark).
+    _syncMark() {
+        const node = this._bar.peek_theme_node?.() ?? this._bar.get_theme_node();
+        if (!node)
+            return;
+        const c = node.get_foreground_color();
+        const light = 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue > 140;
+        const want = light ? this._markFiles.light : this._markFiles.dark;
+        if (this._mark.gicon !== want)
+            this._mark.gicon = want;
     }
 
     // An app, or the exact record command, already matches the text: Enter
@@ -889,6 +930,8 @@ export default class WispSpotlightExtension extends Extension {
         // The widget's "safety rules are off" row opens the Wisp app,
         // which shows how to turn them back on (D-4.03-7).
         this._dots.widget.onSafety = () => this._openHarness();
+        // A chat's right-click actions in the widget (the user, 13 Dec).
+        this._dots.widget.actions = this._chatActions();
         this._approvals = new ApprovalPopups(this._dots.button,
             this.dir.get_child('will-icon.svg'),
             (request, choice) => this._answerApproval(request, choice));
@@ -909,9 +952,6 @@ export default class WispSpotlightExtension extends Extension {
         // A chat open in front of the user asks inside the Wisp app instead,
         // except Meet Will's practice question, which is about the popup.
         this._approvals.quiet = chat => !chat.practicing && (this._link?.isViewing(chat.sessionId) ?? false);
-        // The widget opens in the same spot: the popup steps aside meanwhile.
-        this._menuId = this._dots.button.menu.connect('open-state-changed',
-            (_menu, open) => this._approvals?.hold(open));
         this.tour = new Tour(this);
         this._spotlight = new Spotlight(this);
         // Runs of scheduled jobs get dots and a notification (D-4.03-2).
@@ -1001,9 +1041,6 @@ export default class WispSpotlightExtension extends Extension {
         this._approvals = null;
         this._link?.destroy();
         this._link = null;
-        if (this._menuId)
-            this._dots?.button.menu.disconnect(this._menuId);
-        this._menuId = 0;
         this._dots?.destroy();
         this._dots = null;
         this._engine?.destroy();
@@ -1178,7 +1215,7 @@ export default class WispSpotlightExtension extends Extension {
         }
         this._practice = {chat, request, before: chat.state, answer: 'waiting'};
         this._setState(chat, ChatState.NEEDS_YOU);
-        this.tour?.practiceShown(this._approvals.actor);
+        this.tour?.practiceShown();
         return true;
     }
 
@@ -1356,6 +1393,74 @@ export default class WispSpotlightExtension extends Extension {
             this._endPractice('gone'); // it timed out
         if (chat.state === ChatState.NEEDS_YOU && !this._approvals?.pending(chat))
             this._setState(chat, ChatState.WORKING);
+    }
+
+    // --- A chat's actions, from a right-click in the widget ----------------
+
+    // What the widget's right-click actions do (widget.js). Renaming,
+    // pinning and deleting go to Will's engine, like the Wisp app's chat
+    // menu; a problem shows as a notification.
+    _chatActions() {
+        const problem = (what, e) => {
+            if (this._enabled)
+                Main.notify(`Couldn’t ${what}`, e?.message ?? String(e));
+        };
+        const known = chat => typeof chat.sessionId === 'string' && chat.sessionId !== '';
+        return {
+            open: chat => this._showChat(chat),
+            rename: (chat, title) => {
+                if (!known(chat))
+                    return;
+                this._engine.changeSession(chat.sessionId, 'PATCH', {title}).then(() => {
+                    if (!this._enabled || !this._dots?.chats.includes(chat))
+                        return;
+                    chat.title = title.length > 48 ? `${title.slice(0, 47)}…` : title;
+                    this._dots.update(chat);
+                }).catch(e => problem('rename the chat', e));
+            },
+            isPinned: async chat => {
+                if (!known(chat))
+                    return false;
+                const session = await this._engine.session(chat.sessionId);
+                return !!session?.pinned;
+            },
+            pin: (chat, pinned) => {
+                if (!known(chat))
+                    return;
+                this._engine.changeSession(chat.sessionId, 'PATCH', {pinned})
+                    .catch(e => problem(pinned ? 'pin the chat' : 'unpin the chat', e));
+            },
+            stop: chat => {
+                if (typeof chat.runId !== 'string')
+                    return;
+                this._engine.stop(chat.runId).catch(e => problem('stop Will', e));
+            },
+            // The dot goes; the chat stays in the Wisp app's list.
+            dismiss: chat => this._forgetDot(chat),
+            delete: chat => {
+                const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
+                const stopFirst = busy && typeof chat.runId === 'string'
+                    ? this._engine.stop(chat.runId).catch(() => false) : Promise.resolve();
+                stopFirst.then(() => known(chat)
+                    ? this._engine.changeSession(chat.sessionId, 'DELETE') : null)
+                    .then(() => {
+                        if (this._enabled)
+                            this._forgetDot(chat);
+                    })
+                    .catch(e => problem('delete the chat', e));
+            },
+        };
+    }
+
+    // Take a chat's dot away, and any question of its still waiting.
+    _forgetDot(chat) {
+        if (!this._dots?.chats.includes(chat))
+            return;
+        if (this._practice?.chat === chat)
+            this._endPractice('gone');
+        this._approvals?.removeChat(chat);
+        this._dots.remove(chat);
+        this._syncWork();
     }
 
     // --- Linked chats (Phase 3.02), called by link.js ---------------------
