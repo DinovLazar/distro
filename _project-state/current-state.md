@@ -1,4 +1,4 @@
-NEXT: Validate December audit fixes on branch fix/audit-december: native Rust CI blocked pending explicit GitHub push approval; GNOME runtime checks remain. No image release was promoted. See completions/T-2026-12-15-Audit-Fixes.md.
+NEXT: Validate Chat Rust follow-up in draft PR #57 (fix/audit-december); Store native tests and security/frontend checks passed. GNOME runtime checks remain; no release promoted. See completions/T-2026-12-15-Audit-Fixes.md.
 
 # current-state.md — distro (working name)
 

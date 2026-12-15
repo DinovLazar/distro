@@ -1,7 +1,7 @@
 # Wisp December audit remediation — implementation report
 Date: 2026-12-15 · Executing model: GPT-6, Codex
 Base: b458a409 · Branch: fix/audit-december
-Outcome: audit fixes implemented locally; native compilation and publication pending.
+Outcome: audit fixes implemented locally; Store native compilation/tests passed; Chat compiler follow-up under validation in PR #57.
 
 ## 1. What changed
 Will windows now authorize the destroy operation Tauri's close listener uses, so both X and dock close can finish. A failed handover cannot block closing, and closing does not stop Will's engine run.
@@ -16,20 +16,20 @@ Store installed IDs retain user/system Flatpak scope through details, reinstall,
 - Python suite before final two added regressions: 550 run, 539 passed, 11 skipped. Added concurrency/cleanup tests separately passed. Final aggregate: 552 run, 541 passed, 11 skipped; no failures.
 - Actual extracted Rust semver function compiled and its regression tests passed in a standalone temporary harness.
 - Changed Rust source parsed using rustfmt. Full Store cargo check attempted; blocked because pkg-config / GTK / WebKit development packages are absent. No full Rust compilation claim.
-- Added GitHub Rust test matrix with native dependencies and built frontend assets. Push rejected by automatic approval review; requires explicit authorization to publish branch to DinovLazar/distro. No hosted check result yet.
+- Added GitHub Rust test matrix with native dependencies and built frontend assets. User approved publication; branch pushed and draft PR #57 opened. GitHub run 49663063949: Store native tests, frontend tests, npm audits and cargo-deny passed; Chat found a lifetime error in buffered metadata fetching, corrected using explicit batches of eight. Follow-up run pending.
 - No VM, native app or desktop session was opened. Actual GNOME close/dock behavior, installs/removals and engine interruption remain runtime checks.
 
 ## 3. Decisions
 Use scoped transport IDs for installed Flatpaks and keep unscoped catalog IDs compatible. Serialize Store mutations rather than allow package-manager contention; this sacrifices parallel installs (D-0.00-16). Use existing locked semver 1.0.28 as a direct dependency. Keep installation/release promotion outside this patch.
 
 ## 4. Deviations / limits
-This is an implementation report, not release sign-off: full native compilation is blocked pending GitHub publication approval. Prior architectural limitations (shared default engine TCP port, local-file link policy, bootc with layered RPMs, and absence of an OS sandbox) were context in the audit, not code fixes with an approved architecture; they remain unchanged. No claim of measured performance gain or universal bug coverage. History search scans pages because an engine-wide search contract was not established.
+This is an implementation report, not release sign-off: Chat native follow-up remains pending; Store native compilation/tests passed on GitHub. Prior architectural limitations (shared default engine TCP port, local-file link policy, bootc with layered RPMs, and absence of an OS sandbox) were context in the audit, not code fixes with an approved architecture; they remain unchanged. No claim of measured performance gain or universal bug coverage. History search scans pages because an engine-wide search contract was not established.
 
 ## 5. Deliverables
 Changes are listed by git diff --stat from b458a409. New files: matching brief, this report, frontend audit-regressions.test.ts and Python test_audit_regressions.py. Modified chat Rust/Svelte, Store Rust/Svelte, widget/engine extension, projects helper, goal plugin, two existing test harnesses, CI and state files.
 
 ## 6. State synchronization
-current-state.md marks native validation/publication pending; file-map.md lists additions; stack/config log records semver and CI. Wisp has no HQ project dossier, so no company project status was invented.
+current-state.md marks Chat native follow-up pending; file-map.md lists additions; stack/config log records semver and CI. Wisp has no HQ project dossier, so no company project status was invented.
 
 ## 7. Risks / next work
 Two-way change: revert the branch commits. No user data migration or image promotion. Existing Installed transport identifiers now include scope; catalog IDs remain compatible. The GitHub matrix must pass before merge, followed by GNOME runtime checks when the owner chooses to run Wisp. Local safety/model policies remain as before.

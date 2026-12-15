@@ -903,12 +903,12 @@ pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineErr
         .filter(|id| check_id(id).is_ok())
         .map(|id| format!("/api/sessions/{id}"))
         .collect();
-    let reads = paths.iter().map(|path| get_json(&cfg, path));
     let mut out = Vec::new();
-    for meta in futures_util::stream::iter(reads).buffered(8).collect::<Vec<_>>().await {
-        let Some(s) = meta?.get("session").cloned() else { continue };
-        if let Some(chat) = summary(&s) {
-            out.push(chat);
+    for batch in paths.chunks(8) {
+        let reads = batch.iter().map(|path| get_json(&cfg, path));
+        for meta in futures_util::future::join_all(reads).await {
+            let Some(s) = meta?.get("session").cloned() else { continue };
+            if let Some(chat) = summary(&s) { out.push(chat); }
         }
     }
     out.sort_by(|a, b| b.last_active.total_cmp(&a.last_active));
