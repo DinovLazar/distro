@@ -206,7 +206,7 @@ class Sandbox(unittest.TestCase):
 
     def apps(self) -> list[str]:
         d = self.home / ".local/share/applications"
-        return sorted(p.name for p in d.iterdir()) if d.is_dir() else []
+        return sorted(p.name for p in d.iterdir() if p.suffix == ".desktop") if d.is_dir() else []
 
     def bins(self) -> list[str]:
         d = self.home / ".local/share/wisp/boxes/bin"

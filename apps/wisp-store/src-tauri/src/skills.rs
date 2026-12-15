@@ -516,13 +516,14 @@ pub fn parse_check(text: &str) -> Vec<String> {
         .collect()
 }
 
-pub async fn updates() -> Vec<String> {
+pub async fn updates() -> Result<Vec<String>> {
     if !platform::get().await.hermes || installed_map().is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     match hermes::run(&["skills", "check"], Duration::from_secs(120)).await {
-        Ok(out) => parse_check(&out.text),
-        Err(_) => Vec::new(),
+        Ok(out) if out.ok => Ok(parse_check(&out.text)),
+        Ok(out) => Err(StoreError::Failed(hermes::gist(&out.text))),
+        Err(e) => Err(e),
     }
 }
 

@@ -43,6 +43,7 @@
     describePaths,
     engineStatus,
     followRun,
+    unfollowRuns,
     imagePreview,
     launch,
     listChats,
@@ -270,6 +271,7 @@
   });
 
   function newChat(project: string | null = null) {
+    unfollowRuns().catch(() => {});
     // A chat still opening stops there: its history won't land here (CHF-02).
     openSeq++;
     opening = false;
@@ -333,6 +335,8 @@
 
   async function openChat(id: string, run: string | null = null) {
     const mine = ++openSeq;
+    await unfollowRuns();
+    if (mine !== openSeq) return;
     pendingStart = null;
     chatId = id;
     newIn = null;
@@ -531,9 +535,10 @@
         // The deltas already showed the answer; the final text only fills in
         // what a stream may have missed.
         const output = typeof e.output === "string" ? e.output.trim() : "";
-        if (output && !willText(turn).includes(output.slice(0, 60))) {
-          turn.breakNext = true;
-          addWillText(turn, output);
+        if (output && !willText(turn).endsWith(output)) {
+          const last = turn.parts.findLast((p) => p.kind === "text");
+          if (last?.kind === "text" && output.startsWith(last.text.trim())) last.text = output;
+          else { turn.breakNext = true; addWillText(turn, output); }
         }
         turn.status = "done";
         turn.activity = null;
@@ -728,6 +733,7 @@
       const id = await newChatId();
       // A new chat in a project joins it before its first message, so Will
       // hears the project's folder and notes from the start (D-4.02-2).
+      if (seq !== openSeq) return;
       if (newIn) {
         try {
           await moveChat(id, newIn);
@@ -736,9 +742,13 @@
           problem(String(e));
         }
       }
+      if (seq !== openSeq) return;
       chatId = id;
       setTimeout(() => stamp++, 1500); // Hermes saves the chat once the run starts
     }
+    const sendingId = chatId;
+    const sendingChoice = { ...choice };
+    const sendingTitle = title;
     const sent = items;
     liveFrom = Math.min(liveFrom, nextId);
     const userTurn: UserTurn = { id: nextId++, role: "user", text: text.trim(), items: sent, previews: { ...previews } };
@@ -751,10 +761,10 @@
     await scrollDown(true, true);
     try {
       const images = sent.filter((a) => a.kind === "image").map((a) => a.path);
-      const id = chatId;
-      turn.runId = await sendMessage(id, withAttachments(text, sent), images, choice, (e) => onEvent(turn, e), step);
+      const id = sendingId;
+      turn.runId = await sendMessage(id, withAttachments(text, sent), images, sendingChoice, (e) => onEvent(turn, e), step);
       // The run gets a taskbar dot too (D-3.02-2).
-      shellStarted(id, turn.runId, title !== "New chat" ? title : text.trim().split("\n")[0]);
+      shellStarted(id, turn.runId, sendingTitle !== "New chat" ? sendingTitle : text.trim().split("\n")[0]);
     } catch (e) {
       const err = asEngineError(e);
       if (err.kind !== "failed" && seq === openSeq) {
@@ -810,6 +820,7 @@
     const id = chatId;
     const at = turns.findLastIndex((t) => t.role === "user");
     if (!id || at < 0 || current || opening || undoing || scheduled) return;
+    const navigation = openSeq;
     const mine = turns[at] as UserTurn;
     undoing = true;
     try {
@@ -820,6 +831,7 @@
     } finally {
       undoing = false;
     }
+    if (navigation !== openSeq || chatId !== id) return;
     turns = turns.slice(0, at);
     items = [...mine.items];
     previews = { ...mine.previews };
@@ -1009,7 +1021,7 @@
     // dot it got when it started went missing.
     win
       .onCloseRequested(async () => {
-        await handOverRuns();
+        await handOverRuns().catch(() => {});
       })
       .then((un) => cleanups.push(un));
     const syncMax = async () => (maximized = await win.isMaximized());

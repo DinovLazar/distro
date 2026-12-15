@@ -116,10 +116,10 @@ pub(crate) fn config() -> Result<Config, EngineError> {
 }
 
 pub(crate) fn client() -> reqwest::Client {
-    reqwest::Client::builder()
+    static CLIENT: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
-        .build()
-        .expect("http client")
+        .build().expect("http client")).clone()
 }
 
 pub(crate) fn offline(e: reqwest::Error) -> EngineError {
@@ -153,7 +153,8 @@ pub async fn engine_status() -> Result<(), EngineError> {
         .timeout(Duration::from_secs(5))
         .send()
         .await
-        .map_err(offline)?;
+        .map_err(offline)?
+        .error_for_status().map_err(EngineError::failed)?;
     Ok(())
 }
 
@@ -417,12 +418,25 @@ pub async fn send_message(
     check_id(&run_id)?;
 
     let follow_id = run_id.clone();
-    tauri::async_runtime::spawn(async move {
+    let follower = tauri::async_runtime::spawn(async move {
         if let Err(e) = follow(&cfg, &follow_id, &on_event).await {
             let _ = on_event.send(json!({"event": "run.failed", "error": e}));
         }
     });
+    let mut tasks = followers().lock().unwrap_or_else(|e| e.into_inner());
+    tasks.retain(|t| !t.inner().is_finished());
+    tasks.push(follower);
     Ok(run_id)
+}
+
+fn followers() -> &'static std::sync::Mutex<Vec<tauri::async_runtime::JoinHandle<()>>> {
+    static FOLLOWERS: std::sync::OnceLock<std::sync::Mutex<Vec<tauri::async_runtime::JoinHandle<()>>>> = std::sync::OnceLock::new();
+    FOLLOWERS.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+#[tauri::command]
+pub fn unfollow_runs() {
+    for task in followers().lock().unwrap_or_else(|e| e.into_inner()).drain(..) { task.abort(); }
 }
 
 /// Read the run's event stream (SSE) and pass every event to the window.
@@ -430,39 +444,42 @@ async fn follow(cfg: &Config, run_id: &str, on_event: &Channel<Value>) -> Result
     check_id(run_id).map_err(|e| match e {
         EngineError::NotSetUp(m) | EngineError::Offline(m) | EngineError::Failed(m) => m,
     })?;
-    let res = client()
-        .get(format!("{}/v1/runs/{run_id}/events", cfg.base))
-        .bearer_auth(&cfg.key)
-        .header("Accept", "text/event-stream")
-        .send()
-        .await
-        .map_err(|e| format!("Lost Will's engine ({e})."))?;
-    if !res.status().is_success() {
-        return Err(format!("Will's engine answered {}.", res.status()));
-    }
-    let mut stream = res.bytes_stream();
-    let mut buf: Vec<u8> = Vec::new();
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("Lost Will's engine ({e})."))?;
-        buf.extend_from_slice(&chunk);
-        while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
-            let line: Vec<u8> = buf.drain(..=nl).collect();
-            let line = String::from_utf8_lossy(&line);
-            let line = line.trim_end();
-            // ids, ": keepalive" comments and blank lines are skipped
-            let Some(data) = line.strip_prefix("data:") else { continue };
-            let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
-            let name = event.get("event").and_then(Value::as_str).unwrap_or("").to_string();
-            let _ = on_event.send(event);
-            if matches!(
-                name.as_str(),
-                "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted"
-            ) {
-                return Ok(());
+    let mut seen: i64 = -1;
+    for attempt in 0..4 {
+        let mut req = client().get(format!("{}/v1/runs/{run_id}/events", cfg.base))
+            .bearer_auth(&cfg.key).header("Accept", "text/event-stream");
+        if seen >= 0 { req = req.header("Last-Event-ID", seen.to_string()); }
+        let res = tokio::time::timeout(Duration::from_secs(30), req.send()).await;
+        let res = match res { Ok(Ok(r)) => r, _ => {
+            if attempt == 3 { return Err("Will's engine stopped answering.".into()); }
+            continue;
+        }};
+        if !res.status().is_success() { return Err(format!("Will's engine answered {}.", res.status())); }
+        let mut stream = res.bytes_stream();
+        let mut buf = Vec::new();
+        loop {
+            let chunk = match tokio::time::timeout(Duration::from_secs(45), stream.next()).await {
+                Ok(Some(Ok(chunk))) => chunk,
+                _ => break,
+            };
+            buf.extend_from_slice(&chunk);
+            while let Some(nl) = buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=nl).collect();
+                let line = String::from_utf8_lossy(&line);
+                let Some(data) = line.trim_end().strip_prefix("data:") else { continue };
+                let Ok(event) = serde_json::from_str::<Value>(data.trim()) else { continue };
+                if let Some(seq) = event.get("seq").and_then(Value::as_i64) {
+                    if seq <= seen { continue; }
+                    seen = seq;
+                }
+                let name = event.get("event").and_then(Value::as_str).unwrap_or("").to_string();
+                if on_event.send(event).is_err() { return Ok(()); }
+                if matches!(name.as_str(), "run.completed" | "run.failed" | "run.cancelled" | "run.interrupted") { return Ok(()); }
             }
         }
+        tokio::time::sleep(Duration::from_secs(1 << attempt)).await;
     }
-    Err("Will's engine closed the chat stream early.".into())
+    Err("Will's engine closed the chat stream early. Open the chat to recover the answer.".into())
 }
 
 /// Answer an allow/deny question. `choice` is "once", "always" or "deny".
@@ -523,7 +540,8 @@ pub async fn stop_run(run_id: String) -> Result<(), EngineError> {
         .json(&json!({}))
         .send()
         .await
-        .map_err(offline)?;
+        .map_err(offline)?
+        .error_for_status().map_err(EngineError::failed)?;
     Ok(())
 }
 
@@ -633,11 +651,14 @@ pub async fn run_status(run_id: String) -> Result<Option<RunInfo>, EngineError> 
 pub async fn follow_run(run_id: String, on_event: Channel<Value>) -> Result<(), EngineError> {
     check_id(&run_id)?;
     let cfg = config()?;
-    tauri::async_runtime::spawn(async move {
+    let follower = tauri::async_runtime::spawn(async move {
         if let Err(e) = follow(&cfg, &run_id, &on_event).await {
             let _ = on_event.send(json!({"event": "run.failed", "error": e}));
         }
     });
+    let mut tasks = followers().lock().unwrap_or_else(|e| e.into_inner());
+    tasks.retain(|t| !t.inner().is_finished());
+    tasks.push(follower);
     Ok(())
 }
 
@@ -884,7 +905,7 @@ pub async fn chats_by_id(ids: Vec<String>) -> Result<Vec<ChatSummary>, EngineErr
         .collect();
     let reads = paths.iter().map(|path| get_json(&cfg, path));
     let mut out = Vec::new();
-    for meta in futures_util::future::join_all(reads).await {
+    for meta in futures_util::stream::iter(reads).buffered(8).collect::<Vec<_>>().await {
         let Some(s) = meta?.get("session").cloned() else { continue };
         if let Some(chat) = summary(&s) {
             out.push(chat);

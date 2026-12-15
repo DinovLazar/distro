@@ -23,6 +23,7 @@ export function asEngineError(e: unknown): EngineError {
   return { kind: "failed", message: String(e) };
 }
 
+export const unfollowRuns = () => invoke<void>("unfollow_runs");
 export const engineStatus = () => invoke<void>("engine_status");
 /** What to show first: `wisp-chat --chat <id> [--run <id>]`, `--all`, or a new chat. */
 /** How the app was opened: a chat, all chats, or a skill recording that

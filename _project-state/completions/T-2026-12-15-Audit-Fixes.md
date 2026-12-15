@@ -1,0 +1,38 @@
+# Wisp December audit remediation — implementation report
+Date: 2026-12-15 · Executing model: GPT-6, Codex
+Base: b458a409 · Branch: fix/audit-december
+Outcome: audit fixes implemented locally; native compilation and publication pending.
+
+## 1. What changed
+Will windows now authorize the destroy operation Tauri's close listener uses, so both X and dock close can finish. A failed handover cannot block closing, and closing does not stop Will's engine run.
+Chat sends/retries bind to their original conversation; completion repairs truncated answers; health/Stop reject HTTP failures; event streams reconnect with sequence deduplication and idle deadlines. Navigation cancels obsolete event subscriptions. History search loads older pages, HTTP clients are reused, metadata concurrency is bounded, and Markdown rendering is coalesced per animation frame.
+Widget deletion requires a successful stop and terminal run status, then cleans project membership under the shared lock. Pin waits for its actual state. Automation announcements use a file lock and unique atomic temporary files.
+Store installed IDs retain user/system Flatpak scope through details, reinstall, updates, removal and launch. Requested scopes select their own remote. Explicit distro detail selections stay distro selections. Pending package removal now shows restart pending. Update sources propagate errors, add-on sources render independently with retry, failed Flathub index loads remain retryable, detail loads ignore stale responses, and versions use semver precedence. Store changes serialize within its existing single-instance process.
+
+## 2. Definition of Done and evidence
+- Implement the 16 code findings, two concurrency risks, four performance opportunities and close-window bug: implemented; source reviewed by independent brief and standards reviewers. Follow-on scope/remote/error issues corrected.
+- Regression coverage: extracted actual retry and completion functions; close capability; concurrent goal announcements; project cleanup preserving future versions; Rust version and Flatpak identity tests.
+- Both frontend checks: 0 errors / warnings. Both production frontend builds passed. Frontend tests: 52 passed, 2 skipped (existing full sanitizer path).
+- Python suite before final two added regressions: 550 run, 539 passed, 11 skipped. Added concurrency/cleanup tests separately passed. Final aggregate: 552 run, 541 passed, 11 skipped; no failures.
+- Actual extracted Rust semver function compiled and its regression tests passed in a standalone temporary harness.
+- Changed Rust source parsed using rustfmt. Full Store cargo check attempted; blocked because pkg-config / GTK / WebKit development packages are absent. No full Rust compilation claim.
+- Added GitHub Rust test matrix with native dependencies and built frontend assets. Push rejected by automatic approval review; requires explicit authorization to publish branch to DinovLazar/distro. No hosted check result yet.
+- No VM, native app or desktop session was opened. Actual GNOME close/dock behavior, installs/removals and engine interruption remain runtime checks.
+
+## 3. Decisions
+Use scoped transport IDs for installed Flatpaks and keep unscoped catalog IDs compatible. Serialize Store mutations rather than allow package-manager contention; this sacrifices parallel installs (D-0.00-16). Use existing locked semver 1.0.28 as a direct dependency. Keep installation/release promotion outside this patch.
+
+## 4. Deviations / limits
+This is an implementation report, not release sign-off: full native compilation is blocked pending GitHub publication approval. Prior architectural limitations (shared default engine TCP port, local-file link policy, bootc with layered RPMs, and absence of an OS sandbox) were context in the audit, not code fixes with an approved architecture; they remain unchanged. No claim of measured performance gain or universal bug coverage. History search scans pages because an engine-wide search contract was not established.
+
+## 5. Deliverables
+Changes are listed by git diff --stat from b458a409. New files: matching brief, this report, frontend audit-regressions.test.ts and Python test_audit_regressions.py. Modified chat Rust/Svelte, Store Rust/Svelte, widget/engine extension, projects helper, goal plugin, two existing test harnesses, CI and state files.
+
+## 6. State synchronization
+current-state.md marks native validation/publication pending; file-map.md lists additions; stack/config log records semver and CI. Wisp has no HQ project dossier, so no company project status was invented.
+
+## 7. Risks / next work
+Two-way change: revert the branch commits. No user data migration or image promotion. Existing Installed transport identifiers now include scope; catalog IDs remain compatible. The GitHub matrix must pass before merge, followed by GNOME runtime checks when the owner chooses to run Wisp. Local safety/model policies remain as before.
+
+## 8. Newly possible
+Close a Will window while its run continues, and exercise the repaired navigation, Store and widget paths with regression coverage.

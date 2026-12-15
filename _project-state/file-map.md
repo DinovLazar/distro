@@ -224,3 +224,9 @@ Every meaningful file or folder, one line each. Update on every add, rename or d
 - system_files/usr/lib/systemd/user/wisp-wake.service — runs wisp-wake while "Hey Will" is on; not enabled by default (D-2.02-4)
 - apps/wisp-chat/src-tauri/src/wake.rs — the "Hey Will" switch and phrase in Settings: wake.json and the unit (D-2.02-4)
 - tests/test_wisp_wake.py — tests for wisp-wake, its unit and the baked-in model
+
+## December 15 audit remediation
+- `briefs/T-2026-12-15-Audit-Fixes.md` — authorized source-only remediation scope and validation gate.
+- `_project-state/completions/T-2026-12-15-Audit-Fixes.md` — implementation evidence, native compilation blocker and remaining runtime checks.
+- `apps/wisp-chat/src/lib/audit-regressions.test.ts` — actual retry/completion logic and close authorization regressions.
+- `tests/test_audit_regressions.py` — concurrent automation announcements and widget project cleanup.

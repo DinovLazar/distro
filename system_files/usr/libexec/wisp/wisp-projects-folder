@@ -67,9 +67,34 @@ def setup() -> None:
         save_state(state)
 
 
+def forget_chat(chat: str) -> None:
+    import fcntl
+    import tempfile
+    path = CONFIG / "wisp/projects.json"
+    if not path.exists():
+        return
+    with open(path.with_name("projects.json.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        data = json.loads(path.read_text())
+        if data.get("version", 1) > 1:
+            raise ValueError("Update Wisp before changing these projects")
+        for project in data.get("projects", []):
+            project["chats"] = [c for c in project.get("chats", []) if c != chat]
+        fd, name = tempfile.mkstemp(prefix=".projects.", dir=path.parent)
+        try:
+            with os.fdopen(fd, "w") as out:
+                json.dump(data, out)
+            os.replace(name, path)
+        finally:
+            if os.path.exists(name): os.unlink(name)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) > 1 and argv[1] == "setup":
         setup()
+        return 0
+    if len(argv) == 3 and argv[1] == "forget-chat":
+        forget_chat(argv[2])
         return 0
     print(__doc__)
     return 2

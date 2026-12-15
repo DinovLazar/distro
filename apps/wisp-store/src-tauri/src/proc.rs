@@ -101,3 +101,9 @@ mod tests {
         assert_eq!(percent("1234%"), None);
     }
 }
+
+/// Serialize changes even when separate pages issue commands concurrently.
+pub async fn mutation_guard() -> tokio::sync::MutexGuard<'static, ()> {
+    static MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    MUTATION.lock().await
+}

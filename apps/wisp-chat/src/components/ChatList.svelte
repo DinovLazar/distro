@@ -75,7 +75,9 @@
   let renaming = $state<string | null>(null);
   let draft = $state("");
 
+  let generation = 0;
   async function load(reset = false) {
+    const mine = reset ? ++generation : generation;
     loading = true;
     try {
       if (only) {
@@ -83,6 +85,7 @@
         more = false;
       } else {
         const page = await listChats(reset ? 0 : chats.length, PAGE);
+        if (mine !== generation) return;
         chats = reset ? page.chats : [...chats, ...page.chats.filter((c) => !chats.some((o) => o.id === c.id))];
         more = page.more;
       }
@@ -90,9 +93,14 @@
     } catch (e) {
       error = asEngineError(e).message;
     } finally {
-      loading = false;
+      if (mine === generation) loading = false;
     }
   }
+
+  // Fetch older pages while searching; never call an unloaded history "no matches".
+  $effect(() => {
+    if (query.trim() && more && !loading && !error) untrack(() => load());
+  });
 
   const found = $derived.by(() => {
     const q = query.trim().toLowerCase();
@@ -284,7 +292,7 @@
       {only ? "No chats here yet. Start one with New chat above." : "No chats yet. Tap Super and ask Will something, or start one here."}
     </p>
   {:else if query && found.length === 0 && !more}
-    <p class="note">No chats match “{query}”.</p>
+    <p class="note">{loading || more ? "Searching older chats…" : `No chats match “${query}”.`}</p>
   {/if}
 
   {#each groups as group, g (group.label)}

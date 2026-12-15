@@ -83,7 +83,7 @@ export async function run(
   work: (on: (p: Progress) => void) => Promise<Done>,
   name = "",
 ): Promise<boolean> {
-  if (jobs[k]) return false;
+  if (Object.keys(jobs).length) { say("Another change is running. Wait for it to finish.", true); return false; }
   delete results[k];
   jobs[k] = { action, progress: { percent: null, text: action === "remove" ? "Removing" : "Getting ready" } };
   spoken[k] = doing(action, name);

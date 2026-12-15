@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import avatar from "../assets/will-avatar.png";
   import type { Approval } from "../lib/approval";
@@ -31,6 +32,17 @@
     onOpenChat?: (id: string) => void;
   } = $props();
 
+
+  let rendered = $state<string[]>([]);
+  $effect(() => {
+    const parts = turn.parts.map(p => p.kind === "text" ? p.text : "");
+    const frame = requestAnimationFrame(() => {
+      rendered = parts.map((text, i) => untrack(() => text === previousText[i] ? rendered[i] : renderMarkdown(text)));
+      previousText = parts;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  let previousText: string[] = [];
 
   // Copy the whole answer, as Will wrote it (Markdown), characters that
   // reorder text included: on screen only code, inline or in a block, shows
@@ -151,7 +163,7 @@
     {#each turn.parts as part, i (i)}
       {#if part.kind === "text"}
         {#if part.text.trim()}
-          {@const html = renderMarkdown(part.text)}
+          {@const html = rendered[i] ?? ""}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="md" onclick={onClick} use:codeButtons={html} use:chatLinks={html}>{@html html}</div>
         {/if}
