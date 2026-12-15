@@ -82,7 +82,7 @@ pub async fn state(name: &str) -> (bool, bool) {
         Ok((now, next)) => {
             let n = now.iter().any(|p| p == name);
             let x = next.iter().any(|p| p == name);
-            (n || x, x && !n)
+            (n || x, x != n)
         }
         Err(_) => (false, false),
     }

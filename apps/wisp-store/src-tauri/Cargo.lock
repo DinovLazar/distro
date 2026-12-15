@@ -5262,6 +5262,7 @@ dependencies = [
  "futures-util",
  "quick-xml 0.41.0",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
  "serde_yaml_ng",

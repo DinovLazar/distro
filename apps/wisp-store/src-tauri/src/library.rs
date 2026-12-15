@@ -26,7 +26,7 @@ async fn flatpak_apps() -> Vec<Installed> {
                 kind: "app",
                 icon: crate::icons::or_themed(&a.id, flatpak::icon(&a.id, &a.installation)),
                 name: if a.name.is_empty() { a.id.clone() } else { a.name.clone() },
-                id: a.id,
+                id: flatpak::identity(&a),
                 source: "flathub",
                 ..Default::default()
             },
@@ -68,7 +68,7 @@ async fn distro_apps() -> Vec<Installed> {
                     });
                     Installed {
                         card,
-                        pending_restart: next.contains(&pkg) && !now.contains(&pkg),
+                        pending_restart: next.contains(&pkg) != now.contains(&pkg),
                         ..Default::default()
                     }
                 })
@@ -109,18 +109,18 @@ pub struct Updates {
 const SYSTEM_PACKAGES: &str = "system-packages";
 
 #[tauri::command]
-pub async fn updates() -> Updates {
+pub async fn updates() -> Result<Updates> {
     let p = platform::get().await;
     let (flat, skill_names, plugins, extensions) =
         tokio::join!(flatpak::updates(), skills::updates(), addons::plugin_updates(), addons::extension_updates());
-    let mut items: Vec<Update> = flat
+    let mut items: Vec<Update> = flat?
         .into_iter()
         .map(|(a, to)| Update {
             card: Card {
                 kind: "app",
                 icon: crate::icons::or_themed(&a.id, flatpak::icon(&a.id, &a.installation)),
                 name: if a.name.is_empty() { a.id.clone() } else { a.name.clone() },
-                id: a.id,
+                id: flatpak::identity(&a),
                 source: "flathub",
                 ..Default::default()
             },
@@ -132,7 +132,7 @@ pub async fn updates() -> Updates {
     let mut note = String::new();
     match p.packages {
         "packagekit" => {
-            if let Ok(pkgs) = packagekit::updates().await {
+            { let pkgs = packagekit::updates().await?;
                 if !pkgs.is_empty() {
                     items.push(Update {
                         card: Card {
@@ -158,13 +158,13 @@ pub async fn updates() -> Updates {
         _ => {}
     }
     let skill_ids = skills::installed_map();
-    for name in skill_names {
+    for name in skill_names? {
         let id = skill_ids.get(&name).cloned().unwrap_or_else(|| name.clone());
         items.push(Update { card: Card { kind: "skill", id, name, source: "hub", ..Default::default() }, ..Default::default() });
     }
-    items.extend(plugins);
-    items.extend(extensions);
-    Updates { items, note }
+    items.extend(plugins?);
+    items.extend(extensions?);
+    Ok(Updates { items, note })
 }
 
 async fn update_one(kind: &str, id: &str, on: &mut impl FnMut(Progress)) -> Result<Done> {
@@ -190,6 +190,7 @@ async fn update_one(kind: &str, id: &str, on: &mut impl FnMut(Progress)) -> Resu
 
 #[tauri::command]
 pub async fn update_item(kind: String, id: String, progress: Channel<Progress>) -> Result<Done> {
+    let _mutation = crate::proc::mutation_guard().await;
     let mut on = |p: Progress| {
         let _ = progress.send(p);
     };
@@ -199,7 +200,8 @@ pub async fn update_item(kind: String, id: String, progress: Channel<Progress>) 
 /// Update everything listed. Stops at the first failure and says which.
 #[tauri::command]
 pub async fn update_all(progress: Channel<Progress>) -> Result<Done> {
-    let list = updates().await.items;
+    let _mutation = crate::proc::mutation_guard().await;
+    let list = updates().await?.items;
     let mut on = |p: Progress| {
         let _ = progress.send(p);
     };
@@ -230,6 +232,7 @@ pub async fn update_all(progress: Channel<Progress>) -> Result<Done> {
 /// Install or remove anything from one place, for the window's buttons.
 #[tauri::command]
 pub async fn remove_item(kind: String, id: String, source: String, progress: Channel<Progress>) -> Result<Done> {
+    let _mutation = crate::proc::mutation_guard().await;
     let on = |p: Progress| {
         let _ = progress.send(p);
     };

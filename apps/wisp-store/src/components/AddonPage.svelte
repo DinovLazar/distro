@@ -11,12 +11,15 @@
   let ext = $state<ExtensionDetails | null>(null);
   let plugin = $state<PluginDetails | null>(null);
   let error = $state("");
+  let generation = 0;
   async function load() {
+    const mine = ++generation;
     error = "";
     try {
-      if (card.kind === "extension") ext = await api.extensionDetails(card.id);
-      else plugin = await api.pluginDetails(card.id);
+      if (card.kind === "extension") { const result = await api.extensionDetails(card.id); if (mine !== generation) return; ext = result; }
+      else { const result = await api.pluginDetails(card.id); if (mine !== generation) return; plugin = result; }
     } catch (e) {
+      if (mine !== generation) return;
       error = errorText(e);
     }
   }

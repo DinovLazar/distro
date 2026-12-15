@@ -1440,10 +1440,19 @@ export default class WispSpotlightExtension extends Extension {
             delete: chat => {
                 const busy = chat.state === ChatState.WORKING || chat.state === ChatState.NEEDS_YOU;
                 const stopFirst = busy && typeof chat.runId === 'string'
-                    ? this._engine.stop(chat.runId).catch(() => false) : Promise.resolve();
+                    ? this._engine.stop(chat.runId).then(ok => {
+                        if (!ok) throw new Error('Will could not be stopped. Try again before deleting.');
+                        return this._engine.waitStopped(chat.runId);
+                    }) : Promise.resolve();
                 stopFirst.then(() => known(chat)
                     ? this._engine.changeSession(chat.sessionId, 'DELETE') : null)
                     .then(() => {
+                        if (known(chat)) {
+                            const cleanup = Gio.Subprocess.new(['/usr/libexec/wisp/wisp-projects-folder', 'forget-chat', chat.sessionId], Gio.SubprocessFlags.NONE);
+                            cleanup.wait_check_async(null, (p, result) => {
+                                try { p.wait_check_finish(result); } catch (e) { problem('remove the chat from its project', e); }
+                            });
+                        }
                         if (this._enabled)
                             this._forgetDot(chat);
                     })

@@ -197,7 +197,7 @@ class WorkshopAfterGnomeUpdate(unittest.TestCase):
         self.gnome("51.3")
         self.assertEqual(sorted(self.run_ws("status")["outdated_extensions"]), ["bad@will"])
         # Which GNOME this is can't be told: nothing to say.
-        (self.bin / "gnome-shell").unlink()
+        (self.bin / "gnome-shell").write_text("#!/bin/sh\nexit 1\n")
         self.assertEqual(self.run_ws("status")["outdated_extensions"], [])
 
     def test_status_keeps_its_old_keys(self):

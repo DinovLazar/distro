@@ -11,11 +11,14 @@
 
   let app = $state<AppDetails | null>(null);
   let error = $state("");
+  let generation = 0;
   async function load() {
+    const mine = ++generation;
     error = "";
     try {
-      app = await api.appDetails(card.id, card.source);
+      { const result = await api.appDetails(card.id, card.source); if (mine !== generation) return; app = result; }
     } catch (e) {
+      if (mine !== generation) return;
       error = errorText(e);
     }
   }

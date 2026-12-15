@@ -16,14 +16,17 @@ use crate::{appstream, flathub, flatpak, packagekit, platform, rpmostree};
 /// Every app id on Flathub, to drop distro copies of Flathub apps.
 async fn flathub_ids() -> &'static HashSet<String> {
     static IDS: OnceCell<HashSet<String>> = OnceCell::const_new();
-    IDS.get_or_init(|| async {
+    IDS.get_or_try_init(|| async {
         let url = format!(
             "{}/appstream",
             std::env::var("WISP_STORE_FLATHUB_API").unwrap_or_else(|_| "https://flathub.org/api/v2".into())
         );
-        crate::net::get_json::<Vec<String>>(&url, "Flathub").await.map(|v| v.into_iter().collect()).unwrap_or_default()
+        crate::net::get_json::<Vec<String>>(&url, "Flathub").await.map(|v| v.into_iter().collect())
     })
-    .await
+    .await.unwrap_or_else(|_| {
+        static EMPTY: std::sync::OnceLock<HashSet<String>> = std::sync::OnceLock::new();
+        EMPTY.get_or_init(HashSet::new)
+    })
 }
 
 /// Distro apps only when the distro can install them here.
@@ -106,11 +109,6 @@ pub async fn search_apps(query: String) -> Result<Vec<Card>> {
 #[tauri::command]
 pub async fn app_details(id: String, source: String) -> Result<AppDetails> {
     if source == "distro" {
-        // Flathub first (D-5.01-4): a distro app Flathub also has opens as
-        // the Flathub one.
-        if flathub_ids().await.contains(&appstream::norm_id(&id)) && flathub::has_free(&id).await {
-            return flathub::details(&appstream::norm_id(&id)).await;
-        }
         let c = appstream::find(&id).await.ok_or_else(|| StoreError::Failed("This app isn't in the distro's list any more.".into()))?;
         let mut d = appstream::details(c);
         if platform::get().await.packages == "packagekit" {
@@ -122,7 +120,10 @@ pub async fn app_details(id: String, source: String) -> Result<AppDetails> {
         }
         return Ok(d);
     }
-    flathub::details(&id).await
+    let (raw, scope) = flatpak::split_identity(&id);
+    let mut details = flathub::details(raw).await?;
+    if scope.is_some() { details.id = id; }
+    Ok(details)
 }
 
 #[tauri::command]
@@ -198,6 +199,7 @@ pub async fn remove(id: &str, source: &str, package: String, on: impl FnMut(Prog
 
 #[tauri::command]
 pub async fn install_app(id: String, source: String, package: String, progress: Channel<Progress>) -> Result<Done> {
+    let _mutation = crate::proc::mutation_guard().await;
     install(&id, &source, package, |p| {
         let _ = progress.send(p);
     })
@@ -206,6 +208,7 @@ pub async fn install_app(id: String, source: String, package: String, progress: 
 
 #[tauri::command]
 pub async fn remove_app(id: String, source: String, package: String, progress: Channel<Progress>) -> Result<Done> {
+    let _mutation = crate::proc::mutation_guard().await;
     remove(&id, &source, package, |p| {
         let _ = progress.send(p);
     })

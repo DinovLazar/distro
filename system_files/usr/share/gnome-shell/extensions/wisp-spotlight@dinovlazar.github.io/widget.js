@@ -359,10 +359,12 @@ export class ChatWidget {
         // The menu closes first; the dialog opens once it has.
         add('Rename…', 'document-edit-symbolic', () => this._later(() => this._askName(chat)));
         const pin = add('Pin to the top', 'view-pin-symbolic', () => a.pin(chat, !pin._pinned));
+        pin.setSensitive(false);
         pin._pinned = false;
         a.isPinned(chat).then(pinned => {
             if (this._destroyed || !sub.isOpen)
                 return;
+            pin.setSensitive(true);
             pin._pinned = pinned;
             pin.label.text = pinned ? 'Unpin' : 'Pin to the top';
         }).catch(() => {});

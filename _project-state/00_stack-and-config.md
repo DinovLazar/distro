@@ -549,3 +549,10 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 | GNOME Shell in Fedora 45 | 51.1 (mutter 51.1, gjs 1.90.2) | |
 | Removed in GNOME 51, used by the spotlight | `Clutter.get_default_backend()` (now `global.stage.get_context().get_backend()`), `Clutter.Settings.get_default()` (now `global.stage.get_context().get_settings()`); old calls kept only as fallback for GNOME 46 | `tests/test_wisp_gnome51.py` |
 | Headless check | `quay.io/fedora/fedora:45` + gnome-shell + python3-dbusmock (logind template on a system bus), `gnome-shell --headless --wayland --no-x11 --unsafe-mode --virtual-monitor 1280x800` in `dbus-run-session`, Super tap by `global.display.emit('overlay-key')` over `org.gnome.Shell.Eval` | |
+
+## 2026-12-15 · December audit remediation
+- Store directly uses already-locked semver 1.0.28 for prerelease/build precedence.
+- checks.yml adds headless Rust test jobs with GTK/WebKit development dependencies; not executed yet because branch publication requires approval.
+- Standalone temporary Rust toolchain used for source syntax and pure-function testing; no compiler or runtime added to Wisp image.
+
+2026-12-15 verification: user approved push; draft PR #57. checks run 49663845038 passed at ccba558, including both native Rust suites (Chat 95 passed/3 ignored; Store 40 passed). OS image build 49663845075 still in progress; no release promoted.

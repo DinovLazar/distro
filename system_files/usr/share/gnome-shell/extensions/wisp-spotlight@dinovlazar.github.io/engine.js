@@ -287,6 +287,20 @@ export class Engine {
      *
      * @param {string} runId - the run to stop
      */
+    async waitStopped(runId) {
+        for (let i = 0; i < 15; i++) {
+            const {base, key} = this._config();
+            const msg = this._message('GET', `${base}/v1/runs/${encodeURIComponent(runId)}`, key);
+            const bytes = await this._send(msg);
+            if (msg.get_status() === 404) return;
+            if (msg.get_status() !== 200) throw new EngineError('failed', 'Could not confirm Will stopped.');
+            const run = JSON.parse(new TextDecoder().decode(bytes.get_data()));
+            if (['completed', 'failed', 'cancelled', 'interrupted'].includes(run.status)) return;
+            await this._wait(1);
+        }
+        throw new EngineError('failed', 'Will has not stopped yet. Try again.');
+    }
+
     async stop(runId) {
         const {base, key} = this._config();
         const msg = this._message('POST', `${base}/v1/runs/${runId}/stop`, key, {});

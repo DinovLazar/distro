@@ -13,11 +13,13 @@
   let checking = $state(false);
   let page: HTMLElement | undefined = $state();
   let updated = $state(""); // what a screen reader hears when a row's update worked and the row goes
+  let error = $state("");
   async function load() {
     checking = true;
-    list = await api.updates().catch(() => ({ items: [], note: "" }));
+    error = "";
+    try { list = await api.updates(); } catch (e) { error = String(e); }
     checking = false;
-    oncount(list.items.filter((u) => !u.automatic).length);
+    oncount((list?.items ?? []).filter((u) => !u.automatic).length);
   }
   load();
 
@@ -73,7 +75,8 @@
 <p class="sr-only" role="status">{updated}</p>
 <div class="top">
   <p class="muted">
-    {#if !list}Checking for updates…
+    {#if error}Couldn’t check for updates. Try again.
+    {:else if !list}Checking for updates…
     {:else if manual.length}{manual.length} {manual.length === 1 ? "update" : "updates"} ready
     {:else}Everything is up to date{/if}
   </p>

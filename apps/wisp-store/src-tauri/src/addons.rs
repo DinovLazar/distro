@@ -243,6 +243,7 @@ fn plugin_card(p: &PluginEntry) -> Card {
 
 #[derive(Serialize)]
 pub struct AddonsHome {
+    pub errors: Vec<String>,
     /// On GNOME: popular desktop add-ons for this GNOME Shell.
     pub desktop: Option<Vec<Card>>,
     /// On Wisp: Will's plugins, official ones first.
@@ -252,16 +253,17 @@ pub struct AddonsHome {
 #[tauri::command]
 pub async fn addons_home() -> Result<AddonsHome> {
     let p = platform::get().await;
-    let desktop = if p.gnome_shell.is_empty() { None } else { Some(query("", 24).await?) };
+    let mut errors = Vec::new();
+    let desktop = if p.gnome_shell.is_empty() { None } else { Some(match query("", 24).await { Ok(v) => v, Err(e) => { errors.push(e.to_string()); Vec::new() } }) };
     let plugins = if p.wisp {
-        let list = catalog().await.unwrap_or(&[]);
+        let list = match catalog().await { Ok(v) => v, Err(e) => { errors.push(e.to_string()); &[] } };
         let mut sorted: Vec<&PluginEntry> = list.iter().filter(|p| !p.too_new).collect();
         sorted.sort_by_key(|p| (p.tier != "official", 0));
         Some(sorted.into_iter().take(24).map(plugin_card).collect())
     } else {
         None
     };
-    Ok(AddonsHome { desktop, plugins })
+    Ok(AddonsHome { desktop, plugins, errors })
 }
 
 #[derive(Serialize, Default)]
@@ -410,11 +412,12 @@ pub async fn installed_extensions() -> Vec<Installed> {
 
 /// Add-ons GNOME has downloaded an update for; it applies them at the next
 /// login by itself.
-pub async fn extension_updates() -> Vec<Update> {
-    let Ok(proxy) = shell_extensions().await else { return Vec::new() };
-    let _ = proxy.call_method("CheckForUpdates", &()).await;
-    let Ok(map) = list_extensions().await else { return Vec::new() };
-    map.into_iter()
+pub async fn extension_updates() -> Result<Vec<Update>> {
+    if platform::get().await.gnome_shell.is_empty() { return Ok(Vec::new()); }
+    let proxy = shell_extensions().await?;
+    proxy.call_method("CheckForUpdates", &()).await?;
+    let map = list_extensions().await?;
+    Ok(map.into_iter()
         .filter(|(_, info)| flag(info.get("hasUpdate")))
         .map(|(uuid, info)| Update {
             card: Card { kind: "extension", id: uuid, name: text(info.get("name")), source: "gnome", ..Default::default() },
@@ -422,7 +425,7 @@ pub async fn extension_updates() -> Vec<Update> {
             to: String::new(),
             automatic: true,
         })
-        .collect()
+        .collect())
 }
 
 // --- Will's plugins: pages and installs ---------------------------------------
@@ -456,19 +459,21 @@ async fn plugins_cmd(args: &[&str], secs: u64) -> Result<String> {
 }
 
 /// Plugins added from the catalog or a link: (name, version).
-async fn added_plugins() -> Vec<(String, String, String)> {
-    let Ok(text) = plugins_cmd(&["plugins", "list", "--json"], 60).await else { return Vec::new() };
-    hermes::json(&text)
+async fn added_plugins_checked() -> Result<Vec<(String, String, String)>> {
+    let text = plugins_cmd(&["plugins", "list", "--json"], 60).await?;
+    Ok(hermes::json(&text)
         .and_then(|v| v.as_array().cloned())
-        .unwrap_or_default()
+        .ok_or_else(|| StoreError::Failed("Will’s plugin list could not be read. Try again.".into()))?
         .iter()
         .filter(|r| {
             let source = s(r, "source");
             source != "bundled" && !s(r, "name").starts_with("wisp-")
         })
         .map(|r| (s(r, "name"), s(r, "version"), s(r, "description")))
-        .collect()
+        .collect())
 }
+
+async fn added_plugins() -> Vec<(String, String, String)> { added_plugins_checked().await.unwrap_or_default() }
 
 #[tauri::command]
 pub async fn plugin_installed(name: String) -> bool {
@@ -513,23 +518,32 @@ pub async fn installed_plugins() -> Vec<Installed> {
 
 /// A newer version in the catalog than the one added.
 pub fn newer(installed: &str, catalog: &str) -> bool {
-    let parse = |v: &str| v.trim_start_matches('v').split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
-    !installed.is_empty() && !catalog.is_empty() && parse(catalog) > parse(installed)
+    let parse = |v: &str| {
+        let v = v.trim().trim_start_matches('v');
+        let core_end = v.find(['-', '+']).unwrap_or(v.len());
+        let core = &v[..core_end];
+        let padded = format!("{}{}{}", core, ".0".repeat(3usize.saturating_sub(core.split('.').count())), &v[core_end..]);
+        semver::Version::parse(&padded).ok()
+    };
+    match (parse(installed), parse(catalog)) {
+        (Some(a), Some(b)) => b.cmp_precedence(&a).is_gt(),
+        _ => false,
+    }
 }
 
-pub async fn plugin_updates() -> Vec<Update> {
+pub async fn plugin_updates() -> Result<Vec<Update>> {
     if !platform::get().await.wisp {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let list = catalog().await.unwrap_or(&[]);
-    added_plugins()
-        .await
+    let list = catalog().await?;
+    Ok(added_plugins_checked()
+        .await?
         .into_iter()
         .filter_map(|(name, version, _)| {
             let entry = list.iter().find(|p| p.name == name)?;
             newer(&version, &entry.version).then(|| Update { card: plugin_card(entry), from: version, to: entry.version.clone(), automatic: false })
         })
-        .collect()
+        .collect())
 }
 
 pub async fn update_plugin(name: &str) -> Result<Done> {
@@ -571,6 +585,9 @@ mod tests {
     #[test]
     fn versions() {
         assert!(newer("0.1.0", "0.2.0"));
+        assert!(!newer("1.0.0", "1.0.0-beta"));
+        assert!(newer("1.0.0-beta.1", "1.0.0-beta.2"));
+        assert!(!newer("1.0.0+old", "1.0.0+new"));
         assert!(newer("1.9", "1.10"));
         assert!(!newer("1.0.0", "1.0.0"));
         assert!(!newer("", "1.0"));

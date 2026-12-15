@@ -185,17 +185,21 @@ def announce(session_id: str, run_id: str, title: str) -> None:
     path = runtime_dir() / "auto-runs.json"
     try:
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            runs = json.loads(path.read_text(encoding="utf-8")).get("runs", [])
-        except (OSError, ValueError, AttributeError):
-            runs = []
-        runs = [r for r in runs if isinstance(r, dict)][-(AUTO_RUNS_KEPT - 1):]
-        runs.append({"session": session_id, "run": run_id, "title": title[:80], "at": time.time()})
-        tmp = path.with_name(f".auto-runs.{os.getpid()}.tmp")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "runs": runs}, f)
-        os.replace(tmp, path)
+        import fcntl
+        with open(path.with_suffix(".lock"), "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            try:
+                runs = json.loads(path.read_text(encoding="utf-8")).get("runs", [])
+            except (OSError, ValueError, AttributeError):
+                runs = []
+            runs = [r for r in runs if isinstance(r, dict)][-(AUTO_RUNS_KEPT - 1):]
+            runs.append({"session": session_id, "run": run_id, "title": title[:80], "at": time.time()})
+            import tempfile
+            fd, name = tempfile.mkstemp(prefix=".auto-runs.", dir=path.parent)
+            tmp = Path(name)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"version": 1, "runs": runs}, f)
+            os.replace(tmp, path)
     except OSError as e:
         log.debug("wisp-goals: couldn't write auto-runs.json: %s", e)
 

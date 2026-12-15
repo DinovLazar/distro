@@ -196,6 +196,7 @@ pub fn run() {
             engine::model_options,
             engine::run_status,
             engine::follow_run,
+            engine::unfollow_runs,
             engine::list_chats,
             engine::rename_chat,
             engine::pin_chat,

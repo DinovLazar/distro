@@ -1403,3 +1403,10 @@ One decision per entry: context, choice, the alternative rejected, the honest do
 - **Decision:** Each question is an urgent, resident GNOME notification from "Will" ("Will needs your yes · <chat>") with Deny, Allow (Allow once for always-ask steps) and Always allow on it. It never takes the keyboard. Allow and Always allow ignore clicks for 700 ms after it shows (D-2.05-6). Clicking the notification itself, Super+Y, or the chat in the widget opens GNOME's own dialog with the whole command, Deny holding the keyboard and Escape (D-2.05-9); with a screen reader on the dialog opens by itself. A failed answer shows "Couldn't send your answer. Try again." in a new notification or in the dialog. Closing the notification keeps the question: the dot stays yellow and the widget or Super+Y bring it back. Meet Will's practice question is a notification too, with the tour's hint under the dot.
 - **Alternatives considered:** Everything in one menu; Wisp's own card on GNOME's popup bubble.
 - **Consequences:** Replaces the card under the dots (D-2.05-2) and the Ctrl+Alt+Tab entry for it (D-2.05-9's other ways stay). `approvals.js`, `tour.js`.
+
+### D-0.00-16 · 2026-12-15 · Serialize Store changes and preserve installed Flatpak scope
+- Status: implemented locally under owner's audit-fix authorization; native verification pending.
+- Decision: Store mutation commands serialize in its existing single-instance process, and installed Flatpak transport IDs carry user/system scope.
+- Why: avoid overlapping Update all/per-item changes and prevent wrong-installation removal or updates.
+- Alternative: allow concurrency with per-manager locks and add scope arguments to every frontend endpoint. Deferred to avoid a larger API migration.
+- Downside: independent Store installs wait for each other; scoped IDs must be split before external package commands.

@@ -11,11 +11,14 @@
 
   let skill = $state<SkillDetails | null>(null);
   let error = $state("");
+  let generation = 0;
   async function load() {
+    const mine = ++generation;
     error = "";
     try {
-      skill = await api.skillDetails(card.id);
+      { const result = await api.skillDetails(card.id); if (mine !== generation) return; skill = result; }
     } catch (e) {
+      if (mine !== generation) return;
       error = errorText(e);
     }
   }

@@ -30,7 +30,7 @@ pub fn parse_remotes(text: &str) -> Option<Remote> {
         .filter_map(|l| {
             let cols: Vec<&str> = l.split('\t').collect();
             let (name, url, options) = (cols.first()?.trim(), cols.get(1).unwrap_or(&"").trim(), cols.get(2).unwrap_or(&"").trim());
-            let flathub = url.contains("dl.flathub.org") || name == "flathub";
+            let flathub = reqwest::Url::parse(url).ok().is_some_and(|u| u.scheme() == "https" && u.host_str() == Some("dl.flathub.org"));
             let disabled = options.contains("disabled");
             (flathub && !disabled && !url.contains("flathub-beta")).then(|| Remote {
                 name: name.to_string(),
@@ -42,17 +42,22 @@ pub fn parse_remotes(text: &str) -> Option<Remote> {
     found.into_iter().next()
 }
 
-async fn remote() -> Result<Remote> {
-    let out = proc::output("flatpak", &["remotes", "--columns=name,url,options"]).await?;
-    if let Some(r) = parse_remotes(&out.text) {
+async fn remote(scope: Option<&str>) -> Result<Remote> {
+    let mut args = vec!["remotes", "--columns=name,url,options"];
+    if let Some(scope) = scope { args.push(if scope == "user" { "--user" } else { "--system" }); }
+    let out = proc::output("flatpak", &args).await?;
+    if !out.ok { return Err(failure(&out.text)); }
+    if let Some(mut r) = parse_remotes(&out.text) {
+        if let Some(scope) = scope { r.installation = scope.to_string(); }
         return Ok(r);
     }
     // No Flathub yet: add it for this user only, which needs no password.
-    let add = proc::output("flatpak", &["remote-add", "--user", "--if-not-exists", "flathub", FLATHUB_REPO]).await?;
+    let scope = scope.unwrap_or("user");
+    let add = proc::output("flatpak", &["remote-add", if scope == "user" { "--user" } else { "--system" }, "--if-not-exists", "flathub", FLATHUB_REPO]).await?;
     if !add.ok {
         return Err(StoreError::Failed(format!("Couldn't add Flathub: {}", crate::hermes::gist(&add.text))));
     }
-    Ok(Remote { name: "flathub".into(), installation: "user".into() })
+    Ok(Remote { name: "flathub".into(), installation: scope.into() })
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -85,15 +90,22 @@ pub fn parse_list(text: &str) -> Vec<App> {
         .collect()
 }
 
-pub async fn installed() -> Vec<App> {
-    match proc::output("flatpak", &["list", "--app", "--columns=application,name,version,installation,origin"]).await {
-        Ok(out) if out.ok => parse_list(&out.text),
-        _ => Vec::new(),
+async fn installed_checked() -> Result<Vec<App>> {
+    let out = proc::output("flatpak", &["list", "--app", "--columns=application,name,version,installation,origin"]).await?;
+    if out.ok { Ok(parse_list(&out.text)) } else { Err(failure(&out.text)) }
+}
+pub async fn installed() -> Vec<App> { installed_checked().await.unwrap_or_default() }
+
+pub fn identity(app: &App) -> String { format!("{}::{}", app.id, app.installation) }
+pub fn split_identity(id: &str) -> (&str, Option<&str>) {
+    match id.rsplit_once("::") {
+        Some((id, scope @ ("user" | "system"))) => (id, Some(scope)),
+        _ => (id, None),
     }
 }
-
 pub async fn find(id: &str) -> Option<App> {
-    installed().await.into_iter().find(|a| a.id == id)
+    let (id, scope) = split_identity(id);
+    installed().await.into_iter().find(|a| a.id == id && scope.is_none_or(|s| a.installation == s))
 }
 
 fn flag(installation: &str) -> String {
@@ -125,7 +137,8 @@ fn progress(p: Progress) -> Progress {
 }
 
 pub async fn install(id: &str, mut on: impl FnMut(Progress)) -> Result<Done> {
-    let remote = remote().await?;
+    let (id, scope) = split_identity(id);
+    let remote = remote(scope).await?;
     on(Progress { percent: None, text: "Getting ready".into() });
     let args = vec!["install".into(), flag(&remote.installation), "-y".into(), remote.name.clone(), id.to_string()];
     let out = proc::run("flatpak", &args, |p| on(progress(p))).await?;
@@ -138,7 +151,7 @@ pub async fn install(id: &str, mut on: impl FnMut(Progress)) -> Result<Done> {
 
 pub async fn remove(id: &str, mut on: impl FnMut(Progress)) -> Result<Done> {
     let app = find(id).await.ok_or_else(|| StoreError::Failed("It isn't installed any more.".into()))?;
-    let args = vec!["uninstall".into(), flag(&app.installation), "-y".into(), id.to_string()];
+    let args = vec!["uninstall".into(), flag(&app.installation), "-y".into(), app.id.clone()];
     let out = proc::run("flatpak", &args, |p| on(progress(p))).await?;
     if out.ok { Ok(Done::default()) } else { Err(failure(&out.text)) }
 }
@@ -154,26 +167,23 @@ pub fn parse_updates(text: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-pub async fn updates() -> Vec<(App, String)> {
-    let apps = installed().await;
+pub async fn updates() -> Result<Vec<(App, String)>> {
+    if !crate::platform::get().await.flatpak { return Ok(Vec::new()); }
+    let apps = installed_checked().await?;
     let mut out = Vec::new();
     for inst in ["--system", "--user"] {
-        let Ok(res) = proc::output("flatpak", &["remote-ls", inst, "--updates", "--app", "--columns=application,version"]).await else {
-            continue;
-        };
-        if !res.ok {
-            continue;
-        }
+        let res = proc::output("flatpak", &["remote-ls", inst, "--updates", "--app", "--columns=application,version"]).await?;
+        if !res.ok { return Err(failure(&res.text)); }
         for (id, version) in parse_updates(&res.text) {
             let installation = inst.trim_start_matches("--");
             if let Some(app) = apps.iter().find(|a| a.id == id && a.installation == installation) {
-                if !out.iter().any(|(a, _): &(App, String)| a.id == id) {
+                if !out.iter().any(|(a, _): &(App, String)| a.id == id && a.installation == installation) {
                     out.push((app.clone(), version));
                 }
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// Update one app, or everything (apps and the runtimes under them).
@@ -182,7 +192,7 @@ pub async fn update(id: Option<&str>, mut on: impl FnMut(Progress)) -> Result<Do
     match id {
         Some(id) => {
             let app = find(id).await.ok_or_else(|| StoreError::Failed("It isn't installed any more.".into()))?;
-            runs.push(vec!["update".into(), flag(&app.installation), "-y".into(), id.into()]);
+            runs.push(vec!["update".into(), flag(&app.installation), "-y".into(), app.id.clone()]);
         }
         None => {
             let apps = installed().await;
@@ -203,8 +213,11 @@ pub async fn update(id: Option<&str>, mut on: impl FnMut(Progress)) -> Result<Do
 }
 
 pub fn launch(id: &str) -> Result<()> {
+    let (id, scope) = split_identity(id);
     std::process::Command::new("flatpak")
-        .args(["run", id])
+        .arg("run")
+        .args(scope.map(|s| format!("--{s}")))
+        .arg(id)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -235,6 +248,13 @@ pub fn icon(id: &str, installation: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identities_preserve_installation() {
+        let app = App { id: "org.test.App".into(), installation: "user".into(), ..Default::default() };
+        assert_eq!(split_identity(&identity(&app)), ("org.test.App", Some("user")));
+        assert_eq!(split_identity("org.test.App"), ("org.test.App", None));
+    }
 
     #[test]
     fn remotes() {
