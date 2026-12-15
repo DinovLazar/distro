@@ -1,4 +1,4 @@
-NEXT: Validate Chat Rust follow-up in draft PR #57 (fix/audit-december); Store native tests and security/frontend checks passed. GNOME runtime checks remain; no release promoted. See completions/T-2026-12-15-Audit-Fixes.md.
+NEXT: Review draft PR #57 (fix/audit-december). Code ccba558 passed GitHub native tests (Chat 95 passed/3 ignored, Store 40 passed), frontend and security checks. Full OS image build still running; GNOME runtime checks remain. No release promoted. See completions/T-2026-12-15-Audit-Fixes.md.
 
 # current-state.md — distro (working name)
 

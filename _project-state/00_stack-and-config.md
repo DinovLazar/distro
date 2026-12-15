@@ -554,3 +554,5 @@ The four points the review of the A to F merges left open (`completions/Audit-Fo
 - Store directly uses already-locked semver 1.0.28 for prerelease/build precedence.
 - checks.yml adds headless Rust test jobs with GTK/WebKit development dependencies; not executed yet because branch publication requires approval.
 - Standalone temporary Rust toolchain used for source syntax and pure-function testing; no compiler or runtime added to Wisp image.
+
+2026-12-15 verification: user approved push; draft PR #57. checks run 49663845038 passed at ccba558, including both native Rust suites (Chat 95 passed/3 ignored; Store 40 passed). OS image build 49663845075 still in progress; no release promoted.
